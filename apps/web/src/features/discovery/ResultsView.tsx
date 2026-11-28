@@ -29,6 +29,7 @@ export interface ResultsLabels {
   plusGst: string;
   listedNote: string;
   viewLab: string;
+  book: string;
   requestLab: string;
 }
 
@@ -38,13 +39,15 @@ interface Props {
   tileUrl: string;
   /** Link for "Request this lab", by lab id (carries the search text, never the location). */
   requestHrefs: Readonly<Record<string, string>>;
+  /** Whether to offer "Book tests" on bookable cards (not to roles that cannot book). */
+  canBook: boolean;
 }
 
 /**
  * The result list and the map (B1 at 1280: side by side; H2 below 1024: a List/Map toggle). The
  * list is the accessible way to every lab; the map adds place. Selecting a pin highlights its card.
  */
-export function ResultsView({ results, labels, tileUrl, requestHrefs }: Props) {
+export function ResultsView({ results, labels, tileUrl, requestHrefs, canBook }: Props) {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [selected, setSelected] = useState<string | null>(null);
   const points = results.flatMap((result) =>
@@ -148,8 +151,17 @@ export function ResultsView({ results, labels, tileUrl, requestHrefs }: Props) {
                         {labels.requestLab}
                       </a>
                     </Button>
+                  ) : result.state === 'bookable' && canBook ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button asChild>
+                        <a href={`/book/${result.id}`}>{labels.book}</a>
+                      </Button>
+                      <Button asChild variant="secondary">
+                        <a href={result.href}>{labels.viewLab}</a>
+                      </Button>
+                    </div>
                   ) : (
-                    <Button asChild variant={result.state === 'bookable' ? 'primary' : 'secondary'}>
+                    <Button asChild variant="secondary">
                       <a href={result.href}>{labels.viewLab}</a>
                     </Button>
                   )
