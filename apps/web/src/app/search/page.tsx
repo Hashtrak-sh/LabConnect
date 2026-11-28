@@ -18,6 +18,7 @@ import {
   type SearchForm,
   toSearchLabsParams,
 } from '@/features/discovery/search-params';
+import { canStartBooking } from '@/features/booking-flow/can-book';
 import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { mapTileUrl } from '@/lib/map-config';
@@ -168,6 +169,7 @@ export default async function SearchPage({ searchParams }: Props) {
               : t('search.countRelevance', { count: cards.length })}
           </p>
           <ResultsView
+            canBook={await canStartBooking()}
             results={cards}
             tileUrl={mapTileUrl()}
             requestHrefs={Object.fromEntries(

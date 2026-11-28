@@ -18,6 +18,7 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { canStartBooking } from '@/features/booking-flow/can-book';
 import { api } from '@/lib/api';
 import { formatClock, istClock, istDate, istWeekday } from '@/lib/format';
 import { type MessageKey, t } from '@/lib/i18n';
@@ -95,6 +96,7 @@ export default async function LabPage({ params, searchParams }: Props) {
     site.accreditations.length > 0 &&
     site.accreditations.every((accreditation) => accreditation.labCategory === 'CALIBRATION');
   const bookable = site.listingStatus === 'BOOKABLE' && !calibration;
+  const canBook = bookable && (await canStartBooking());
   const client = api();
 
   // Bookable: the effective price list (FR-DIS-06). Otherwise: the accredited scope only.
@@ -204,7 +206,7 @@ export default async function LabPage({ params, searchParams }: Props) {
           )}
         </Alert>
       )}
-      {bookable && (
+      {bookable && canBook && (
         <Button asChild className="self-start">
           <Link href={`/book/${site.id}`}>{t('book.bookButton')}</Link>
         </Button>

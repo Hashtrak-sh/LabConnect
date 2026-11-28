@@ -66,7 +66,11 @@ export default async function BookingPage({
   }
   const { booking, etag } = read;
   const self = `/bookings/${booking.id}`;
-  const booker = hasAnyRole(access.user, BOOKER_ROLES);
+  // The owner or a Customer Admin may change it (contract: updateBooking, cancelBooking); a
+  // colleague requester or Customer Finance only reads it.
+  const booker =
+    hasAnyRole(access.user, ['CUSTOMER_ADMIN']) ||
+    (hasAnyRole(access.user, BOOKER_ROLES) && booking.requester.userId === access.user.id);
   const change = single(query.change);
   const text = messages.book;
 
