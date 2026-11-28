@@ -29,6 +29,7 @@ export interface ResultsLabels {
   plusGst: string;
   listedNote: string;
   viewLab: string;
+  book: string;
   requestLab: string;
 }
 
@@ -148,8 +149,17 @@ export function ResultsView({ results, labels, tileUrl, requestHrefs }: Props) {
                         {labels.requestLab}
                       </a>
                     </Button>
+                  ) : result.state === 'bookable' ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button asChild>
+                        <a href={`/book/${result.id}`}>{labels.book}</a>
+                      </Button>
+                      <Button asChild variant="secondary">
+                        <a href={result.href}>{labels.viewLab}</a>
+                      </Button>
+                    </div>
                   ) : (
-                    <Button asChild variant={result.state === 'bookable' ? 'primary' : 'secondary'}>
+                    <Button asChild variant="secondary">
                       <a href={result.href}>{labels.viewLab}</a>
                     </Button>
                   )

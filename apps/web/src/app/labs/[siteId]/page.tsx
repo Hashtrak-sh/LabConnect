@@ -204,7 +204,11 @@ export default async function LabPage({ params, searchParams }: Props) {
           )}
         </Alert>
       )}
-      {bookable && <Alert tone="info">{t('lab.bookingSoon')}</Alert>}
+      {bookable && (
+        <Button asChild className="self-start">
+          <Link href={`/book/${site.id}`}>{t('book.bookButton')}</Link>
+        </Button>
+      )}
 
       <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-lg font-semibold">{t('lab.accreditation')}</h2>

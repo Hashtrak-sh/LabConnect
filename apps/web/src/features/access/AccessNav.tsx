@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { t } from '@/lib/i18n';
 import { loadAccess } from './access';
+import { CUSTOMER_ROLES } from '@/features/booking-flow/book-model';
 import { LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { CLAIM_REVIEW_ROLES, hasAnyRole, isPlatformStaff } from './roles';
 
@@ -21,6 +22,11 @@ export async function AccessNav() {
       {!isPlatformStaff(access.user) && (
         <Link href="/lab/claim" className={LINK}>
           {t('access.navClaim')}
+        </Link>
+      )}
+      {hasAnyRole(access.user, CUSTOMER_ROLES) && (
+        <Link href="/bookings" className={LINK}>
+          {t('book.navBookings')}
         </Link>
       )}
       {hasAnyRole(access.user, LAB_DESK_ROLES) && (

@@ -193,6 +193,7 @@ export default async function SearchPage({ searchParams }: Props) {
               plusGst: t('search.plusGst'),
               listedNote: t('search.listedNote'),
               viewLab: t('search.viewLab'),
+              book: t('book.bookButton'),
               requestLab: t('search.requestLab'),
             }}
           />
