@@ -91,10 +91,14 @@ validate_env() {
   [[ "$origin" == "$want" ]] || die "WEB_ORIGIN is '$origin' but SITE_ADDRESS and HTTPS_PORT give '$want'. They must agree."
   [[ -z "$code" || "$code" =~ ^[0-9]{6}$ ]] || die "DEMO_OTP_CODE must be exactly six digits (or absent)."
   local key value
-  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET AUTH_ENCRYPTION_KEY PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET; do
+  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET AUTH_ENCRYPTION_KEY PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET QR_SIGNING_LOCAL_KEY; do
     value=$(envval "$key")
-    [[ -n "$value" ]] || die "$key is empty in .env."
+    [[ -n "$value" ]] || die "$key is empty in .env.$([[ "$key" == QR_SIGNING_LOCAL_KEY ]] && echo " Add a line QR_SIGNING_LOCAL_KEY=<output of: openssl rand -hex 32> (the API and the worker sign QR codes with it).")"
   done
+  # The local QR signer refuses a key shorter than 32 characters (packages/core/src/custody/qr.ts);
+  # without this check a short key would pass here and fail at the first payment.
+  value=$(envval QR_SIGNING_LOCAL_KEY)
+  [[ ${#value} -ge 32 ]] || die "QR_SIGNING_LOCAL_KEY is too short (32 or more characters). Replace it with the output of: openssl rand -hex 32"
 }
 
 # Waits until every service with a health check is healthy.
@@ -103,7 +107,7 @@ wait_healthy() {
   step "waiting for the services to be healthy (up to ${limit} seconds)"
   while :; do
     bad=""
-    for svc in postgres redis mailpit api web caddy; do
+    for svc in postgres redis mailpit elasticmq api worker web caddy; do
       id=$(dc ps -q "$svc" 2>/dev/null || true)
       if [[ -z "$id" ]]; then bad="$bad $svc(missing)"; continue; fi
       state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")

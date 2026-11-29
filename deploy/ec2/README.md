@@ -7,8 +7,11 @@ target for the real UAT and production; nothing here changes them.
 
 ```
 Internet ──► Caddy :80/:443 ──► web (Next.js) ──► api (NestJS) ──► postgres (PostGIS)
-                  │                                    ├──► redis
-                  └─ /mailpit (password) ──► mailpit ◄─┘ (every email, sign-in codes too)
+                  │                                    ├──► redis          ▲
+                  │                                    │                   │
+                  │                        worker (timers, payment events, outbox relay,
+                  │                        notifications, email, audit seal) ──► elasticmq (SQS API)
+                  └─ /mailpit (password) ──► mailpit ◄─┘◄── api and worker (every email)
 ```
 
 Only Caddy is published. The API, the database and the rest are reachable only inside Docker.
@@ -73,7 +76,7 @@ build cache and unused images first and builds from scratch: slower, but it free
 | Task | Command (in `deploy/ec2`) |
 |---|---|
 | Status | `docker compose ps` |
-| Logs | `docker compose logs -f api web` |
+| Logs | `docker compose logs -f api web worker` |
 | Restart one service | `docker compose restart api` |
 | Stop everything | `docker compose down` (data stays in the volumes) |
 | Database backup | `docker compose exec postgres pg_dump -U labconnect labconnect \| gzip > backup-$(date +%F).sql.gz` |
@@ -81,12 +84,38 @@ build cache and unused images first and builds from scratch: slower, but it free
 
 `docker compose down -v` **deletes the database**. Do not run it on a UAT people use.
 
+## The worker (I4-SHR-01)
+
+The `worker` container runs the background jobs: booking timers (a request the lab did not
+answer expires, an unpaid booking becomes "payment time ended", a sample not dropped becomes
+"no-show"), stored payment notifications, the outbox relay, notifications and their email (to
+Mailpit here), and the audit seal. Its queues are on `elasticmq`, an SQS-compatible server in a
+container, with the five queues of the CDK messaging stack (`elasticmq/elasticmq.conf`). Queued
+messages survive a restart (volume `elasticmq-data`); `reset-demo.sh` empties them with the
+database. `docker compose logs -f worker` shows what it does.
+
+## Moving a stand-in to its AWS service
+
+Every stand-in speaks the AWS protocol, and the variables are the ones the CDK task definitions
+set (`infrastructure/lib/stacks/compute-stack.ts`), so a move changes settings and data, not
+code. Most moves need an IAM role on the instance (OQ-269).
+
+| Here | AWS (ADR-015) | What changes |
+|---|---|---|
+| `elasticmq` | SQS (`Messaging` stack) | The worker's `QUEUE_URL_*` become the SQS URLs; drop `AWS_ENDPOINT_URL` and the placeholder access key (the instance role gives credentials) |
+| Mailpit (SMTP) | SES | `EMAIL_TRANSPORT=ses`, `SES_FROM_ADDRESS`, `SES_CONFIGURATION_SET`; SES out of the sandbox |
+| `QR_SIGNING_LOCAL_KEY` | KMS `GenerateMac` | A KMS signer behind `QrMacSigner` (to be built, OQ-274); old QR codes verify only while the local key is kept |
+| `postgres` container | RDS | Connection strings; the data is reseeded or copied |
+| `.env` | Secrets Manager | The same names, injected by ECS |
+| Caddy and the Elastic IP | Load balancer, ACM, WAF | DNS moves to the load balancer |
+
 ## Not on this server yet
 
 - **Real email.** Every email is caught by Mailpit; testers read their sign-in code there. Real
   delivery needs SES (verified sender, out of the sandbox, OQ-172, OQ-175).
-- **The worker**: no outbox relay, notifications, file scanning or search sync. Nothing in I1 and
-  I2 for customers needs it; the lab claim letterhead upload does (files, S3).
+- **File uploads and scans** (S3 and the scanner): the lab claim letterhead upload, and later receipt
+  photos, reports and KYC documents, need them (I5-SHR-01). The worker's file jobs stay off here.
+- **Search sync**: the worker's search jobs stay off (no OpenSearch).
 - **S3 and OpenSearch.** Search runs on PostgreSQL (as UAT on ECS would, OQ-176).
 - **Backups and monitoring** are by hand (the table above). Take a snapshot of the EBS volume
   before risky changes.

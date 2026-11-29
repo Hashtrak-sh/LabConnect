@@ -11,10 +11,12 @@ need_docker
 validate_env
 
 volume="${PROJECT}_postgres-data"
+queues="${PROJECT}_elasticmq-data"
 echo "This will DESTROY:"
 echo "  - the database volume '$volume': every user, organisation, claim, booking, session,"
 echo "    audit row and enrolled authenticator, and the demo data itself (it is loaded again)"
 echo "  - the mail inbox (Mailpit; it keeps messages in memory)"
+echo "  - the queued events (ElasticMQ volume '$queues'): they belong to the old database"
 echo "It does NOT touch: the proxy's certificates (kept, so the certificate authority's rate"
 echo "limits are not used up), the images, backups/ and .env."
 echo
@@ -26,15 +28,19 @@ fi
 take_lock
 
 step "stopping the application and removing the database"
-dc stop web api
-dc rm -sfv postgres mailpit
+dc stop web api worker
+dc rm -sfv postgres mailpit elasticmq
 if docker volume inspect "$volume" >/dev/null 2>&1; then
   docker volume rm "$volume" >/dev/null
   info "removed volume $volume"
 fi
+if docker volume inspect "$queues" >/dev/null 2>&1; then
+  docker volume rm "$queues" >/dev/null
+  info "removed volume $queues"
+fi
 
-step "starting the database and the mail stand-in, migrating"
-dc up -d postgres mailpit
+step "starting the database, the mail and queue stand-ins, migrating"
+dc up -d postgres mailpit elasticmq
 wait_postgres
 dc run --rm --no-deps migrate
 

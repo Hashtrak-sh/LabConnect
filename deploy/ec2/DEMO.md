@@ -183,7 +183,7 @@ instance and delete the DNS record.
 
 ## Sizing (measured)
 
-Memory of each container (`docker stats`, after the walk and several sign-ins, no worker and no S3 in this kit):
+Memory of each container (`docker stats`, after the walk and several sign-ins, measured before the worker and ElasticMQ were added; no S3):
 API about 300 MiB, web about 100, PostgreSQL about 90, Caddy 20, Mailpit 8, Redis 8: **about 0.5 GiB in use**. The
 image build is the peak: `pnpm install`, the TypeScript build and `next build` run in Docker stages. On the machine used
 for verification (shared with other work, so its numbers are not clean) the build never failed; a clean figure for a
@@ -212,16 +212,21 @@ in with the same account more than 5 times in a quarter of an hour is refused un
 different demo accounts, and do not run the safe check more than a few times just before the event (it signs in as the same
 customer each time: 5 in 15 minutes is the limit).
 
-## What the missing worker and S3 cost the demonstration
+## What the worker does here, and what is still missing
 
-**None of the three acts needs the worker or object storage.** Confirmed by running the whole story on this stack (no
-worker, no S3): the end-to-end walk passed the claim by certificate number, Platform Ops's enrolment with a computed
-authenticator code, the claims list, the approval, and the claimant's sign-in after it. What does not happen without the worker, seen in the database after
-that run: the **outbox events are never relayed** (8 rows stayed unpublished), so no **notification or e-mail** is
-created (for example, the claimant is not told that the claim was approved; the `notification` table stayed empty); the
-**audit log is written but never sealed** (33 rows, no sealing job), and **timers never fire**. File uploads need S3 and
-the scanner (the letterhead path of a claim), which are not here either. All of this is invisible in the three acts; it
-would matter for the later increments (bookings with deadlines, e-mails, reports).
+**The worker runs here since I4-SHR-01**, with its queues on ElasticMQ (an SQS-compatible container). Checked on this
+stack with the demo data: a booking made through the API had its event relayed to the queue, the notification consumer
+made the notifications, and the "Booking … requested" e-mails reached both Vasundhara Checkers and the customer in
+Mailpit; the audit rows were sealed; and when the lab's decision deadline passed, the timer job expired the request
+(T-06), cancelled its reminders and e-mailed the customer "Booking … expired". A restart of the queue container lost
+nothing and the worker carried on.
+
+So on this server, from now on: requests the lab does not answer **expire**, unpaid bookings become **"payment time
+ended"**, samples not dropped become **no-show**, and every step sends its **e-mail to Mailpit** (`/mailpit/`). Plan the
+demonstration with that in mind: a request left for the lab's whole decision window will expire.
+
+**Still missing:** file uploads and scans (S3 and the scanner, I5-SHR-01: the letterhead path of a claim, and later
+receipt photos, reports and KYC documents) and search sync (no OpenSearch; search runs on PostgreSQL).
 
 ## Operating notes
 
@@ -262,7 +267,8 @@ starting the containers, not by rebooting a host.
 ## What is different from the real AWS design, and what must never be copied to production
 
 - **Mailpit** instead of SES, no KMS (the three QR key ARNs are placeholders; the authenticator and payment keys are plain
-  secrets in `.env`), no S3, no OpenSearch (search runs on PostgreSQL), no GuardDuty, **no worker**.
+  secrets in `.env`, and QR codes are signed with a local key, OQ-274), **ElasticMQ** instead of SQS, no S3, no
+  OpenSearch (search runs on PostgreSQL), no GuardDuty.
 - **File uploads do not work**: there is no object storage and no scanner (the fake one is refused outside development and
   test, as it must be). The lab-claim **letterhead** path cannot work. The demonstration claims by certificate number.
 - **The demo code and the demo accounts are published** in a public repository. The API refuses them in production
