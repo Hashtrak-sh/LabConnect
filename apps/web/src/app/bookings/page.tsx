@@ -2,6 +2,8 @@ import { Button, Card, formatDate, StatePanel } from '@labconnect/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { gate } from '@/features/access/access';
+import { hasAnyRole } from '@/features/access/roles';
+import { HANDOVER_ROLES, PAY_ROLES } from '@/features/payment/pay-model';
 import { loadBookings } from '@/features/booking-flow/book-data';
 import {
   ACTION_STATES,
@@ -108,9 +110,10 @@ export default async function BookingsPage({
                   href={
                     booking.status === 'COUNTERED'
                       ? `/bookings/${booking.id}/counter`
-                      : booking.status === 'ACCEPTED'
+                      : booking.status === 'ACCEPTED' && hasAnyRole(access.user, PAY_ROLES)
                         ? `/bookings/${booking.id}/pay`
-                        : booking.status === 'HANDOVER_SET'
+                        : booking.status === 'HANDOVER_SET' &&
+                            hasAnyRole(access.user, HANDOVER_ROLES)
                           ? `/bookings/${booking.id}/handover`
                           : `/bookings/${booking.id}`
                   }

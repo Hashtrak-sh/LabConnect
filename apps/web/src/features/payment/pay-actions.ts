@@ -58,7 +58,7 @@ export async function fakeCheckoutAction(
   const outcome = form.get('outcome');
   if (!isUuid(orderId)) return refused('not-found');
   const back = `/payments/return?orderRef=${orderId}`;
-  if (outcome === 'BACK') redirect(back);
+  if (outcome === 'BACK') redirect(`${back}&back=1`);
   if (outcome !== 'CAPTURED' && outcome !== 'FAILED') return refused('failed');
   const { response } = await api(gate.token).POST('/payment-orders/{id}/fake-outcome', {
     params: { path: { id: orderId }, header: { 'Idempotency-Key': formKey(form.get('key')) } },

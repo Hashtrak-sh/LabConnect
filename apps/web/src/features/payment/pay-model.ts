@@ -44,7 +44,16 @@ export type ReturnState = 'confirming' | 'paid' | 'failed' | 'not-completed' | '
 export const RETURN_POLL_LIMIT = 15;
 export const RETURN_POLL_MS = 2000;
 
-export function returnState(status: PaymentOrder['status'], tries: number): ReturnState {
+/**
+ * `cameBack` is set only by the test checkout's "Go back without paying" (`?back=1`): the order is
+ * still PENDING, and board L1 calls that "Not completed". It changes the wording only, never what
+ * counts as paid: a capture still shows "Paid".
+ */
+export function returnState(
+  status: PaymentOrder['status'],
+  tries: number,
+  cameBack = false,
+): ReturnState {
   switch (status) {
     case 'CAPTURED':
     case 'REFUNDED_PARTIAL':
@@ -57,6 +66,7 @@ export function returnState(status: PaymentOrder['status'], tries: number): Retu
     case 'CREATED':
       return 'not-completed';
     case 'PENDING':
+      if (cameBack) return 'not-completed';
       return tries >= RETURN_POLL_LIMIT ? 'timed-out' : 'confirming';
   }
 }

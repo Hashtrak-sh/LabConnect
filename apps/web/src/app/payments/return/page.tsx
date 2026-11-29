@@ -54,7 +54,7 @@ export default async function PaymentReturnPage({
   }
   const order = read.value;
   const booking = `/bookings/${order.bookingId}`;
-  const state = returnState(order.status, tries);
+  const state = returnState(order.status, tries, single(query.back) === '1');
 
   let body: React.ReactNode;
   switch (state) {

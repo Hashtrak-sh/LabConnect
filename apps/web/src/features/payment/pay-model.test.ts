@@ -43,6 +43,12 @@ describe('the payment return page (board L1)', () => {
     expect(returnState('PENDING', RETURN_POLL_LIMIT)).toBe('timed-out');
   });
 
+  it('says "not completed" when the customer came back without paying, but never hides a capture', () => {
+    expect(returnState('PENDING', 0, true)).toBe('not-completed');
+    expect(returnState('CAPTURED', 0, true)).toBe('paid');
+    expect(returnState('FAILED', 0, true)).toBe('failed');
+  });
+
   it('reads ?tries= as a small whole number only', () => {
     expect(triesOf('3')).toBe(3);
     expect(triesOf('99')).toBe(RETURN_POLL_LIMIT);

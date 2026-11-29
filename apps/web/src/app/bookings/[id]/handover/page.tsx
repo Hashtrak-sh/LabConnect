@@ -79,14 +79,16 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
           <p className="font-medium text-success">{t('pay.handoverReady')}</p>
         )}
       </div>
-      <Alert tone="warning">
-        <p className="font-semibold">
-          {count === 1
-            ? t('pay.bringOneBy', { time: deadline(handover.dropDeadlineAt) })
-            : t('pay.bringBy', { count, time: deadline(handover.dropDeadlineAt) })}
-        </p>
-        {slot !== null && <p>{t('pay.yourSlot', { slot })}</p>}
-      </Alert>
+      {handover.status === 'HANDOVER_SET' && (
+        <Alert tone="warning">
+          <p className="font-semibold">
+            {count === 1
+              ? t('pay.bringOneBy', { time: deadline(handover.dropDeadlineAt) })
+              : t('pay.bringBy', { count, time: deadline(handover.dropDeadlineAt) })}
+          </p>
+          {slot !== null && <p>{t('pay.yourSlot', { slot })}</p>}
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-start gap-6">
         <section className="flex min-w-0 flex-[2_1_28rem] flex-col gap-4">
