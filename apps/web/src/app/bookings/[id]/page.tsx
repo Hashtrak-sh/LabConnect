@@ -12,6 +12,7 @@ import {
   withdrawable,
 } from '@/features/booking-flow/book-model';
 import { isUuid } from '@/features/common/problem';
+import { PAY_ROLES } from '@/features/payment/pay-model';
 import { loadBooking } from '@/features/lab-desk/desk-data';
 import {
   BookingStatusBadge,
@@ -101,7 +102,47 @@ export default async function BookingPage({
     case 'ACCEPTED':
       state = (
         <Alert tone="warning">
-          {t('book.acceptedPay', { time: deadline(booking.paymentDueAt) })}
+          <p>{t('book.acceptedPay', { time: deadline(booking.paymentDueAt) })}</p>
+          {hasAnyRole(access.user, PAY_ROLES) && (
+            <Button asChild className="mt-2">
+              <Link href={`${self}/pay`}>
+                {t('pay.payAmount', { amount: formatMoney(booking.total) })}
+              </Link>
+            </Button>
+          )}
+        </Alert>
+      );
+      break;
+    case 'HANDOVER_SET':
+    case 'SAMPLE_RECORDED':
+    case 'ON_HOLD':
+      state = (
+        <Alert tone={booking.status === 'HANDOVER_SET' ? 'warning' : 'info'}>
+          {booking.status === 'HANDOVER_SET' && (
+            <p>{t('book.actionDrop', { time: deadline(booking.dropDeadlineAt) })}</p>
+          )}
+          {hasAnyRole(access.user, BOOKER_ROLES) && (
+            <Link href={`${self}/handover`}>{t('pay.openHandover')}</Link>
+          )}
+        </Alert>
+      );
+      break;
+    case 'EXPIRED_UNPAID':
+      state = (
+        <Alert tone="info">
+          <p className="font-semibold">{t('pay.expiredUnpaidTitle')}</p>
+          <p>{t('pay.expiredUnpaidText', { time: deadline(booking.paymentDueAt) })}</p>
+          <Link href={`/book/${booking.labSite.id}`}>{t('pay.bookAgain')}</Link>
+        </Alert>
+      );
+      break;
+    case 'NO_SHOW':
+      state = (
+        <Alert tone="danger">
+          <p className="font-semibold">{t('pay.noShowTitle')}</p>
+          <p>{t('pay.noShowText', { time: deadline(booking.dropDeadlineAt) })}</p>
+          <p>{t('pay.supportNote')}</p>
+          <Link href={`/book/${booking.labSite.id}`}>{t('pay.bookAgain')}</Link>
         </Alert>
       );
       break;

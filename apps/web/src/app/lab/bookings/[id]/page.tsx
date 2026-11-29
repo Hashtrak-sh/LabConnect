@@ -14,6 +14,7 @@ import {
 import { DECIDER_ROLES, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { AcceptForm, CounterForm, RejectForm } from '@/features/lab-desk/DecisionForms';
 import { BookingStatusBadge, deadline, slotLabel } from '@/features/lab-desk/desk-view';
+import { LABEL_STATES } from '@/features/payment/pay-model';
 import { t } from '@/lib/i18n';
 import messages from '../../../../../messages/en.json';
 
@@ -206,6 +207,22 @@ export default async function LabBookingPage({
       {booking.status === 'COUNTERED' && booking.counterOffer !== null && (
         <Alert tone="info">
           {t('labDesk.counterOpen', { time: deadline(booking.counterOffer.expiresAt) })}
+        </Alert>
+      )}
+      {(LABEL_STATES as readonly string[]).includes(booking.status) && (
+        <Alert tone="info">
+          {booking.status === 'HANDOVER_SET' && (
+            <p>{t('labDesk.expectingDrop', { time: deadline(booking.dropDeadlineAt) })}</p>
+          )}
+          <p className="flex flex-wrap gap-3">
+            <span>{t('labDesk.printLabels')}</span>
+            <a href={`/bookings/${booking.id}/labels.pdf?format=THERMAL_50x25`} download>
+              {t('pay.formatThermal')}
+            </a>
+            <a href={`/bookings/${booking.id}/labels.pdf?format=A4`} download>
+              {t('pay.formatA4')}
+            </a>
+          </p>
         </Alert>
       )}
       <Card className="flex flex-col gap-4 p-4">

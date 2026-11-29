@@ -108,7 +108,11 @@ export default async function BookingsPage({
                   href={
                     booking.status === 'COUNTERED'
                       ? `/bookings/${booking.id}/counter`
-                      : `/bookings/${booking.id}`
+                      : booking.status === 'ACCEPTED'
+                        ? `/bookings/${booking.id}/pay`
+                        : booking.status === 'HANDOVER_SET'
+                          ? `/bookings/${booking.id}/handover`
+                          : `/bookings/${booking.id}`
                   }
                 >
                   {actionText(booking)}
