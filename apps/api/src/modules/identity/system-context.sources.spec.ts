@@ -78,6 +78,11 @@ describe('who may open the system database context', () => {
       // (`handover.view` is theirs for every booking; a platform membership has no tenant), read-only,
       // by the booking id, after the guard checked the permission. Two calls.
       'apps/api/src/modules/booking/handover.service.ts': 2,
+      // scanCustodyCode (I5-LAB-01): a correctly signed QR (the MAC was verified) of a booking the
+      // Maker's lab cannot see. Read-only, by the booking number in the QR, and returns only the
+      // public name, address line and city of that booking's site, for QR_WRONG_SITE (BR-043,
+      // EC-27). Nothing else of the booking leaves the call. One call.
+      'apps/api/src/modules/custody/custody.service.ts': 1,
       // The gateway's server-to-server callback: no user, and no tenant until it is matched.
       'apps/api/src/modules/payments/payment-webhook.controller.ts': 1,
       // Payments (I4-CUS-01). `listPaymentOrders` by PLATFORM_OPS or PLATFORM_FINANCE (a platform

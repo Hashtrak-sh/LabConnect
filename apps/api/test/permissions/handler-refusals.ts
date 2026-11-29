@@ -69,7 +69,18 @@ const PAYMENTS_FOR_PARTIES =
   'PLATFORM_OPS and PLATFORM_FINANCE (contract listPaymentOrders); PaymentsService.list refuses ' +
   'every other role with 403 before the booking is read (I4-CUS-01).';
 
+const RECEIPTS_FOR_THE_LAB =
+  "A booking's receipt records are read by the LAB_MAKER and LAB_CHECKER of its site (contract " +
+  'listBookingReceipts: 403 for any other role); the customer sees the hold through the booking ' +
+  'and platform staff use the admin console, so CustodyService.list refuses them with 403 before ' +
+  'the booking is read (I5-LAB-01).';
+
 export const SESSION_ONLY_REFUSALS: readonly SessionOnlyRefusal[] = [
+  {
+    route: 'GET /v1/bookings/:id/receipts',
+    roles: ['CUSTOMER_ADMIN', 'CUSTOMER_REQUESTER', 'CUSTOMER_FINANCE', ...PLATFORM_ROLES],
+    reason: RECEIPTS_FOR_THE_LAB,
+  },
   {
     route: 'GET /v1/bookings/:id/payments',
     roles: ['LAB_MAKER', 'PLATFORM_DATA_STEWARD', 'PLATFORM_ADMIN'],

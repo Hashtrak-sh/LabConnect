@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BookingModule } from './modules/booking/booking.module.js';
+import { CustodyModule } from './modules/custody/custody.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
@@ -19,6 +20,7 @@ import { PlatformModule } from './modules/platform/platform.module.js';
     IdentityModule,
     FilesModule,
     BookingModule,
+    CustodyModule,
     PaymentsModule,
     NotificationsModule,
     SearchModule,

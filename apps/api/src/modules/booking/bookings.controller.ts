@@ -22,6 +22,7 @@ import {
   parseBookingCounter,
   parseBookingListQuery,
   parseBookingReject,
+  parseHoldDecision,
   requireBookingId,
 } from './bookings.dto.js';
 import { type BookingListBody, BookingsService } from './bookings.service.js';
@@ -211,6 +212,29 @@ export class BookingsController {
     return this.answer(
       response,
       await this.bookings.cancel(actor, bookingId, version, input, requestMeta(request)),
+    );
+  }
+
+  /** `decideBookingHold`: PROCEED (T-16), REPLACE (a top-up package), CANCEL (not built yet). */
+  @Post(':id/hold/decision')
+  @HttpCode(200)
+  @Authorised({ permission: 'hold.decide' })
+  @Idempotent()
+  async decideBookingHold(
+    @Param('id') id: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingViewBody> {
+    this.bookings.assertHoldDecider(actor);
+    const bookingId = requireBookingId(id);
+    const version = parseIfMatch(ifMatch);
+    const input = parseHoldDecision(body);
+    return this.answer(
+      response,
+      await this.bookings.decideHold(actor, bookingId, version, input, requestMeta(request)),
     );
   }
 

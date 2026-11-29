@@ -45,6 +45,15 @@ export const REAL_APP_CASES: readonly IsolationCase[] = [
     'GET /v1/bookings/:id/handover',
     'GET /v1/bookings/:id/labels.pdf',
   ].map((route) => ({ route, spec: 'test/integration/isolation/payments-handover.spec.ts' })),
+  ...[
+    'POST /v1/bookings/:id/receipts/photos/upload-url',
+    'GET /v1/bookings/:id/receipts',
+    'POST /v1/bookings/:id/receipts',
+    'POST /v1/receipts/:id/approve',
+    'POST /v1/receipts/:id/confirm-discrepancy',
+    'POST /v1/receipts/:id/reject-unfit',
+    'POST /v1/bookings/:id/hold/decision',
+  ].map((route) => ({ route, spec: 'test/integration/isolation/custody.spec.ts' })),
   {
     route: 'POST /v1/me/notifications/:id/read',
     spec: 'test/integration/isolation/notifications.spec.ts',

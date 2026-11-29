@@ -133,6 +133,7 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | POST | `/custody/scan` | L-Maker | (none) Validate a QR or short code. Writes a custody event. Returns booking, TRF and expected count. | LOG-06, RPT-01 |
 | POST | `/custody/scan-batch` | L-Maker | (none) Offline queue sync (`clientSeq`, `clientRecordedAt`) | EC-50 |
 | POST | `/bookings/{id}/receipts/photos/upload-url` | L-Maker | Photo upload | RPT-02 |
+| GET | `/bookings/{id}/receipts` | L-Maker, L-Checker | (none) The receipt records, newest version first, for the Checker to decide | RPT-03 |
 | POST | `/bookings/{id}/receipts` | L-Maker | T-13 / T-17 | RPT-02 |
 | POST | `/receipts/{id}/approve` | L-Checker | T-14 (`labSampleId`) | RPT-03 |
 | POST | `/receipts/{id}/confirm-discrepancy` | L-Checker | T-15 | RPT-03 |

@@ -285,3 +285,47 @@ export function parseBookingCancel(body: unknown): { reasonCode: string; notes?:
   if (issues.length > 0 || reasonCode === undefined) fail(issues);
   return { reasonCode, ...(notes !== undefined && { notes }) };
 }
+
+export type HoldDecisionBody =
+  | { decision: 'PROCEED' | 'REPLACE'; notes?: string }
+  | { decision: 'CANCEL'; reasonCode: string; notes?: string };
+
+/** `BookingHoldDecisionRequest`: `reasonCode` with `CANCEL` only, and optional notes. */
+export function parseHoldDecision(body: unknown): HoldDecisionBody {
+  if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
+  const issues: ProblemIssue[] = [];
+  for (const field of Object.keys(body)) {
+    if (field !== 'decision' && field !== 'reasonCode' && field !== 'notes') {
+      issues.push({ path: field, code: 'UNKNOWN_FIELD', message: 'This field is not allowed.' });
+    }
+  }
+  const { decision } = body;
+  if (decision !== 'PROCEED' && decision !== 'REPLACE' && decision !== 'CANCEL') {
+    issues.push({
+      path: 'decision',
+      code: 'INVALID_VALUE',
+      message: 'PROCEED, REPLACE or CANCEL.',
+    });
+  }
+  let notes: string | undefined;
+  if (body.notes !== undefined) {
+    if (typeof body.notes !== 'string' || body.notes.length > 2000) {
+      issues.push({ path: 'notes', code: 'INVALID_VALUE', message: 'At most 2000 characters.' });
+    } else if (body.notes.trim().length > 0) notes = body.notes.trim();
+  }
+  let reasonCode: string | undefined;
+  if (decision === 'CANCEL') {
+    reasonCode = text(body, 'reasonCode', 100, issues);
+  } else if (body.reasonCode !== undefined) {
+    issues.push({
+      path: 'reasonCode',
+      code: 'INVALID_VALUE',
+      message: 'Only a cancellation has a reason code.',
+    });
+  }
+  if (issues.length > 0) fail(issues);
+  const extra = notes === undefined ? {} : { notes };
+  return decision === 'CANCEL'
+    ? { decision, reasonCode: reasonCode ?? '', ...extra }
+    : { decision: decision as 'PROCEED' | 'REPLACE', ...extra };
+}

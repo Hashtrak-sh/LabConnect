@@ -6,6 +6,7 @@ import { TransitionRegistry } from './booking/registry.js';
 import type { BookingEngineServices } from './booking/types.js';
 import { registerHandoverRules } from './custody/handover.js';
 import type { QrMacSigner } from './custody/qr.js';
+import { registerReceiptRules } from './custody/receipts.js';
 import { registerPaymentBookingGuards } from './payments/booking-guards.js';
 
 // The one place that decides what runs on each booking transition, for every process (the API
@@ -26,13 +27,15 @@ export interface BookingTransitionPorts {
 export function createBookingTransitionRegistry(
   ports: BookingTransitionPorts = {},
 ): TransitionRegistry {
-  return registerHandoverRules(
-    registerPaymentBookingGuards(
-      registerCounterResponseRules(
-        registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+  return registerReceiptRules(
+    registerHandoverRules(
+      registerPaymentBookingGuards(
+        registerCounterResponseRules(
+          registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+        ),
       ),
+      { signer: ports.qrSigner },
     ),
-    { signer: ports.qrSigner },
   );
 }
 

@@ -1,9 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { components } from '@labconnect/api-contract';
 import {
+  AuditService,
   type BookingEngine,
   type BookingListInput,
   BookingError,
+  type Clock,
+  type QrMacSigner,
+  recordHoldReplacement,
+  TimerService,
   cancellationReasonNodeId,
   type CounterOfferInput,
   rejectionReasonNodeId,
@@ -25,7 +30,8 @@ import { type BookingViewBody, toBookingViewBody, toPublicSlotBody } from './boo
 import type { Prisma } from '@labconnect/database';
 import { CURRENCY, paiseToJson, type RoleCode } from '@labconnect/shared';
 import { DomainError } from '../../common/domain-error.js';
-import { BOOKING_ENGINE } from './booking-engine.token.js';
+import { CLOCK } from '../platform/platform.providers.js';
+import { BOOKING_ENGINE, QR_SIGNER } from './booking-engine.token.js';
 
 type Schemas = components['schemas'];
 export type BookingListBody = Schemas['BookingList'];
@@ -113,6 +119,10 @@ export class BookingsService {
   constructor(
     private readonly scope: TenantScope,
     @Inject(BOOKING_ENGINE) private readonly engine: BookingEngine,
+    @Inject(QR_SIGNER) private readonly signer: QrMacSigner,
+    @Inject(CLOCK) private readonly clock: Clock,
+    private readonly timers: TimerService,
+    private readonly audit: AuditService,
   ) {}
 
   /** The booking module's view plus the hold case and the own side's rating, in one transaction. */
@@ -294,6 +304,89 @@ export class BookingsService {
         },
         requestContext: requestContextOf(meta),
       });
+      return this.readView(tx, actor, bookingId);
+    });
+    return {
+      body: toBookingViewBody(read.detail, {
+        holdCase: read.holdCase,
+        ownRating: read.ownRating,
+        labContact: null,
+      }),
+      lockVersion: read.detail.common.lockVersion,
+    };
+  }
+
+  /**
+   * Who decides on a hold (`hold.decide`): a customer member; the engine and the booking read
+   * narrow it to the owner or a `CUSTOMER_ADMIN`. Checked before the body is read.
+   */
+  assertHoldDecider(actor: CurrentActor): RoleCode {
+    const role = CUSTOMER_ROLES.find((code) => actor.roles.includes(code));
+    if (actor.orgType !== 'CUSTOMER' || role === undefined) {
+      throw new DomainError('FORBIDDEN', {
+        detail: 'The customer who placed the booking decides on a hold.',
+      });
+    }
+    return role;
+  }
+
+  /**
+   * `decideBookingHold` (I5-LAB-01): the owner or a `CUSTOMER_ADMIN` answers a confirmed
+   * discrepancy. `PROCEED` is T-16 (RECEIVED with a deviation flag); `REPLACE` records the
+   * decision and issues one top-up package for the replacement sample (no transition; the lab
+   * then records it, T-17); `CANCEL` is T-27 with per-line refunds, which wait for the refunds
+   * work, so it answers 409 for now. The booking is read in the caller's scope first: out of scope
+   * is 404, a requester's colleague's booking 403.
+   */
+  async decideHold(
+    actor: CurrentActor,
+    bookingId: string,
+    ifMatch: number,
+    body: { decision: 'PROCEED' | 'REPLACE' | 'CANCEL'; notes?: string },
+    meta: RequestMeta,
+  ): Promise<{ body: BookingViewBody; lockVersion: number }> {
+    const role = this.assertHoldDecider(actor);
+    const read = await this.scope.run(actor, async (tx) => {
+      const detail = await getBookingDetail(tx, actor, bookingId);
+      if (body.decision === 'CANCEL') {
+        throw new BookingError('INVALID_STATE_TRANSITION', {
+          detail: 'Cancelling a booking on hold is not available yet. Choose proceed or replace.',
+          meta: { currentState: detail.common.status },
+        });
+      }
+      if (body.decision === 'PROCEED') {
+        await this.engine.transition(tx, {
+          bookingId,
+          transitionId: 'T-16',
+          actor: {
+            kind: 'USER',
+            userId: actor.userId,
+            role,
+            ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
+            ...(actor.orgId !== null && { orgId: actor.orgId }),
+          },
+          expectedLockVersion: ifMatch,
+          input: body.notes === undefined ? {} : { deviationNotes: body.notes },
+          requestContext: requestContextOf(meta),
+        });
+      } else {
+        await recordHoldReplacement(
+          tx,
+          { signer: this.signer, clock: this.clock, timers: this.timers, audit: this.audit },
+          {
+            bookingId,
+            expectedLockVersion: ifMatch,
+            actor: {
+              userId: actor.userId,
+              role,
+              ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
+              ...(actor.orgId !== null && { orgId: actor.orgId }),
+            },
+            ...(body.notes !== undefined && { notes: body.notes }),
+            ...(meta.requestId !== undefined && { requestId: meta.requestId }),
+          },
+        );
+      }
       return this.readView(tx, actor, bookingId);
     });
     return {
