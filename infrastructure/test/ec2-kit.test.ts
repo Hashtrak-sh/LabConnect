@@ -188,6 +188,34 @@ describe('one-server kit: settings and scripts', () => {
     expect(update).toMatch(/\*\) die "unknown option/);
   });
 
+  it('checks .env again with the pulled lib.sh before using the pulled compose file', () => {
+    // The first run of update.sh after I5-SHR-01 checked .env with the old lib.sh, which did not
+    // add the Garage secrets, and the new compose file then started Garage without them.
+    const update = scripts.find((s) => s.name === 'update.sh')?.text ?? '';
+    const pull = update.indexOf('pull --ff-only');
+    const reload = update.indexOf('\n. "$KIT/lib.sh"', pull);
+    const check = update.indexOf('\nvalidate_env', reload);
+    expect(pull).toBeGreaterThan(-1);
+    expect(reload).toBeGreaterThan(pull);
+    expect(check).toBeGreaterThan(reload);
+    expect(check).toBeLessThan(update.indexOf('\ndc build'));
+    // The reload resets LOCK_DIR: the lock is carried over, so on_exit still removes it.
+    expect(update.slice(reload, check)).toContain('LOCK_DIR="$held_lock"');
+  });
+
+  it('refuses to start without the Garage secrets instead of starting a Garage that crashes', () => {
+    for (const key of [
+      'GARAGE_RPC_SECRET',
+      'GARAGE_ADMIN_TOKEN',
+      'FILES_S3_ACCESS_KEY_ID',
+      'FILES_S3_SECRET_KEY',
+    ]) {
+      const uses = compose.match(new RegExp(String.raw`\$\{${key}[^}]*\}`, 'g')) ?? [];
+      expect(uses.length, key).toBeGreaterThan(0);
+      for (const use of uses) expect(use, key).toContain(`\${${key}:?`);
+    }
+  });
+
   // Runs the real function under bash with `docker` and `df` replaced by stubs. CI runs on Linux;
   // on Windows `bash` may be WSL's, which cannot see this path, so it is skipped there.
   describe.skipIf(process.platform === 'win32')('ensure_build_space under bash', () => {
