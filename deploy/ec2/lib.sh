@@ -95,6 +95,10 @@ validate_env() {
     value=$(envval "$key")
     [[ -n "$value" ]] || die "$key is empty in .env.$([[ "$key" == QR_SIGNING_LOCAL_KEY ]] && echo " Add a line QR_SIGNING_LOCAL_KEY=<output of: openssl rand -hex 32> (the API and the worker sign QR codes with it).")"
   done
+  # The local QR signer refuses a key shorter than 32 characters (packages/core/src/custody/qr.ts);
+  # without this check a short key would pass here and fail at the first payment.
+  value=$(envval QR_SIGNING_LOCAL_KEY)
+  [[ ${#value} -ge 32 ]] || die "QR_SIGNING_LOCAL_KEY is too short (32 or more characters). Replace it with the output of: openssl rand -hex 32"
 }
 
 # Waits until every service with a health check is healthy.
