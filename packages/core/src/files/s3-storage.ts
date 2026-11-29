@@ -65,7 +65,7 @@ export interface S3ObjectStorageOptions {
   /**
    * The client that signs the URLs a browser uses, when the browser reaches the store at
    * another address than the server does (the one-server kit: the API talks to
-   * `http://minio:9000`, the browser to the public site, which Caddy passes to MinIO). The
+   * `http://storage:3900`, the browser to the public site, which Caddy passes to Garage). The
    * signature covers the host, so it must be signed for the address the browser calls.
    * Unset signs with the main client (AWS).
    */
