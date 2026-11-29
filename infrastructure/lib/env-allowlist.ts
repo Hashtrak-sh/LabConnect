@@ -25,6 +25,8 @@ export const NOT_SET_IN_UAT: Record<string, string> = {
   AWS_SECRET_ACCESS_KEY: 'no access keys: the task roles provide credentials',
   FILES_S3_ENDPOINT: 'LocalStack only',
   FILES_S3_FORCE_PATH_STYLE: 'LocalStack only',
+  FILES_S3_PUBLIC_ENDPOINT:
+    'one-server kit only (Garage behind Caddy): on AWS the API and browsers reach S3 at one address',
   FILES_S3_SSE_KMS: 'local emulators only: SSE-KMS stays on (the default)',
   FILES_DEV_AUTO_SCAN: 'development and test only: the worker refuses it when deployed',
   // mail: the worker and the API (sign-in code) both send through SES
