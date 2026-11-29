@@ -1,10 +1,12 @@
 # UAT prototype on one EC2 instance (ADR-022, proposed). Everything runs in Docker on the host:
 # PostgreSQL with PostGIS, Redis, Mailpit (catches every email; its page is behind a password),
-# the API, the web app and Caddy (the only published service: HTTP and HTTPS, with an automatic
-# Let's Encrypt certificate when SITE_ADDRESS is a domain).
+# ElasticMQ (an SQS-compatible queue server, until the server has an IAM role for SQS), the API,
+# the worker (timers, payment events, outbox relay, notifications, email, audit seal), the web
+# app and Caddy (the only published service: HTTP and HTTPS, with an automatic Let's Encrypt
+# certificate when SITE_ADDRESS is a domain).
 #
-# Not here yet, on purpose: the worker (outbox relay, notifications, file scans), S3 and
-# OpenSearch. Search runs on PostgreSQL. See deploy/ec2/README.md for what that leaves out.
+# Not here yet, on purpose: S3 (file uploads and scans) and OpenSearch. Search runs on
+# PostgreSQL. See deploy/ec2/README.md for what that leaves out.
 #
 #   cd deploy/ec2 && ./make-env.sh && docker compose up -d --build
 #
@@ -100,9 +102,9 @@ services:
       PAYMENT_GATEWAY: fake
       PAYMENT_PAYLOAD_ENCRYPTION_KEY: ${PAYMENT_PAYLOAD_ENCRYPTION_KEY}
       PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET}
-      # Signs the booking and package QR codes (local signer, OQ-274). Older .env files lack it:
-      # add QR_SIGNING_LOCAL_KEY=$(openssl rand -hex 32) there, or payments cannot issue the handover.
-      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY:-}
+      # Signs the booking and package QR codes (local signer, OQ-274). The API and the worker need
+      # the same value: either may confirm a payment and issue the QR codes.
+      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}
       PAYMENT_RETURN_URL: ${WEB_ORIGIN}/payments/return
       EMAIL_TRANSPORT: smtp
       SMTP_HOST: mailpit
@@ -129,6 +131,58 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+
+  # SQS-compatible queues (elasticmq/elasticmq.conf: the five queues of the CDK messaging stack,
+  # each with its dead-letter queue). Inside Docker only, nothing published. Messages are kept on
+  # the volume. When the server gets an IAM role, the worker points at Amazon SQS instead (README).
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.7.1
+    restart: unless-stopped
+    volumes:
+      - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
+      - elasticmq-data:/data
+
+  # Background jobs (apps/worker): booking timers (expiry, no-show), stored payment notifications,
+  # the outbox relay to the queues, notifications and their email (to Mailpit here), the audit
+  # seal and housekeeping. File scans and search sync stay off: no FILES_BUCKET, no OPENSEARCH_URL.
+  # The variable names are the ones the CDK worker task sets (infrastructure/lib/stacks/compute-stack.ts).
+  worker:
+    build:
+      context: ../..
+      target: worker
+    restart: unless-stopped
+    environment:
+      <<: *app-environment
+      WORKER_DATABASE_URL: postgresql://${WORKER_DB_USER}:${WORKER_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # The AWS SDK talks to ElasticMQ. The access key is a placeholder ElasticMQ ignores; it also
+      # stops the SDK from asking the instance for credentials it does not have (no IAM role yet).
+      AWS_ENDPOINT_URL: http://elasticmq:9324
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: elasticmq
+      AWS_SECRET_ACCESS_KEY: elasticmq
+      QUEUE_URL_LC_NOTIFICATIONS_FIFO: http://elasticmq:9324/000000000000/lc-notifications.fifo
+      QUEUE_URL_LC_SEARCH_SYNC: http://elasticmq:9324/000000000000/lc-search-sync
+      QUEUE_URL_LC_FILES: http://elasticmq:9324/000000000000/lc-files
+      QUEUE_URL_LC_TIMERS: http://elasticmq:9324/000000000000/lc-timers
+      QUEUE_URL_LC_ANALYTICS: http://elasticmq:9324/000000000000/lc-analytics
+      PAYMENT_GATEWAY: fake
+      PAYMENT_PAYLOAD_ENCRYPTION_KEY: ${PAYMENT_PAYLOAD_ENCRYPTION_KEY}
+      PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET}
+      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}
+      EMAIL_TRANSPORT: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      MAIL_FROM: ${MAIL_FROM}
+      # Links in emails point here.
+      WEB_BASE_URL: ${WEB_ORIGIN}
+      NOTIFICATIONS_CONTEXT_SOURCE: booking
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      elasticmq:
+        condition: service_started
+      mailpit:
+        condition: service_healthy
 
   web:
     build:
@@ -182,5 +236,6 @@ services:
 
 volumes:
   postgres-data:
+  elasticmq-data:
   caddy-data:
   caddy-config:

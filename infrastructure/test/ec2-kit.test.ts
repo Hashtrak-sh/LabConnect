@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { dlqName, MAX_RECEIVE_COUNT, QUEUE_NAMES, queueUrlVariable } from '../lib/names.js';
 
 // The one-server demonstration kit (deploy/ec2) is plain files, not CDK. These tests keep the
 // compose file, the proxy configuration and the scripts consistent. They read text on purpose: no
@@ -257,5 +258,53 @@ describe('one-server kit: settings and scripts', () => {
     const image = /image: (caddy:\S+)/.exec(service('caddy'))?.[1];
     expect(image).toBeDefined();
     expect(makeEnv).toContain(image ?? '');
+  });
+});
+
+describe('one-server kit: the worker and its queues (I4-SHR-01)', () => {
+  const worker = service('worker');
+  const queueConf = read('elasticmq/elasticmq.conf');
+
+  it('declares every queue of the CDK messaging stack, each with its dead-letter queue', () => {
+    for (const name of Object.values(QUEUE_NAMES)) {
+      expect(queueConf, name).toContain(`"${name}"`);
+      expect(queueConf, name).toContain(`"${dlqName(name)}"`);
+      expect(queueConf, name).toMatch(
+        new RegExp(
+          String.raw`name = "${dlqName(name).replaceAll('.', String.raw`\.`)}", maxReceiveCount = ${String(MAX_RECEIVE_COUNT)}`,
+        ),
+      );
+    }
+  });
+
+  it('gives the worker the queue URL variables the CDK worker task gets, for every queue', () => {
+    for (const name of Object.values(QUEUE_NAMES)) {
+      expect(worker, name).toContain(
+        `${queueUrlVariable(name)}: http://elasticmq:9324/000000000000/${name}`,
+      );
+    }
+    expect(worker).toContain('AWS_ENDPOINT_URL: http://elasticmq:9324');
+    expect(worker).toContain('NOTIFICATIONS_CONTEXT_SOURCE: booking');
+  });
+
+  it('keeps the worker off file scans and search sync, and off the published ports', () => {
+    expect(worker).not.toMatch(/FILES_BUCKET|OPENSEARCH_URL|FILES_SCANNER/);
+    expect(worker).not.toMatch(/^ {4}ports:/m);
+    expect(service('elasticmq')).not.toMatch(/^ {4}ports:/m);
+  });
+
+  it('requires the QR key and gives the same one to the API and the worker', () => {
+    expect(lib).toMatch(/for key in [^;]*\bQR_SIGNING_LOCAL_KEY\b[^;]*; do/);
+    expect(makeEnv).toMatch(/^QR_SIGNING_LOCAL_KEY=/m);
+    for (const name of ['api', 'worker']) {
+      expect(service(name), name).toContain('QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}');
+    }
+  });
+
+  it('waits for the worker and the queues, and the demo reset empties the queues with the database', () => {
+    expect(lib).toMatch(/for svc in [^;]*\belasticmq\b[^;]*\bworker\b[^;]*; do/);
+    const reset = scripts.find((s) => s.name === 'reset-demo.sh')?.text ?? '';
+    expect(reset).toMatch(/dc stop [^\n]*\bworker\b/);
+    expect(reset).toContain('_elasticmq-data');
   });
 });
