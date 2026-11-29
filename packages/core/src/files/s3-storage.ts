@@ -62,6 +62,14 @@ export interface S3ObjectStorageOptions {
   serverSideEncryption?: 'aws:kms' | undefined;
   /** The KMS key for SSE-KMS. Unset means the bucket's default key. */
   kmsKeyId?: string | undefined;
+  /**
+   * The client that signs the URLs a browser uses, when the browser reaches the store at
+   * another address than the server does (the one-server kit: the API talks to
+   * `http://storage:3900`, the browser to the public site, which Caddy passes to Garage). The
+   * signature covers the host, so it must be signed for the address the browser calls.
+   * Unset signs with the main client (AWS).
+   */
+  presignClient?: S3Client | undefined;
 }
 
 type ErrorLike = { name?: string; $metadata?: { httpStatusCode?: number } };
@@ -89,7 +97,7 @@ export class S3ObjectStorage implements ObjectStorage {
       ContentType: request.contentType,
       ContentLength: request.sizeBytes,
     });
-    const url = await getSignedUrl(this.client, command, {
+    const url = await getSignedUrl(this.signer(), command, {
       expiresIn: request.expiresInSeconds,
       // Both are conditions of the signature: S3 refuses an upload whose type or length differs.
       signableHeaders: new Set(['content-type', 'content-length']),
@@ -113,11 +121,17 @@ export class S3ObjectStorage implements ObjectStorage {
       ResponseContentDisposition: 'attachment',
       ...(request.contentType === undefined ? {} : { ResponseContentType: request.contentType }),
     });
-    const url = await getSignedUrl(this.client, command, { expiresIn: request.expiresInSeconds });
+    const url = await getSignedUrl(this.signer(), command, {
+      expiresIn: request.expiresInSeconds,
+    });
     return {
       url,
       expiresAt: new Date(this.clock.now().getTime() + request.expiresInSeconds * 1000),
     };
+  }
+
+  private signer(): S3Client {
+    return this.options.presignClient ?? this.client;
   }
 
   async head(bucket: string, key: string): Promise<ObjectHead | null> {
@@ -225,20 +239,27 @@ export class S3ObjectStorage implements ObjectStorage {
  * `AWS_REGION`; `FILES_S3_ENDPOINT` (LocalStack, optional; the SDK also honours
  * `AWS_ENDPOINT_URL`); `FILES_S3_FORCE_PATH_STYLE=true` (LocalStack); `FILES_KMS_KEY_ID`
  * (SSE-KMS key of the clean copy, optional); `FILES_S3_SSE_KMS=false` (local emulators only:
- * no encryption header). Credentials come from the default provider chain.
+ * no encryption header); `FILES_S3_PUBLIC_ENDPOINT` (optional: the address in the signed URLs a
+ * browser uses, when it differs from `FILES_S3_ENDPOINT`; the one-server kit). Credentials come
+ * from the default provider chain.
  */
 export function createS3StorageFromEnv(
   clock: Clock,
   env: Record<string, string | undefined> = process.env,
 ): S3ObjectStorage {
-  const client = createS3Client({
+  const settings = {
     region: env.AWS_REGION || undefined,
-    endpoint: env.FILES_S3_ENDPOINT || undefined,
     forcePathStyle: env.FILES_S3_FORCE_PATH_STYLE === 'true',
-  });
+  };
+  const client = createS3Client({ ...settings, endpoint: env.FILES_S3_ENDPOINT || undefined });
+  const publicEndpoint = env.FILES_S3_PUBLIC_ENDPOINT || undefined;
   return new S3ObjectStorage(client, clock, {
     serverSideEncryption: env.FILES_S3_SSE_KMS === 'false' ? undefined : 'aws:kms',
     kmsKeyId: env.FILES_KMS_KEY_ID || undefined,
+    presignClient:
+      publicEndpoint === undefined
+        ? undefined
+        : createS3Client({ ...settings, endpoint: publicEndpoint }),
   });
 }
 

@@ -1,0 +1,24 @@
+# Garage: the S3-compatible object store of the one-server kit (deploy/ec2/docker-compose.yml,
+# service `storage`), in place of S3 until the server has an IAM role. One node, one copy of each
+# object, kept on the `storage-data` volume. The RPC secret and the admin token come from the
+# environment (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN, made by make-env.sh); nothing is published:
+# the API and the worker call port 3900 inside Docker, and browsers reach the bucket through Caddy
+# (`/labconnect-files/*`) with the signed URLs the API hands out.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# The region the API and the worker sign with (AWS_REGION).
+s3_region = "ap-south-1"
+api_bind_addr = "[::]:3900"
+# Path-style only (FILES_S3_FORCE_PATH_STYLE=true): a name no request will ever carry.
+root_domain = ".s3.invalid"
+
+[admin]
+# Used by `storage-init` only (garage/init.sh).
+api_bind_addr = "[::]:3903"

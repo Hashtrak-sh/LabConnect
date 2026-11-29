@@ -14,7 +14,7 @@ export COMPOSE_PARALLEL_LIMIT=1
 dc build
 
 step "starting the database first, and waiting until it really accepts connections"
-dc up -d postgres redis mailpit elasticmq
+dc up -d postgres redis mailpit elasticmq storage
 wait_postgres
 
 step "starting (the API waits for the migration job)"

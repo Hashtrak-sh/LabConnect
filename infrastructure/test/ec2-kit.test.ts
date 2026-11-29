@@ -72,8 +72,12 @@ describe('one-server kit: compose file', () => {
   });
 
   it('does not weaken any start-up refusal', () => {
-    expect(compose).not.toMatch(/FILES_DEV_AUTO_SCAN/);
-    expect(compose).not.toMatch(/FILES_SCANNER:\s*fake/);
+    // The fake file scanner runs in the worker only (I5-SHR-01), allowed by APP_ENV=uat; the worker
+    // refuses it with APP_ENV=production (packages/core/src/files/dev-scan.ts).
+    expect(compose.match(/FILES_SCANNER:\s*fake/g)).toHaveLength(1);
+    expect(compose.match(/FILES_DEV_AUTO_SCAN:/g)).toHaveLength(1);
+    expect(service('worker')).toMatch(/FILES_SCANNER: fake/);
+    expect(compose).not.toMatch(/APP_ENV:\s*(?!uat\b)\S/);
     expect(compose).not.toMatch(/EMAIL_TRANSPORT:\s*memory/);
     expect(compose).toMatch(/NODE_ENV: production/);
     expect(compose).toMatch(/APP_ENV: uat/);
@@ -110,12 +114,16 @@ describe('one-server kit: proxy', () => {
     expect(read('caddy/mailpit/on.caddy')).not.toContain('basic_auth');
   });
 
-  it('strips the gate credentials before the web app and Mailpit', () => {
-    expect(caddyfile.match(/header_up -Authorization/g)).toHaveLength(2);
+  it('strips the gate credentials before the web app, Mailpit and the files bucket', () => {
+    expect(caddyfile.match(/header_up -Authorization/g)).toHaveLength(3);
     expect([...caddyfile.matchAll(/reverse_proxy (\S+)/g)].map((m) => m[1]).sort()).toEqual([
       'mailpit:8025',
+      'storage:3900',
       'web:3000',
     ]);
+    // Only the bucket path reaches Garage: not its other S3 requests, not its admin API (3903).
+    expect(caddyfile).toContain('handle /labconnect-files/* {');
+    expect(caddyfile).not.toContain('3903');
   });
 
   it('mounts the snippets into the proxy', () => {
@@ -287,10 +295,13 @@ describe('one-server kit: the worker and its queues (I4-SHR-01)', () => {
     expect(worker).toContain('NOTIFICATIONS_CONTEXT_SOURCE: booking');
   });
 
-  it('keeps the worker off file scans and search sync, and off the published ports', () => {
-    expect(worker).not.toMatch(/FILES_BUCKET|OPENSEARCH_URL|FILES_SCANNER/);
+  it('keeps the worker off search sync, and the worker and its stand-ins off the published ports', () => {
+    expect(worker).not.toMatch(/OPENSEARCH_URL/);
+    expect(worker).toContain('*files-environment');
     expect(worker).not.toMatch(/^ {4}ports:/m);
-    expect(service('elasticmq')).not.toMatch(/^ {4}ports:/m);
+    for (const svc of ['elasticmq', 'storage', 'storage-init']) {
+      expect(service(svc), svc).not.toMatch(/^ {4}ports:/m);
+    }
   });
 
   it('requires the QR key and gives the same one to the API and the worker', () => {

@@ -39,6 +39,17 @@ http:// {
 		}
 	}
 
+	# The files bucket on Garage, for the signed upload and download URLs the API hands out
+	# (FILES_S3_PUBLIC_ENDPOINT). Each request carries its own signature; the host is preserved,
+	# because the signature covers it. Only this bucket's path is passed on: Garage's other
+	# requests (list buckets) and its admin API are not reachable from outside.
+	handle /labconnect-files/* {
+		reverse_proxy storage:3900 {
+			# The gate's credentials end here, and S3 would read them as a second signature.
+			header_up -Authorization
+		}
+	}
+
 	# Everything else is the web app. The API is not published: only the web server calls it.
 	handle {
 		reverse_proxy web:3000 {

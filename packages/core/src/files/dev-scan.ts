@@ -13,14 +13,21 @@ export class DevScanForbiddenError extends Error {
 /**
  * The dev-only scan path stands in for GuardDuty, which is not built yet (OQ-116), and its
  * scanner is a fake. It must never run where real files are handled, so it refuses to start
- * unless `NODE_ENV` is explicitly `development` or `test`: `production` is refused, and so is
- * an unset or unknown value (a deployment that forgot `NODE_ENV` must not get a fake scanner).
- * A local worker therefore needs `NODE_ENV=development`.
+ * unless `NODE_ENV` is explicitly `development` or `test`, or `APP_ENV=uat` (the one-server UAT
+ * kit, deploy/ec2: demo data only; the same rule as the fake payment gateway and the local QR
+ * signer). `APP_ENV=production` is always refused, and so is `NODE_ENV=production` without
+ * `APP_ENV=uat`, or an unset or unknown `NODE_ENV` (a deployment that forgot `NODE_ENV` must not
+ * get a fake scanner). A local worker therefore needs `NODE_ENV=development`.
  */
 export function assertDevScanAllowed(env: Record<string, string | undefined> = process.env): void {
+  const appEnv = env.APP_ENV?.trim().toLowerCase();
+  if (appEnv === 'production') {
+    throw new DevScanForbiddenError('The dev-only file scan may not run with APP_ENV=production.');
+  }
+  if (appEnv === 'uat') return;
   if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') {
     throw new DevScanForbiddenError(
-      `The dev-only file scan needs NODE_ENV=development or test (it is ${env.NODE_ENV ?? 'unset'}).`,
+      `The dev-only file scan needs NODE_ENV=development or test, or APP_ENV=uat (NODE_ENV is ${env.NODE_ENV ?? 'unset'}).`,
     );
   }
 }
@@ -45,8 +52,9 @@ export type FilesScannerMode = 'guardduty' | 'fake';
  * `fake` (development and test only). Fails fast, so a worker does not start in a state
  * that would be unsafe:
  *   - `fake` outside `NODE_ENV` development or test (production, unset or unknown) throws
- *     `DevScanForbiddenError`; production never runs with the fake scanner, not even by a
- *     forgotten variable;
+ *     `DevScanForbiddenError`, unless `APP_ENV=uat` (the one-server UAT kit); `APP_ENV=production`
+ *     always throws, so production never runs with the fake scanner, not even by a forgotten
+ *     variable;
  *   - an unknown value throws;
  *   - `FILES_DEV_AUTO_SCAN=true` with an explicit `FILES_SCANNER=guardduty` is a contradiction
  *     and throws; with `FILES_SCANNER` unset it selects `fake` (and is itself refused outside
