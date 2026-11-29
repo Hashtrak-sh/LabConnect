@@ -47,6 +47,35 @@ describe('the dev-only scan cannot be enabled in production', () => {
   });
 });
 
+describe('the fake scanner on the one-server UAT kit (APP_ENV=uat)', () => {
+  it('is allowed with APP_ENV=uat, also when NODE_ENV=production', () => {
+    const env = { NODE_ENV: 'production', APP_ENV: 'uat', FILES_DEV_AUTO_SCAN: 'true' };
+    expect(isDevScanEnabled(env)).toBe(true);
+    expect(readFilesScannerMode({ ...env, FILES_SCANNER: 'fake' })).toBe('fake');
+    expect(
+      readFilesScannerMode({ NODE_ENV: 'production', APP_ENV: ' UAT ', FILES_SCANNER: 'fake' }),
+    ).toBe('fake');
+    expect(() => new DevScanRunner(deps, env)).not.toThrow();
+  });
+
+  it('is refused with APP_ENV=production, whatever NODE_ENV says', () => {
+    for (const NODE_ENV of ['production', 'development', 'test']) {
+      expect(() =>
+        readFilesScannerMode({ NODE_ENV, APP_ENV: 'production', FILES_SCANNER: 'fake' }),
+      ).toThrow(DevScanForbiddenError);
+      expect(() => new DevScanRunner(deps, { NODE_ENV, APP_ENV: 'production' })).toThrow(
+        DevScanForbiddenError,
+      );
+    }
+  });
+
+  it('is refused with another APP_ENV in production', () => {
+    expect(() =>
+      readFilesScannerMode({ NODE_ENV: 'production', APP_ENV: 'staging', FILES_SCANNER: 'fake' }),
+    ).toThrow(DevScanForbiddenError);
+  });
+});
+
 describe('FILES_SCANNER selects the scanner and fails fast', () => {
   it('defaults to guardduty, in every environment', () => {
     for (const NODE_ENV of ['production', 'development', 'test', undefined]) {

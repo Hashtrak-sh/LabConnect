@@ -9,7 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { FixedClock } from '../platform/clock.js';
 import { FilesError } from './errors.js';
-import { createS3Client, S3ObjectStorage } from './s3-storage.js';
+import { createS3Client, createS3StorageFromEnv, S3ObjectStorage } from './s3-storage.js';
 import {
   LazyObjectStorage,
   ObjectChangedError,
@@ -86,6 +86,65 @@ describe('S3ObjectStorage presigned PUT', () => {
       expiresInSeconds: 900,
     });
     expect(new URL(put.url).pathname).toBe(`/labconnect-files/${key}`);
+  });
+});
+
+describe('the public address in signed URLs (FILES_S3_PUBLIC_ENDPOINT, the one-server kit)', () => {
+  const request = {
+    bucket: 'labconnect-files',
+    key,
+    contentType: 'application/pdf',
+    sizeBytes: 10,
+    expiresInSeconds: 900,
+  };
+
+  it('signs PUT and GET URLs with the presign client, and the rest goes to the main client', async () => {
+    const main = client(true);
+    const send = vi
+      .spyOn(main, 'send')
+      .mockResolvedValue({ ContentLength: 1, ETag: '"e"' } as never);
+    const presignClient = createS3Client({
+      region: 'ap-south-1',
+      endpoint: 'https://uat.example.in',
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+    });
+    const storage = new S3ObjectStorage(main, clock, { presignClient });
+    const put = new URL((await storage.presignPut(request)).url);
+    expect(put.origin).toBe('https://uat.example.in');
+    expect(put.pathname).toBe(`/labconnect-files/${key}`);
+    const get = new URL(
+      (await storage.presignGet({ bucket: 'labconnect-files', key, expiresInSeconds: 900 })).url,
+    );
+    expect(get.origin).toBe('https://uat.example.in');
+    await storage.head('labconnect-files', key);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('createS3StorageFromEnv uses FILES_S3_PUBLIC_ENDPOINT for signing only when it is set', async () => {
+    vi.stubEnv('AWS_ACCESS_KEY_ID', 'test');
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'test');
+    try {
+      const base = {
+        AWS_REGION: 'ap-south-1',
+        FILES_S3_ENDPOINT: 'http://minio:9000',
+        FILES_S3_FORCE_PATH_STYLE: 'true',
+      };
+      const internal = new URL((await createS3StorageFromEnv(clock, base).presignPut(request)).url);
+      expect(internal.origin).toBe('http://minio:9000');
+      const published = new URL(
+        (
+          await createS3StorageFromEnv(clock, {
+            ...base,
+            FILES_S3_PUBLIC_ENDPOINT: 'https://uat.example.in',
+          }).presignPut(request)
+        ).url,
+      );
+      expect(published.origin).toBe('https://uat.example.in');
+      expect(published.pathname).toBe(`/labconnect-files/${key}`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

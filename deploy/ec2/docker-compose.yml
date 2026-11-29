@@ -1,12 +1,13 @@
 # UAT prototype on one EC2 instance (ADR-022, proposed). Everything runs in Docker on the host:
 # PostgreSQL with PostGIS, Redis, Mailpit (catches every email; its page is behind a password),
-# ElasticMQ (an SQS-compatible queue server, until the server has an IAM role for SQS), the API,
-# the worker (timers, payment events, outbox relay, notifications, email, audit seal), the web
-# app and Caddy (the only published service: HTTP and HTTPS, with an automatic Let's Encrypt
-# certificate when SITE_ADDRESS is a domain).
+# ElasticMQ (an SQS-compatible queue server, until the server has an IAM role for SQS), Garage
+# (an S3-compatible object store for file uploads, likewise), the API, the worker (timers,
+# payment events, outbox relay, notifications, email, audit seal, file scans with the FAKE
+# scanner), the web app and Caddy (the only published service: HTTP and HTTPS, with an automatic
+# Let's Encrypt certificate when SITE_ADDRESS is a domain).
 #
-# Not here yet, on purpose: S3 (file uploads and scans) and OpenSearch. Search runs on
-# PostgreSQL. See deploy/ec2/README.md for what that leaves out.
+# Not here yet, on purpose: OpenSearch (search runs on PostgreSQL) and a real malware scanner.
+# See deploy/ec2/README.md for what that leaves out.
 #
 #   cd deploy/ec2 && ./make-env.sh && docker compose up -d --build
 #
@@ -15,9 +16,22 @@ name: labconnect-uat
 
 x-app-environment: &app-environment
   NODE_ENV: production
-  # A deployed, non-production environment: the fake payment gateway and SMTP mail are allowed.
+  # A deployed, non-production environment: the fake payment gateway, the local QR signer, the
+  # fake file scanner and SMTP mail are allowed.
   APP_ENV: uat
   NO_COLOR: '1'
+
+# The files bucket on Garage, for the API and the worker. The S3 SDK reads the credentials from
+# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY: Garage's key for the application, which may read
+# and write this bucket only (garage/init.sh). No SSE-KMS header: Garage has no KMS.
+x-files-environment: &files-environment
+  AWS_REGION: ap-south-1
+  AWS_ACCESS_KEY_ID: ${FILES_S3_ACCESS_KEY_ID}
+  AWS_SECRET_ACCESS_KEY: ${FILES_S3_SECRET_KEY}
+  FILES_BUCKET: labconnect-files
+  FILES_S3_ENDPOINT: http://storage:3900
+  FILES_S3_FORCE_PATH_STYLE: 'true'
+  FILES_S3_SSE_KMS: 'false'
 
 services:
   postgres:
@@ -88,7 +102,10 @@ services:
       target: api
     restart: unless-stopped
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *files-environment]
+      # Signed upload and download URLs point at the public site: Caddy passes /labconnect-files/*
+      # to Garage. The signature covers the host, so they are signed for the address the browser calls.
+      FILES_S3_PUBLIC_ENDPOINT: ${WEB_ORIGIN}
       PORT: '3001'
       API_DATABASE_URL: postgresql://${API_DB_USER}:${API_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
@@ -118,6 +135,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       mailpit:
@@ -142,9 +161,42 @@ services:
       - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
       - elasticmq-data:/data
 
+  # The S3-compatible object store (garage/garage.toml): uploads land in its quarantine prefix,
+  # the worker scans them and copies the clean ones. Inside Docker only, nothing published.
+  # Objects are kept on the volume.
+  storage:
+    image: dxflrs/garage:v2.6.0
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - storage-data:/var/lib/garage
+
+  # One-off: the bucket, the node's place in the layout and the application's key (garage/init.sh).
+  # Runs on every `up` and is safe to repeat.
+  storage-init:
+    image: curlimages/curl:8.17.0
+    restart: 'no'
+    entrypoint: ['/bin/sh', '/init.sh']
+    environment:
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
+      FILES_BUCKET: labconnect-files
+      FILES_S3_ACCESS_KEY_ID: ${FILES_S3_ACCESS_KEY_ID}
+      FILES_S3_SECRET_KEY: ${FILES_S3_SECRET_KEY}
+    volumes:
+      - ./garage/init.sh:/init.sh:ro
+    depends_on:
+      storage:
+        condition: service_started
+
   # Background jobs (apps/worker): booking timers (expiry, no-show), stored payment notifications,
   # the outbox relay to the queues, notifications and their email (to Mailpit here), the audit
-  # seal and housekeeping. File scans and search sync stay off: no FILES_BUCKET, no OPENSEARCH_URL.
+  # seal, housekeeping, and the file scans: every new upload is scanned by the FAKE scanner
+  # (FILES_SCANNER=fake; it calls a file infected only when it carries the test marker, it is not a
+  # security control, and the worker refuses it with APP_ENV=production). Search sync stays off:
+  # no OPENSEARCH_URL.
   # The variable names are the ones the CDK worker task sets (infrastructure/lib/stacks/compute-stack.ts).
   worker:
     build:
@@ -152,14 +204,14 @@ services:
       target: worker
     restart: unless-stopped
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *files-environment]
       WORKER_DATABASE_URL: postgresql://${WORKER_DB_USER}:${WORKER_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      # The AWS SDK talks to ElasticMQ. The access key is a placeholder ElasticMQ ignores; it also
-      # stops the SDK from asking the instance for credentials it does not have (no IAM role yet).
+      # The AWS SDK talks to ElasticMQ for the queues (S3 has its own endpoint, FILES_S3_ENDPOINT).
+      # ElasticMQ ignores the access key, so the one for Garage serves both; it also stops the SDK
+      # from asking the instance for credentials it does not have (no IAM role yet).
       AWS_ENDPOINT_URL: http://elasticmq:9324
-      AWS_REGION: ap-south-1
-      AWS_ACCESS_KEY_ID: elasticmq
-      AWS_SECRET_ACCESS_KEY: elasticmq
+      FILES_SCANNER: fake
+      FILES_DEV_AUTO_SCAN: 'true'
       QUEUE_URL_LC_NOTIFICATIONS_FIFO: http://elasticmq:9324/000000000000/lc-notifications.fifo
       QUEUE_URL_LC_SEARCH_SYNC: http://elasticmq:9324/000000000000/lc-search-sync
       QUEUE_URL_LC_FILES: http://elasticmq:9324/000000000000/lc-files
@@ -181,6 +233,8 @@ services:
         condition: service_completed_successfully
       elasticmq:
         condition: service_started
+      storage-init:
+        condition: service_completed_successfully
       mailpit:
         condition: service_healthy
 
@@ -237,5 +291,6 @@ services:
 volumes:
   postgres-data:
   elasticmq-data:
+  storage-data:
   caddy-data:
   caddy-config:

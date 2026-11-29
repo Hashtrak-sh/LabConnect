@@ -12,11 +12,13 @@ validate_env
 
 volume="${PROJECT}_postgres-data"
 queues="${PROJECT}_elasticmq-data"
+files="${PROJECT}_storage-data"
 echo "This will DESTROY:"
 echo "  - the database volume '$volume': every user, organisation, claim, booking, session,"
 echo "    audit row and enrolled authenticator, and the demo data itself (it is loaded again)"
 echo "  - the mail inbox (Mailpit; it keeps messages in memory)"
 echo "  - the queued events (ElasticMQ volume '$queues'): they belong to the old database"
+echo "  - the uploaded files (Garage volume '$files'): they belong to the old database too"
 echo "It does NOT touch: the proxy's certificates (kept, so the certificate authority's rate"
 echo "limits are not used up), the images, backups/ and .env."
 echo
@@ -29,7 +31,7 @@ take_lock
 
 step "stopping the application and removing the database"
 dc stop web api worker
-dc rm -sfv postgres mailpit elasticmq
+dc rm -sfv postgres mailpit elasticmq storage
 if docker volume inspect "$volume" >/dev/null 2>&1; then
   docker volume rm "$volume" >/dev/null
   info "removed volume $volume"
@@ -38,9 +40,13 @@ if docker volume inspect "$queues" >/dev/null 2>&1; then
   docker volume rm "$queues" >/dev/null
   info "removed volume $queues"
 fi
+if docker volume inspect "$files" >/dev/null 2>&1; then
+  docker volume rm "$files" >/dev/null
+  info "removed volume $files"
+fi
 
 step "starting the database, the mail and queue stand-ins, migrating"
-dc up -d postgres mailpit elasticmq
+dc up -d postgres mailpit elasticmq storage
 wait_postgres
 dc run --rm --no-deps migrate
 

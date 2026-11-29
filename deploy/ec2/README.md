@@ -11,6 +11,8 @@ Internet ──► Caddy :80/:443 ──► web (Next.js) ──► api (NestJS)
                   │                                    │                   │
                   │                        worker (timers, payment events, outbox relay,
                   │                        notifications, email, audit seal) ──► elasticmq (SQS API)
+                  │                        file scans (fake scanner) ──┐
+                  ├─ /labconnect-files/* (signed URLs) ──► storage (Garage, S3 API) ◄── api
                   └─ /mailpit (password) ──► mailpit ◄─┘◄── api and worker (every email)
 ```
 
@@ -94,6 +96,27 @@ container, with the five queues of the CDK messaging stack (`elasticmq/elasticmq
 messages survive a restart (volume `elasticmq-data`); `reset-demo.sh` empties them with the
 database. `docker compose logs -f worker` shows what it does.
 
+## File uploads and scans (I5-SHR-01)
+
+Uploaded files (the lab claim letterhead now; receipt photos, reports and KYC documents later)
+go to `storage`, a [Garage](https://garagehq.deuxfleurs.fr/) node with the S3 API, in place of S3.
+MinIO was the first choice, but its public images are no longer published. The one-off
+`storage-init` (`garage/init.sh`, on every `up`, safe to repeat) creates the bucket
+`labconnect-files` and the application's key, which may read and write that bucket only.
+Objects survive a restart (volume `storage-data`); `reset-demo.sh` removes them with the database.
+
+- The browser sends and fetches files with signed URLs on the public site: Caddy passes
+  `/labconnect-files/*` to Garage (`FILES_S3_PUBLIC_ENDPOINT` is `WEB_ORIGIN`). Nothing else of
+  Garage is reachable from outside; its admin API is used by `storage-init` only.
+- The worker scans every new upload with the **fake scanner** (`FILES_SCANNER=fake`): a file is
+  "infected" only when it contains the text `LABCONNECT-FAKE-MALWARE-TEST-STRING`, so testers can
+  try the rejected path. **It is not a malware check.** The worker allows it only with
+  `APP_ENV=uat` (or in development) and refuses it with `APP_ENV=production`.
+- No server-side encryption with KMS (`FILES_S3_SSE_KMS=false`): Garage has no KMS.
+- `backup.sh` dumps the database only; the files are not in the dump. An EBS snapshot holds both.
+- A `.env` made before this change has no Garage secrets: the scripts (`update.sh`, `up.sh`, any
+  that check `.env`) add fresh ones once, and say so.
+
 ## Moving a stand-in to its AWS service
 
 Every stand-in speaks the AWS protocol, and the variables are the ones the CDK task definitions
@@ -103,6 +126,7 @@ code. Most moves need an IAM role on the instance (OQ-269).
 | Here | AWS (ADR-015) | What changes |
 |---|---|---|
 | `elasticmq` | SQS (`Messaging` stack) | The worker's `QUEUE_URL_*` become the SQS URLs; drop `AWS_ENDPOINT_URL` and the placeholder access key (the instance role gives credentials) |
+| `storage` (Garage) and the fake scanner | S3 and GuardDuty Malware Protection for S3 | `FILES_BUCKET` the real bucket; drop `FILES_S3_ENDPOINT`, `FILES_S3_PUBLIC_ENDPOINT`, `FILES_S3_FORCE_PATH_STYLE`, `FILES_S3_SSE_KMS` and the access key; `FILES_SCANNER=guardduty`, drop `FILES_DEV_AUTO_SCAN`; remove the Caddy route. Files are copied or re-uploaded |
 | Mailpit (SMTP) | SES | `EMAIL_TRANSPORT=ses`, `SES_FROM_ADDRESS`, `SES_CONFIGURATION_SET`; SES out of the sandbox |
 | `QR_SIGNING_LOCAL_KEY` | KMS `GenerateMac` | A KMS signer behind `QrMacSigner` (to be built, OQ-274); old QR codes verify only while the local key is kept |
 | `postgres` container | RDS | Connection strings; the data is reseeded or copied |
@@ -113,10 +137,9 @@ code. Most moves need an IAM role on the instance (OQ-269).
 
 - **Real email.** Every email is caught by Mailpit; testers read their sign-in code there. Real
   delivery needs SES (verified sender, out of the sandbox, OQ-172, OQ-175).
-- **File uploads and scans** (S3 and the scanner): the lab claim letterhead upload, and later receipt
-  photos, reports and KYC documents, need them (I5-SHR-01). The worker's file jobs stay off here.
+- **A real malware scanner.** Uploads work, but the scanner is the fake one (above).
 - **Search sync**: the worker's search jobs stay off (no OpenSearch).
-- **S3 and OpenSearch.** Search runs on PostgreSQL (as UAT on ECS would, OQ-176).
+- **OpenSearch.** Search runs on PostgreSQL (as UAT on ECS would, OQ-176).
 - **Backups and monitoring** are by hand (the table above). Take a snapshot of the EBS volume
   before risky changes.
 - **Payments** use the fake gateway only (`APP_ENV=uat` allows it; OQ-133).

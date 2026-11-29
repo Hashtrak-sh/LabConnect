@@ -225,8 +225,12 @@ So on this server, from now on: requests the lab does not answer **expire**, unp
 ended"**, samples not dropped become **no-show**, and every step sends its **e-mail to Mailpit** (`/mailpit/`). Plan the
 demonstration with that in mind: a request left for the lab's whole decision window will expire.
 
-**Still missing:** file uploads and scans (S3 and the scanner, I5-SHR-01: the letterhead path of a claim, and later
-receipt photos, reports and KYC documents) and search sync (no OpenSearch; search runs on PostgreSQL).
+**File uploads work since I5-SHR-01**: files go to Garage (an S3-compatible container) through signed URLs on the
+site, and the worker scans each one with the **fake scanner** (README, "File uploads and scans"). The lab-claim
+**letterhead** path can be shown. To show a rejected upload, upload a PDF that contains the text
+`LABCONNECT-FAKE-MALWARE-TEST-STRING`.
+
+**Still missing:** search sync (no OpenSearch; search runs on PostgreSQL) and a real malware scanner.
 
 ## Operating notes
 
@@ -267,10 +271,10 @@ starting the containers, not by rebooting a host.
 ## What is different from the real AWS design, and what must never be copied to production
 
 - **Mailpit** instead of SES, no KMS (the three QR key ARNs are placeholders; the authenticator and payment keys are plain
-  secrets in `.env`, and QR codes are signed with a local key, OQ-274), **ElasticMQ** instead of SQS, no S3, no
-  OpenSearch (search runs on PostgreSQL), no GuardDuty.
-- **File uploads do not work**: there is no object storage and no scanner (the fake one is refused outside development and
-  test, as it must be). The lab-claim **letterhead** path cannot work. The demonstration claims by certificate number.
+  secrets in `.env`, and QR codes are signed with a local key, OQ-274), **ElasticMQ** instead of SQS, **Garage** instead of S3
+  (no SSE-KMS), no OpenSearch (search runs on PostgreSQL), no GuardDuty.
+- **Uploaded files are not checked for malware**: the scanner is the fake one, allowed by `APP_ENV=uat` and refused with
+  `APP_ENV=production`. Testers must upload only harmless test files.
 - **The demo code and the demo accounts are published** in a public repository. The API refuses them in production
   (`APP_ENV=production`); here `APP_ENV=uat` allows them. Never set them on a real environment.
 - **The gate and the firewall are the only protection**: no WAF, no rate limits, no load balancer. `ACCESS_GATE=off` means
