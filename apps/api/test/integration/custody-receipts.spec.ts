@@ -101,12 +101,13 @@ describe('custody and receipt over HTTP', () => {
     ).rows[0]?.site ?? '';
 
   /** An accepted booking paid through the fake checkout: HANDOVER_SET with signed QR codes. */
-  const handedOver = async () => {
+  const handedOver = async (packageCount = 1) => {
     const booking = await t.owner(async (tx) =>
       bookingInState(tx, 'ACCEPTED', {
         reference: await loadReference(tx),
         customer: w.fixtures.customerA,
         lab: w.fixtures.labA,
+        packageCount,
       }),
     );
     const token = await tokenOf(admin());
@@ -394,6 +395,26 @@ describe('custody and receipt over HTTP', () => {
       expect(unknownCondition.status).toBe(422);
     });
 
+    it('refuses a receipt that leaves a package out without a discrepancy', async () => {
+      const booking = await handedOver(2);
+      const scans = [];
+      for (const pkg of booking.handover.packages) {
+        scans.push(
+          (await scan(maker(), booking.siteId, { payload: pkg.qrPayload })).body as ScanBody,
+        );
+      }
+      const first = scans[0];
+      const partial = await t.api.post(`/v1/bookings/${booking.id}/receipts`, {
+        token: await tokenOf(maker()),
+        body: receiptBody([
+          { packageId: first?.package?.id ?? '', scanEventId: first?.scanEvent.id ?? '' },
+        ]),
+        headers: { 'If-Match': `"${String(scans.at(-1)?.booking.lockVersion ?? 0)}"` },
+      });
+      expect(partial.status).toBe(422);
+      expect(await statusOf(booking.id)).toBe('HANDOVER_SET');
+    });
+
     it('rejects an unfit sample (T-28): the booking is cancelled by the lab', async () => {
       const booking = await recorded();
       const rejected = await decide(checker(), booking.record, 'reject-unfit', {
@@ -441,6 +462,11 @@ describe('custody and receipt over HTTP', () => {
       expect(await statusOf(booking.id)).toBe('ON_HOLD');
       const handover = await handoverOf(booking.id);
       const topUp = handover.packages.find((p) => p.isTopUp === true);
+      // The held sample's package is in the held receipt: it cannot be received again.
+      const original = handover.packages.find((p) => p.isTopUp !== true);
+      const again = await scan(maker(), booking.siteId, { payload: original?.qrPayload ?? '' });
+      expect(again.status).toBe(409);
+      expect((again.body as Problem).code).toBe('PACKAGE_ALREADY_RECEIVED');
       expect(topUp).toBeDefined();
 
       const scanned = await scan(maker(), booking.siteId, { payload: topUp?.qrPayload ?? '' });

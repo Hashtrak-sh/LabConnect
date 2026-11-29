@@ -352,12 +352,20 @@ async function refusalFor(
       detail: 'This label was replaced by a newer one.',
     });
   }
-  if (pkg?.status === 'RECEIVED') {
+  // RECEIVED, or already in a receipt record (a held sample's packages, while the customer's
+  // replacement is awaited): it cannot be received again (BR-044).
+  if (pkg !== null && (pkg.status === 'RECEIVED' || (await inReceipt(tx, pkg.id)))) {
     return new BookingError('PACKAGE_ALREADY_RECEIVED', {
       detail: 'This package was already received.',
     });
   }
   return null;
+}
+
+async function inReceipt(tx: Prisma.TransactionClient, packageId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ found: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM receipt_package WHERE package_id = ${packageId}::uuid) AS found`;
+  return rows[0]?.found === true;
 }
 
 /**

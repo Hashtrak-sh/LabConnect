@@ -192,27 +192,51 @@ async function checkSubmission(context: TransitionContext): Promise<void> {
     }
     if (scan.event_type === 'MANUAL_LOOKUP') manualLookup = true;
   }
+  if (!receipt.discrepancyFlag) {
+    // Without a discrepancy, every package still to be received is handed over: a missing one is
+    // a discrepancy (BR-045), and an unlisted package would otherwise stay ISSUED for ever.
+    const open = await tx.$queryRaw<{ id: string }[]>`
+      SELECT p.id::text AS id FROM package p
+       WHERE p.booking_id = ${booking.id}::uuid AND p.status = 'ISSUED'
+         AND NOT EXISTS (SELECT 1 FROM receipt_package r WHERE r.package_id = p.id)`;
+    if (open.some((row) => !ids.includes(row.id))) {
+      throw invalid('packages', 'List every package handed over, or flag a discrepancy.');
+    }
+  }
   if (manualLookup && receipt.photoFileIds.length === 0) {
     throw invalid('photoFileIds', 'A package identified by its short code needs a photo.');
   }
   await checkPhotos(context, receipt.photoFileIds);
 }
 
-/** Each photo is a `CLEAN` receipt photo of the booking's lab (FILE_NOT_CLEAN while it is not). */
+/**
+ * Each photo is a `CLEAN` receipt photo uploaded by the booking's lab for this booking's customer
+ * (FILE_NOT_CLEAN while it is not), and is in no other receipt.
+ */
 async function checkPhotos(context: TransitionContext, fileIds: readonly string[]): Promise<void> {
   if (fileIds.length === 0) return;
   const rows = await context.tx.$queryRaw<
-    { id: string; purpose: string; scan_status: string; owner_org_id: string | null }[]
+    {
+      id: string;
+      purpose: string;
+      scan_status: string;
+      owner_org_id: string | null;
+      customer_org_id: string | null;
+      attached: boolean;
+    }[]
   >`
-    SELECT id::text AS id, purpose::text AS purpose, scan_status::text AS scan_status,
-           owner_org_id::text AS owner_org_id
-      FROM file_object WHERE id = ANY(${[...fileIds]}::uuid[])`;
+    SELECT f.id::text AS id, f.purpose::text AS purpose, f.scan_status::text AS scan_status,
+           f.owner_org_id::text AS owner_org_id, f.customer_org_id::text AS customer_org_id,
+           EXISTS (SELECT 1 FROM custody_event_photo p WHERE p.file_id = f.id) AS attached
+      FROM file_object f WHERE f.id = ANY(${[...fileIds]}::uuid[])`;
   for (const [index, fileId] of fileIds.entries()) {
     const row = rows.find((file) => file.id === fileId);
     if (
       row === undefined ||
       row.purpose !== 'RECEIPT_PHOTO' ||
-      row.owner_org_id !== context.booking.labOrgId
+      row.owner_org_id !== context.booking.labOrgId ||
+      row.customer_org_id !== context.booking.customerOrgId ||
+      row.attached
     ) {
       throw invalid(`photoFileIds[${String(index)}]`, 'A receipt photo uploaded for this booking.');
     }
@@ -399,6 +423,11 @@ async function decideRecord(context: EffectContext): Promise<void> {
 
   if (id === 'T-14') {
     await receivePackages(context, receiptRecordId, labSampleId ?? '');
+    // A package never handed over (the Checker approved a receipt with a discrepancy) is MISSING.
+    await tx.$executeRaw`
+      UPDATE package p SET status = 'MISSING', lock_version = p.lock_version + 1
+       WHERE p.booking_id = ${booking.id}::uuid AND p.status = 'ISSUED'
+         AND NOT EXISTS (SELECT 1 FROM receipt_package r WHERE r.package_id = p.id)`;
   }
   if (id === 'T-15') {
     const minutes = await context.services.config.get(
