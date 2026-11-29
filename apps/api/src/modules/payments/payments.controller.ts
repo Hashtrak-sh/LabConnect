@@ -86,6 +86,7 @@ export class PaymentsController {
   @Post('payment-orders/:id/fake-outcome')
   @HttpCode(200)
   @Authorised({ permission: 'booking.pay' })
+  @Idempotent()
   async setFakePaymentOutcome(
     @Param('id') id: string,
     @Body() body: unknown,

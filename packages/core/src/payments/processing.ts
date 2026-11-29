@@ -251,7 +251,7 @@ async function capture(
   }
   // PAID is transient: the system issues the handover at once (T-11, BOOKING_STATE_MACHINE.md
   // section 1), in the same transaction, so a paid booking is never left without its QR codes.
-  await deps.engine.transitionIfStatus(
+  const handedOver = await deps.engine.transitionIfStatus(
     tx,
     {
       bookingId: booking.id,
@@ -262,6 +262,10 @@ async function capture(
     },
     'PAID',
   );
+  if (!handedOver.applied) {
+    // Unreachable for the same reason: T-09 just left the locked booking in PAID.
+    throw new Error('The booking left PAID before its handover was issued.');
+  }
   const done: Finish = { status: 'PROCESSED', code: 'CAPTURED' };
   await finish(tx, deps, row.id, done);
   return { ...done, ...where };

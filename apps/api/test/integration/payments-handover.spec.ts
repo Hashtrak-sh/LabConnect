@@ -1,4 +1,4 @@
-import { LocalHmacQrSigner } from '@labconnect/core';
+import { FakePaymentGateway, LocalHmacQrSigner, PaymentsRuntime } from '@labconnect/core';
 import { bookingInState, loadReference } from '@labconnect/database/test-utils';
 import { ROLES } from '@labconnect/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -121,6 +121,23 @@ describe('payments and handover over HTTP', () => {
       expect((again.body as CheckoutBody).paymentOrder.id).toBe(
         (first.body as CheckoutBody).paymentOrder.id,
       );
+    });
+
+    it('answers 503 when the gateway is down, and a retry with the same key says so again', async () => {
+      const booking = await accepted();
+      const gateway = t.app().get(PaymentsRuntime).gateway;
+      if (!(gateway instanceof FakePaymentGateway)) throw new Error('the fake gateway is needed');
+      gateway.failNextCreateOrder();
+      const key = `down-${booking.id}`;
+      const first = await pay(admin(), booking.id, key);
+      expect(first.status).toBe(503);
+      const again = await pay(admin(), booking.id, key);
+      expect(again.status).toBe(503);
+      expect((again.body as { code: string }).code).toBe('GATEWAY_UNAVAILABLE');
+      // A new key starts a new attempt.
+      const fresh = await pay(admin(), booking.id);
+      expect(fresh.status).toBe(201);
+      expect((fresh.body as CheckoutBody).paymentOrder.attemptNo).toBe(2);
     });
 
     it('refuses a requester while requester_can_pay is off, and any lab role', async () => {

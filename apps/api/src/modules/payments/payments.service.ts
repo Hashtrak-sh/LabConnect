@@ -102,9 +102,19 @@ export class PaymentsService {
       return { result, user };
     });
     const { result, user } = created;
+    // A repeat whose first answer was not stored (a 5xx releases the key): the checkout is not
+    // stored either, so it cannot be handed out again. Say what happened, never "in progress".
+    if (result.reused && result.attempt.status === 'FAILED') {
+      throw new DomainError('GATEWAY_UNAVAILABLE', {
+        detail:
+          'The payment gateway did not start this payment. Try again with a new Idempotency-Key.',
+      });
+    }
     if (result.reused && result.attempt.status !== 'CREATED') {
-      // The first request with this key got past phase 1; its answer is the idempotency record's.
-      throw new DomainError('REQUEST_IN_PROGRESS');
+      throw new DomainError('INVALID_STATE_TRANSITION', {
+        detail: 'This payment was already started. Start a new one with a new Idempotency-Key.',
+        meta: { currentState: result.attempt.status },
+      });
     }
     const opened = await this.scope.run(actor, (tx) =>
       service.openCheckout(tx, {
@@ -219,7 +229,8 @@ export class PaymentsService {
         meta: { currentState: found.attempt.status },
       });
     }
-    const eventId = `fake_out_${orderId}`;
+    // One event id per outcome: a retry after an unprocessed CAPTURED must not be read back as it.
+    const eventId = `fake_out_${orderId}_${outcome}`;
     let note;
     try {
       note =

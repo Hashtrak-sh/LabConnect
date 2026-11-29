@@ -957,12 +957,12 @@ components:
       $ref: './components/schemas/payments.yaml#/PaymentCheckout'
     PaymentGatewayWebhookBody:
       $ref: './components/schemas/payments.yaml#/PaymentGatewayWebhookBody'
-    FakePaymentOutcomeRequest:
-      $ref: './components/schemas/payments.yaml#/FakePaymentOutcomeRequest'
     FinancialDocument:
       $ref: './components/schemas/payments.yaml#/FinancialDocument'
     FinancialDocumentList:
       $ref: './components/schemas/payments.yaml#/FinancialDocumentList'
+    FakePaymentOutcomeRequest:
+      $ref: './components/schemas/payments.yaml#/FakePaymentOutcomeRequest'
     # §6 Lab: claims, onboarding, users and invitations: components/schemas/lab-onboarding.yaml
     LabClaimCreate:
       $ref: './components/schemas/lab-onboarding.yaml#/LabClaimCreate'

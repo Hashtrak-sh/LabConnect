@@ -51,6 +51,9 @@ export const NOT_SET_IN_UAT: Record<string, string> = {
   FILES_POLL_BATCH_SIZE: 'tuning; application default',
   PAYMENT_EVENTS_POLL_INTERVAL_MS: 'tuning; application default',
   PAYMENT_EVENTS_BATCH_SIZE: 'tuning; application default',
+  QR_SIGNING_LOCAL_KEY:
+    'the local QR signer, until the KMS GenerateMac adapter exists (OQ-274); UAT on ECS needs that adapter first',
+  PAYMENT_RETURN_URL: 'set when the UAT web host is settled; the local default otherwise',
   NOTIFICATIONS_POLL_INTERVAL_MS: 'tuning; application default',
   NOTIFICATIONS_POLL_BATCH_SIZE: 'tuning; application default',
   EMAIL_POLL_INTERVAL_MS: 'tuning; application default',
