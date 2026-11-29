@@ -36,6 +36,15 @@ else
 fi
 git -C "$KIT" log -1 --format='    now at %h %s' 2>/dev/null || true
 
+# The pull may bring a new lib.sh and a compose file that needs new .env lines (I5-SHR-01 added
+# the Garage secrets, and the lib.sh loaded above, from before the pull, did not know them): load
+# the pulled lib.sh and check .env again before anything uses the new compose file. Reloading
+# resets LOCK_DIR, so the lock taken above is carried over.
+held_lock="$LOCK_DIR"
+. "$KIT/lib.sh"
+LOCK_DIR="$held_lock"
+validate_env
+
 ensure_build_space "$build_mode"
 
 step "building the new images while the old containers keep running"
