@@ -4,6 +4,8 @@ import { registerCounterResponseRules } from './booking/counter-response.js';
 import { registerLabDecisionRules } from './booking/lab-decisions.js';
 import { TransitionRegistry } from './booking/registry.js';
 import type { BookingEngineServices } from './booking/types.js';
+import { registerHandoverRules } from './custody/handover.js';
+import type { QrMacSigner } from './custody/qr.js';
 import { registerPaymentBookingGuards } from './payments/booking-guards.js';
 
 // The one place that decides what runs on each booking transition, for every process (the API
@@ -15,16 +17,28 @@ import { registerPaymentBookingGuards } from './payments/booking-guards.js';
 // guards and effects other modules give the engine are put together here. A module that adds a
 // guard or an effect registers it in `createBookingTransitionRegistry`, and both apps get it.
 
-/** Every guard, effect and column of the booking transitions, in one registry. */
-export function createBookingTransitionRegistry(): TransitionRegistry {
-  return registerPaymentBookingGuards(
-    registerCounterResponseRules(
-      registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+/** What the rules of other modules need from the app. */
+export interface BookingTransitionPorts {
+  /** Signs the package QR codes of T-11 (custody). Without it T-11 fails, and with it the payment. */
+  qrSigner?: QrMacSigner;
+}
+
+export function createBookingTransitionRegistry(
+  ports: BookingTransitionPorts = {},
+): TransitionRegistry {
+  return registerHandoverRules(
+    registerPaymentBookingGuards(
+      registerCounterResponseRules(
+        registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+      ),
     ),
+    { signer: ports.qrSigner },
   );
 }
 
-/** A `BookingEngine` with the full registry. Each process builds one and shares it. */
-export function createBookingEngine(services: BookingEngineServices): BookingEngine {
-  return new BookingEngine(services, createBookingTransitionRegistry());
+export function createBookingEngine(
+  services: BookingEngineServices,
+  ports: BookingTransitionPorts = {},
+): BookingEngine {
+  return new BookingEngine(services, createBookingTransitionRegistry(ports));
 }

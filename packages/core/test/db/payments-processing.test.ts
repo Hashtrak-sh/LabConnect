@@ -45,7 +45,7 @@ describe('gateway event processing', () => {
       const outcome = await run(h.gateway.completePayment(ref, { eventId: 'cap-1' }));
       expect(outcome.processed).toBeGreaterThanOrEqual(1);
       expect((await h.orderRow(orderId))?.status).toBe('CAPTURED');
-      expect(await h.bookingStatus(bookingId)).toBe('PAID');
+      expect(await h.bookingStatus(bookingId)).toBe('HANDOVER_SET');
       expect(await h.t09Count(bookingId)).toBe(1);
       expect(await statusOf('cap-1')).toMatchObject({
         processing_status: 'PROCESSED',
@@ -90,7 +90,7 @@ describe('gateway event processing', () => {
       await run(h.gateway.completePayment(ref));
       expect((await h.orderRow(orderId))?.status).toBe('CAPTURED');
       const timers = await h.rows<{ status: string }>(
-        `SELECT status::text AS status FROM timer WHERE aggregate_id = $1`,
+        `SELECT status::text AS status FROM timer WHERE aggregate_id = $1 AND timer_type = 'PAYMENT_DUE'`,
         [bookingId],
       );
       expect(timers.map((t) => t.status)).toEqual(['CANCELLED']);
@@ -157,7 +157,7 @@ describe('gateway event processing', () => {
       await run(captured);
       await run(failed);
       expect((await h.orderRow(orderId))?.status).toBe('CAPTURED');
-      expect(await h.bookingStatus(bookingId)).toBe('PAID');
+      expect(await h.bookingStatus(bookingId)).toBe('HANDOVER_SET');
       expect(await h.t09Count(bookingId)).toBe(1);
       expect(await statusOf('ooo-fail')).toMatchObject({
         processing_status: 'IGNORED',
@@ -447,7 +447,7 @@ describe('gateway event processing', () => {
         error: 'PAYLOAD_UNREADABLE',
       });
       expect(await h.bookingStatus(bookingId)).toBe('ACCEPTED');
-      expect(await h.bookingStatus(next.bookingId)).toBe('PAID');
+      expect(await h.bookingStatus(next.bookingId)).toBe('HANDOVER_SET');
     });
 
     it('leaves a notification RECEIVED, to be retried, when the booking engine refuses (a frozen booking)', async () => {
@@ -470,7 +470,7 @@ describe('gateway event processing', () => {
           bookingId,
         ]);
       await h.processAll();
-      expect(await h.bookingStatus(bookingId)).toBe('PAID');
+      expect(await h.bookingStatus(bookingId)).toBe('HANDOVER_SET');
       expect(await h.t09Count(bookingId)).toBe(1);
     });
   });

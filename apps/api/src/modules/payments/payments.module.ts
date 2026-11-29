@@ -13,16 +13,17 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { CLOCK } from '../platform/platform.providers.js';
 import { PlatformModule } from '../platform/platform.module.js';
 import { PaymentWebhookController } from './payment-webhook.controller.js';
+import { PaymentsController } from './payments.controller.js';
+import { PaymentsService } from './payments.service.js';
+import { PAYMENTS_ENV, type PaymentsEnv } from './payments.tokens.js';
 
-/** The environment the payments module reads. Replaced in tests. */
-export const PAYMENTS_ENV = Symbol('PAYMENTS_ENV');
-export type PaymentsEnv = Record<string, string | undefined>;
+export { PAYMENTS_ENV, type PaymentsEnv };
 
 /**
- * Payments, HTTP side (ADR-020): the gateway webhook intake. The logic is in
- * `@labconnect/core` (`payments/`); this module wires it. The customer-facing operations
- * (`createPaymentOrder`, `listPaymentOrders`, `getPaymentReturnStatus`) are not here: they
- * need the membership and permission guards of P3-04.
+ * Payments, HTTP side (ADR-020): the gateway webhook intake and the customer operations
+ * (`createPaymentOrder`, `listPaymentOrders`, `getPaymentReturnStatus`, the non-production
+ * `setFakePaymentOutcome`; I4-CUS-01). The logic is in `@labconnect/core` (`payments/`); this
+ * module wires it.
  *
  * It fails to start for a misconfigured gateway (anything but `fake`, or the fake in
  * production), and reads its secrets only when first used.
@@ -31,9 +32,10 @@ export type PaymentsEnv = Record<string, string | undefined>;
   // IdentityModule exports TenantScope, the API's only door to the database (P3-04).
   // BookingModule gives the process's one booking engine (the full transition registry).
   imports: [PlatformModule, IdentityModule, BookingModule],
-  controllers: [PaymentWebhookController],
+  controllers: [PaymentWebhookController, PaymentsController],
   providers: [
     { provide: PAYMENTS_ENV, useFactory: (): PaymentsEnv => process.env },
+    PaymentsService,
     {
       provide: PaymentsRuntime,
       useFactory: (

@@ -214,6 +214,8 @@ paths:
     $ref: './paths/payments.yaml#/payment-webhook'
   /payments/return:
     $ref: './paths/payments.yaml#/payment-return'
+  /payment-orders/{id}/fake-outcome:
+    $ref: './paths/payments.yaml#/payment-order-fake-outcome'
   /bookings/{id}/financial-documents:
     $ref: './paths/payments.yaml#/booking-financial-documents'
   /financial-documents/{id}/download:
@@ -959,6 +961,8 @@ components:
       $ref: './components/schemas/payments.yaml#/FinancialDocument'
     FinancialDocumentList:
       $ref: './components/schemas/payments.yaml#/FinancialDocumentList'
+    FakePaymentOutcomeRequest:
+      $ref: './components/schemas/payments.yaml#/FakePaymentOutcomeRequest'
     # §6 Lab: claims, onboarding, users and invitations: components/schemas/lab-onboarding.yaml
     LabClaimCreate:
       $ref: './components/schemas/lab-onboarding.yaml#/LabClaimCreate'

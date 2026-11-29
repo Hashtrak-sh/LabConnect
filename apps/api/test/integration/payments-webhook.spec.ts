@@ -73,7 +73,7 @@ describe('POST /v1/webhooks/payments/{gateway}', () => {
     expect(await status(bookingId)).toBe('ACCEPTED');
     const result = await t.runtime().service.processPending(t.worker());
     expect(result.processed).toBeGreaterThanOrEqual(1);
-    expect(await status(bookingId)).toBe('PAID');
+    expect(await status(bookingId)).toBe('HANDOVER_SET');
   });
 
   it('answers a duplicate delivery the same way and stores it once', async () => {

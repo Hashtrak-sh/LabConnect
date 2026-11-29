@@ -71,8 +71,21 @@ describe('who may open the system database context', () => {
       // caller may see the booking, reads one row by that booking's lab site, and returns only the
       // name, phone and email of `public_contact`. One call.
       'apps/api/src/modules/booking/bookings.service.ts': 1,
+      // getBookingHandover (I4-CUS-01): the same contact, the site's receiving hours and submission
+      // instructions, and the ACTIVE booking QR key (`qr_signing_key` is platform data) to sign the
+      // booking QR. After the tenant-scoped read has shown that the caller may see the paid
+      // booking; one row each, by that booking's lab site. And the PLATFORM_OPS read of the handover
+      // (`handover.view` is theirs for every booking; a platform membership has no tenant), read-only,
+      // by the booking id, after the guard checked the permission. Two calls.
+      'apps/api/src/modules/booking/handover.service.ts': 2,
       // The gateway's server-to-server callback: no user, and no tenant until it is matched.
       'apps/api/src/modules/payments/payment-webhook.controller.ts': 1,
+      // Payments (I4-CUS-01). `listPaymentOrders` by PLATFORM_OPS or PLATFORM_FINANCE (a platform
+      // membership has no tenant), read-only, by the booking id. And the fake checkout
+      // (`setFakePaymentOutcome`, fake gateway only): after the tenant-scoped read has shown that the
+      // caller started the order, the notification goes through the webhook's own intake and
+      // processing, which run as the system as they do for the gateway's callback. Three calls.
+      'apps/api/src/modules/payments/payments.service.ts': 3,
     });
   });
 

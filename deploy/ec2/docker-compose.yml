@@ -100,6 +100,10 @@ services:
       PAYMENT_GATEWAY: fake
       PAYMENT_PAYLOAD_ENCRYPTION_KEY: ${PAYMENT_PAYLOAD_ENCRYPTION_KEY}
       PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET}
+      # Signs the booking and package QR codes (local signer, OQ-274). Older .env files lack it:
+      # add QR_SIGNING_LOCAL_KEY=$(openssl rand -hex 32) there, or payments cannot issue the handover.
+      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY:-}
+      PAYMENT_RETURN_URL: ${WEB_ORIGIN}/payments/return
       EMAIL_TRANSPORT: smtp
       SMTP_HOST: mailpit
       SMTP_PORT: '1025'

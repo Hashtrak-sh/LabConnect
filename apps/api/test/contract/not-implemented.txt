@@ -40,7 +40,6 @@ createLabPriceListImport
 createLabPriceListImportUploadUrl
 createLabProposal
 createLabSiteClosure
-createPaymentOrder
 createReceiptPhotoUploadUrl
 createReportDownloadUrl
 createReportShareLink
@@ -65,8 +64,6 @@ getAdminOpsBoard
 getAdminPlatformUser
 getAdminTaxonomy
 getBookingCustodyTrail
-getBookingHandover
-getBookingLabels
 getBookingReport
 getBookingTimeline
 getBreakGlassGrant
@@ -79,7 +76,6 @@ getLabPriceListImport
 getLabRetentionRules
 getLabSite
 getLabSlotTemplates
-getPaymentReturnStatus
 importAdminSettlementReport
 listAdminAttributeDefinitions
 listAdminBookings
@@ -111,7 +107,6 @@ listLabScopeLines
 listLabSiteClosures
 listLabSlots
 listLabUsers
-listPaymentOrders
 placeAdminPayoutHold
 publishAdminChangeSet
 publishLabPriceList

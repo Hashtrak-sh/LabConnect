@@ -38,6 +38,13 @@ export const REAL_APP_CASES: readonly IsolationCase[] = [
       spec: 'test/integration/isolation/bookings.spec.ts',
     }),
   ),
+  ...[
+    'POST /v1/bookings/:id/payments',
+    'GET /v1/bookings/:id/payments',
+    'POST /v1/payment-orders/:id/fake-outcome',
+    'GET /v1/bookings/:id/handover',
+    'GET /v1/bookings/:id/labels.pdf',
+  ].map((route) => ({ route, spec: 'test/integration/isolation/payments-handover.spec.ts' })),
   {
     route: 'POST /v1/me/notifications/:id/read',
     spec: 'test/integration/isolation/notifications.spec.ts',

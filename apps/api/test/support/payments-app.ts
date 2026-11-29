@@ -3,11 +3,12 @@ import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
-import { FakePaymentGateway, PaymentsRuntime } from '@labconnect/core';
+import { FakePaymentGateway, LocalHmacQrSigner, PaymentsRuntime } from '@labconnect/core';
 import { afterAll, beforeAll } from 'vitest';
 import { useBookingHarness } from '../../../../packages/core/test/db/booking-support.js';
 import { configureApp } from '../../src/app.config.js';
 import { AppModule } from '../../src/app.module.js';
+import { QR_SIGNER } from '../../src/modules/booking/booking-engine.token.js';
 import { PAYMENTS_ENV, type PaymentsEnv } from '../../src/modules/payments/payments.module.js';
 import { CLOCK, PRISMA_CLIENT } from '../../src/modules/platform/platform.providers.js';
 import { contractRequest } from './contract/index.js';
@@ -39,6 +40,10 @@ export function usePaymentsApp() {
       .useValue(h.clock)
       .overrideProvider(PAYMENTS_ENV)
       .useValue(env)
+      .overrideProvider(QR_SIGNER)
+      .useValue(
+        new LocalHmacQrSigner({ QR_SIGNING_LOCAL_KEY: 'qr-http-signing-key-0123456789abcdef' }),
+      )
       .compile();
     app = moduleRef.createNestApplication<INestApplication<Server>>();
     configureApp(app);

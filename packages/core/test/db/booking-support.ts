@@ -34,6 +34,7 @@ export const CONFIG_VALUES: Readonly<Record<string, number>> = {
   'payment.reminder_before_minutes': 120,
   'booking.counter_response_minutes': 1440,
   'handover.hold_decision_minutes': 1440,
+  'handover.no_show_grace_minutes': 2880,
   'dispute.window_minutes': 4320,
 };
 

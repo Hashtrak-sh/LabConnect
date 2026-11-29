@@ -153,6 +153,7 @@ AUTH_HASH_SECRET=$(hex 32)
 AUTH_ENCRYPTION_KEY=$(hex 32)
 PAYMENT_PAYLOAD_ENCRYPTION_KEY=$(hex 32)
 PAYMENT_FAKE_WEBHOOK_SECRET=$(hex 32)
+QR_SIGNING_LOCAL_KEY=$(hex 32)
 
 # No KMS on this server; nothing signs QR codes yet (I5). Recorded by the reference seed only.
 QR_KEY_PLACEHOLDER=arn:aws:kms:ap-south-1:000000000000:key/uat-ec2-not-a-real-key

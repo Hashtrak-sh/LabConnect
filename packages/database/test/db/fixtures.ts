@@ -267,6 +267,12 @@ export async function createWorld(db: Db): Promise<World> {
     kms_key_arn: 'arn:aws:kms:ap-south-1:000000000000:key/demo',
     status: 'ACTIVE',
   });
+  await insert(db, 'qr_signing_key', {
+    key_id: 'b1',
+    purpose: 'BOOKING',
+    kms_key_arn: 'arn:aws:kms:ap-south-1:000000000000:key/demo-booking',
+    status: 'ACTIVE',
+  });
   return world;
 }
 
