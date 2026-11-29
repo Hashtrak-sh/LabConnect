@@ -63,7 +63,18 @@ const BOOKING_PRECHECKS_FOR_CUSTOMERS =
   '403 when the active membership is not a customer membership); SubmissionService.assertCustomer ' +
   'refuses a lab or platform membership before the body is read (I3-CUS-01).';
 
+const PAYMENTS_FOR_PARTIES =
+  "A booking's payment attempts are listed for its customer organisation (CUSTOMER_ADMIN, " +
+  'CUSTOMER_FINANCE, CUSTOMER_REQUESTER on their own bookings), the LAB_CHECKER of its site, and ' +
+  'PLATFORM_OPS and PLATFORM_FINANCE (contract listPaymentOrders); PaymentsService.list refuses ' +
+  'every other role with 403 before the booking is read (I4-CUS-01).';
+
 export const SESSION_ONLY_REFUSALS: readonly SessionOnlyRefusal[] = [
+  {
+    route: 'GET /v1/bookings/:id/payments',
+    roles: ['LAB_MAKER', 'PLATFORM_DATA_STEWARD', 'PLATFORM_ADMIN'],
+    reason: PAYMENTS_FOR_PARTIES,
+  },
   ...['POST /v1/bookings/estimate', 'POST /v1/bookings/duplicate-check'].map((route) => ({
     route,
     roles: NOT_A_CUSTOMER,

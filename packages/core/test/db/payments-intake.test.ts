@@ -115,7 +115,7 @@ describe('gateway webhook intake', () => {
     expect((await h.eventRows(`WHERE id = '${forgedRow?.id ?? ''}'`))[0]?.processing_status).toBe(
       'IGNORED',
     );
-    expect(await h.bookingStatus(bookingId)).toBe('PAID'); // only the genuine one moved it
+    expect(await h.bookingStatus(bookingId)).toBe('HANDOVER_SET'); // only the genuine one moved it
     expect((await h.orderRow(orderId))?.status).toBe('CAPTURED');
   });
 

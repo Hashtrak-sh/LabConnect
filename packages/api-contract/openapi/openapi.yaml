@@ -214,6 +214,8 @@ paths:
     $ref: './paths/payments.yaml#/payment-webhook'
   /payments/return:
     $ref: './paths/payments.yaml#/payment-return'
+  /payment-orders/{id}/fake-outcome:
+    $ref: './paths/payments.yaml#/payment-order-fake-outcome'
   /bookings/{id}/financial-documents:
     $ref: './paths/payments.yaml#/booking-financial-documents'
   /financial-documents/{id}/download:
@@ -955,6 +957,8 @@ components:
       $ref: './components/schemas/payments.yaml#/PaymentCheckout'
     PaymentGatewayWebhookBody:
       $ref: './components/schemas/payments.yaml#/PaymentGatewayWebhookBody'
+    FakePaymentOutcomeRequest:
+      $ref: './components/schemas/payments.yaml#/FakePaymentOutcomeRequest'
     FinancialDocument:
       $ref: './components/schemas/payments.yaml#/FinancialDocument'
     FinancialDocumentList:

@@ -44,3 +44,9 @@ SSR page, no login, rate-limited (30/min/IP), `noindex`.
 | **"Compare a copy"**: the user selects a PDF, the browser computes SHA-256 **locally** (Web Crypto) and compares. **The file isn't uploaded.** | |
 
 Every lookup writes `verification_event` (IP hashed with a rotating salt).
+
+## 6. As built (I4-CUS-01)
+
+- **Issuing.** T-11 (`IssueHandover`, system), right after T-09 in the transaction that applies a capture, creates one `package` per declared package: `seq_no` 1..N of N, label version 1, a random 6-character Crockford short code (unique; a clash is retried) and the signed package payload of section 1, with a `QR_ISSUED` custody event each (`packages/core/src/custody/handover.ts`). The booking payload is not stored: for one key it is always the same, so `getBookingHandover` computes it.
+- **Signing.** Behind the `QrMacSigner` port (`custody/qr.ts`), which a KMS `GenerateMac` adapter will implement. Until then the API and the worker use `LocalHmacQrSigner`: HMAC-SHA256 under a key derived from `QR_SIGNING_LOCAL_KEY` per purpose and key id (so rotating the `qr_signing_key` row changes the MACs), refused in production (OQ-274). Both processes need the same key. Verification on scan (section 3) is I5-LAB-01.
+- **Labels.** `getBookingLabels` renders the PDF in the API on each request (`labels-pdf.ts`, pdf-lib, QR drawn with qrcode-generator): an A4 sheet of 2 x 7 stickers or one 50 x 25 mm thermal label per page, showing the QR, booking number, package n/N, short code and site name only. The worker-rendered copy cached per label version waits for file storage (I5-SHR-01). Every print writes one `label_print` row per label and one `LABELS_PRINTED` custody event, in the transaction that read the labels. Who: the owner, a `CUSTOMER_ADMIN`, or a `LAB_MAKER` or `LAB_CHECKER` of the site, while packages can still be dropped (`HANDOVER_SET`, `SAMPLE_RECORDED`, `ON_HOLD`).

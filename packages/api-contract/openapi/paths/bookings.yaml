@@ -853,8 +853,8 @@ handover:
       Self-drop instructions for a paid booking (FR-LOG-02, FR-LOG-04): the lab address and pin,
       receiving hours, the lab's contact, submission instructions, the drop deadline (BR-040), the
       booking QR and one QR per package (FR-LOG-03). Available once the QR codes have been issued
-      (T-11, `HANDOVER_SET`) and afterwards. Who: the owner, a `CUSTOMER_ADMIN`, or a
-      `LAB_MAKER` or `LAB_CHECKER` of the site (ROLES_AND_PERMISSIONS §2).
+      (T-11, `HANDOVER_SET`) and afterwards. Who: the owner, a `CUSTOMER_ADMIN`, a `LAB_MAKER` or
+      `LAB_CHECKER` of the site, or `PLATFORM_OPS` (read-only; ROLES_AND_PERMISSIONS §2).
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - $ref: '../components/parameters.yaml#/ActiveMembership'

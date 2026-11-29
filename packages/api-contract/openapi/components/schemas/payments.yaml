@@ -184,3 +184,18 @@ FinancialDocumentList:
         $ref: '#/FinancialDocument'
     page:
       $ref: './common.yaml#/Page'
+
+FakePaymentOutcomeRequest:
+  type: object
+  description: >-
+    How a fake checkout ends (`setFakePaymentOutcome`, non-production only). `CAPTURED` pays the
+    exact booking total; `FAILED` is a declined payment, and the customer may start a new attempt.
+  required:
+    - outcome
+  additionalProperties: false
+  properties:
+    outcome:
+      type: string
+      enum:
+        - CAPTURED
+        - FAILED

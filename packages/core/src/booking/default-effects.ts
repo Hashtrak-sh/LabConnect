@@ -67,8 +67,8 @@ async function minutesOf(context: EffectContext, key: string): Promise<number> {
  *
  * Not registered, for lack of specification (OQ-96): T-01 `LAB_DECISION_DUE` and its
  * reminders and T-02's restart (business hours of the lab site, and the "SLA + grace"
- * duration is not stated precisely), T-11 `DROP_DEADLINE`/`NO_SHOW_DUE` (BR-040 needs the
- * slot date and the lab's allowance), T-13 and T-19 approval reminders (business time, and
+ * duration is not stated precisely; `booking/submission.ts` schedules them), T-11
+ * `NO_SHOW_DUE` (the custody module's handover rules schedule it, `custody/handover.ts`), T-13 and T-19 approval reminders (business time, and
  * "50% and 90%" are two instants for one timer type), T-18 `REPORT_DUE` (a date, no time of day).
  */
 export function registerDefaultBookingEffects(registry: TransitionRegistry): TransitionRegistry {

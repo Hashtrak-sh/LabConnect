@@ -350,3 +350,72 @@ financial-document-download:
         description: '`RATE_LIMITED`.'
       '500':
         $ref: '../components/responses.yaml#/InternalError'
+
+payment-order-fake-outcome:
+  post:
+    operationId: setFakePaymentOutcome
+    tags:
+      - Payments
+    summary: Finish a fake checkout (non-production only)
+    description: >-
+      Stands in for the hosted checkout page while the only gateway is the fake one (OQ-01,
+      ICICI_PAYMENT_INTEGRATION §4, I4-CUS-01). It finishes the order's fake checkout with the
+      outcome given: the fake gateway builds the signed notification it would have sent, and the
+      API stores it through the same intake as `receivePaymentWebhook` and processes it at once.
+      A `CAPTURED` outcome therefore runs T-09 and T-11 exactly as a real capture would: the
+      booking becomes `HANDOVER_SET` with its QR codes. Nothing here trusts the caller about the
+      amount or the result of the payment beyond choosing the fake outcome.
+
+
+      Answers 404 for every caller unless the configured gateway is `FAKE`, which is never enabled
+      in production. Who: the user who started the payment order, still holding `booking.pay` for
+      the booking (ROLES_AND_PERMISSIONS §2).
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The payment order (`PaymentOrder.id`).
+        schema:
+          $ref: '../components/schemas/common.yaml#/Uuid'
+      - $ref: '../components/parameters.yaml#/ActiveMembership'
+      - $ref: '../components/parameters.yaml#/RequestId'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/payments.yaml#/FakePaymentOutcomeRequest'
+    responses:
+      '200':
+        description: The payment order after the outcome was processed.
+        headers:
+          X-Request-Id:
+            $ref: '../components/headers.yaml#/RequestId'
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/payments.yaml#/PaymentOrder'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthenticated'
+        description: '`UNAUTHENTICATED`.'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+        description: '`FORBIDDEN`: the role may not pay.'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+        description: >-
+          `NOT_FOUND`: the fake gateway is not enabled here, or there is no such payment order
+          started by the caller.
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+        description: >-
+          `INVALID_STATE_TRANSITION`: the order is not `PENDING` (already finished, failed or
+          expired); `meta.currentState` is set.
+      '422':
+        $ref: '../components/responses.yaml#/UnprocessableEntity'
+        description: '`VALIDATION_FAILED`: `outcome` is missing or not one of the values.'
+      '429':
+        $ref: '../components/responses.yaml#/TooManyRequests'
+        description: '`RATE_LIMITED`.'
+      '500':
+        $ref: '../components/responses.yaml#/InternalError'

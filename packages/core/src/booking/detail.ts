@@ -11,6 +11,7 @@ import { accreditationVerificationUrl } from '../labs/accreditation-url.js';
 import { BookingError } from './errors.js';
 import {
   type BookingSlotView,
+  type BookingVisibility,
   bookingVisibility,
   slotFromColumns,
   visibleBookingsSql,
@@ -525,6 +526,27 @@ export async function getBookingDetail(
     visibility.party === 'customer'
       ? visibleBookingsSql({ ...visibility, requesterUserId: null })
       : visibleBookingsSql(visibility);
+  return readBookingDetail(tx, bookingId, scope, visibility);
+}
+
+/**
+ * The booking as a platform user reads it, for the operations the permission matrix opens to Ops
+ * (`handover.view`, I4-CUS-01): the lab party's view, without the customer section. No visibility
+ * rule applies, so run it in the system context, after the route has checked the platform role.
+ */
+export async function getBookingDetailForPlatform(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+): Promise<BookingDetail> {
+  return readBookingDetail(tx, bookingId, Prisma.sql`TRUE`, null);
+}
+
+async function readBookingDetail(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  scope: Prisma.Sql,
+  visibility: BookingVisibility | null,
+): Promise<BookingDetail> {
   const rows = await tx.$queryRaw<BookingRow[]>(Prisma.sql`
     SELECT b.id::text AS id, b.booking_no, b.status, b.status_changed_at,
            b.customer_org_id::text AS customer_org_id, b.lab_org_id::text AS lab_org_id,
@@ -563,7 +585,7 @@ export async function getBookingDetail(
   const row = rows[0];
   if (row === undefined) throw new BookingError('NOT_FOUND');
   if (
-    visibility.party === 'customer' &&
+    visibility?.party === 'customer' &&
     visibility.requesterUserId !== null &&
     row.requester_user_id !== visibility.requesterUserId
   ) {
@@ -760,7 +782,7 @@ export async function getBookingDetail(
   };
 
   let customer: BookingDetail['customer'] = null;
-  if (visibility.party === 'customer') {
+  if (visibility?.party === 'customer') {
     // The requester and the customer site belong to the caller's own organisation (RLS shows them).
     const requester = await tx.appUser.findUnique({
       where: { id: row.requester_user_id },
@@ -781,7 +803,7 @@ export async function getBookingDetail(
   }
 
   return {
-    party: visibility.party,
+    party: visibility?.party ?? 'lab',
     common,
     refs: { labSiteId: row.site_id, customerOrgId: row.customer_org_id, labOrgId: row.lab_org_id },
     paid: row.paid,

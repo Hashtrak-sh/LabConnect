@@ -7,6 +7,7 @@ import {
   createBookingEngine,
   createBookingTimerHandlers,
   createHasPendingPayment,
+  LocalHmacQrSigner,
   OutboxService,
   registerBookingTimerHandlers,
   TimerHandlerRegistry,
@@ -23,10 +24,14 @@ export const BOOKING_ENGINE = Symbol('BOOKING_ENGINE');
 /**
  * The worker's single booking engine, with the same registry as the API's
  * (`createBookingEngine`: the default effects, which schedule and cancel the booking timers, and
- * the T-09 payment guard).
+ * the T-09 payment guard, and the T-11 handover, which signs the QR codes: a payment the worker
+ * confirms issues them, with the local signer until the KMS one exists, OQ-274).
  */
-export function createWorkerBookingEngine(services: BookingEngineServices): BookingEngine {
-  return createBookingEngine(services);
+export function createWorkerBookingEngine(
+  services: BookingEngineServices,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): BookingEngine {
+  return createBookingEngine(services, { qrSigner: new LocalHmacQrSigner(env) });
 }
 
 /**
@@ -83,7 +88,7 @@ export class BookingTimersRegistrar implements OnModuleInit {
     },
     {
       provide: BOOKING_ENGINE,
-      useFactory: createWorkerBookingEngine,
+      useFactory: (services: BookingEngineServices) => createWorkerBookingEngine(services),
       inject: [BOOKING_SERVICES],
     },
     BookingTimersRegistrar,

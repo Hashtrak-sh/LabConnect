@@ -405,16 +405,28 @@ describe('the booking flow through the worker pieces', () => {
       const ref = h.gateway.orderRefFor(orderId) ?? '';
       await h.deliver(h.gateway.completePayment(ref, { eventId: `cap-${id}` }));
       await h.processAll();
-      expect(await h.bookingStatus(id)).toBe('PAID');
+      // PAID is transient: T-11 issues the handover in the same transaction.
+      expect(await h.bookingStatus(id)).toBe('HANDOVER_SET');
       expect(await h.t09Count(id)).toBe(1);
       expect(await timerStatus(id)).toEqual(
-        expect.arrayContaining(['PAYMENT_REMINDER:CANCELLED', 'PAYMENT_DUE:CANCELLED']),
+        expect.arrayContaining([
+          'PAYMENT_REMINDER:CANCELLED',
+          'PAYMENT_DUE:CANCELLED',
+          'NO_SHOW_DUE:PENDING',
+        ]),
       );
+      const [booking] = await h.rows<{ drop_deadline_at: Date }>(
+        'SELECT drop_deadline_at FROM booking WHERE id = $1',
+        [id],
+      );
+      const noShow = (await timersOf(id)).find((t) => t.timer_type === 'NO_SHOW_DUE');
+      // BR-041: 48 hours of grace after the drop deadline.
+      expect(noShow?.due_at.getTime()).toBe((booking?.drop_deadline_at.getTime() ?? 0) + 48 * HOUR);
 
-      // Long after the window nothing expires the booking: the timers are gone.
-      h.clock.advance(48 * HOUR);
+      // Nothing dropped by the deadline plus the grace: the timer marks the booking NO_SHOW (T-12).
+      h.clock.set(new Date((noShow?.due_at.getTime() ?? 0) + MINUTE));
       const result = await runTimers();
-      expect(await h.bookingStatus(id)).toBe('PAID');
+      expect(await h.bookingStatus(id)).toBe('NO_SHOW');
       expect(result.unhandled).toEqual({});
     });
   });

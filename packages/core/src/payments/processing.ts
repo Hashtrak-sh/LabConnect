@@ -249,6 +249,19 @@ async function capture(
     // Unreachable while the booking row is locked by this transaction.
     throw new Error('The booking left ACCEPTED while its payment was being applied.');
   }
+  // PAID is transient: the system issues the handover at once (T-11, BOOKING_STATE_MACHINE.md
+  // section 1), in the same transaction, so a paid booking is never left without its QR codes.
+  await deps.engine.transitionIfStatus(
+    tx,
+    {
+      bookingId: booking.id,
+      transitionId: 'T-11',
+      actor: { kind: 'SYSTEM' },
+      reason: 'Handover issued',
+      input: {},
+    },
+    'PAID',
+  );
   const done: Finish = { status: 'PROCESSED', code: 'CAPTURED' };
   await finish(tx, deps, row.id, done);
   return { ...done, ...where };
