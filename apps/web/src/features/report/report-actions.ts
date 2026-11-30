@@ -192,6 +192,16 @@ export async function returnVersionAction(
   redirect(`/lab/bookings/${bookingId}/report?done=returned`);
 }
 
+/** Why `verifyMfa` refused the step-up, in the words of board D3. */
+function stepUpNotice(status: number, code: string | undefined): ReportNotice {
+  if (status === 401) return 'signed-out';
+  if (status === 429) return 'mfa-locked';
+  if (code === 'MFA_ENROLMENT_REQUIRED') return 'mfa-enrol';
+  if (code === 'REQUEST_IN_PROGRESS') return 'busy';
+  if (status === 422 && code !== 'IDEMPOTENCY_KEY_REUSED') return 'mfa-invalid';
+  return 'failed';
+}
+
 /**
  * `publishReportVersion` (T-21) after a step-up: the Checker's authenticator code is verified first
  * (`verifyMfa` with the full session, which records a fresh MFA and gives a new access token), and
@@ -224,21 +234,29 @@ export async function publishVersionAction(
   } catch {
     return ready.fail('failed');
   }
-  if (verified.status === 422) return ready.fail('mfa-invalid');
-  if (verified.status === 429) return ready.fail('busy');
-  if (!verified.ok) return ready.fail(verified.status === 401 ? 'signed-out' : 'failed');
+  if (!verified.ok) {
+    const problem = readProblem(verified, await verified.json().catch(() => undefined));
+    return ready.fail(stepUpNotice(problem.status, problem.code));
+  }
   const session = (await verified.json()) as { accessToken: string; expiresIn: number };
   const jar = await cookies();
   jar.set(ACCESS_COOKIE, session.accessToken, cookieOptions(session.expiresIn));
   const refresh = readApiRefreshCookie(verified.headers.getSetCookie());
   if (refresh !== null) jar.set(REFRESH_COOKIE, refresh.value, cookieOptions(refresh.maxAge));
 
-  const { response, error } = await api(session.accessToken).POST('/report-versions/{id}/publish', {
-    params: {
-      path: { id: versionId },
-      header: { 'Idempotency-Key': formKey(form.get('key')), 'If-Match': etag },
-    },
-  });
-  if (!response.ok) return ready.fail(reportNotice(readProblem(response, error)));
+  let published;
+  try {
+    published = await api(session.accessToken).POST('/report-versions/{id}/publish', {
+      params: {
+        path: { id: versionId },
+        header: { 'Idempotency-Key': formKey(form.get('key')), 'If-Match': etag },
+      },
+    });
+  } catch {
+    return ready.fail('failed');
+  }
+  if (!published.response.ok) {
+    return ready.fail(reportNotice(readProblem(published.response, published.error)));
+  }
   redirect(`/lab/bookings/${bookingId}/report?done=published`);
 }

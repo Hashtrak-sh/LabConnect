@@ -95,6 +95,8 @@ export type ReportNotice =
   | 'self'
   | 'step-up'
   | 'mfa-invalid'
+  | 'mfa-locked'
+  | 'mfa-enrol'
   | 'forbidden'
   | 'not-found'
   | 'busy'
@@ -151,3 +153,26 @@ export const CUSTODY_EVENT_KEYS = {
   SAMPLE_REJECTED: 'report.eventSampleRejected',
   REPORT_BOUND: 'report.eventReportBound',
 } as const;
+
+/**
+ * Whether a download request came from this site (or was typed or bookmarked), not from another
+ * site's page: the download is logged, so another site must not be able to make a signed-in
+ * browser write log rows by sending it to the link. `Sec-Fetch-Site` first; without it, the
+ * `Origin` or `Referer` must be this site's origin.
+ */
+export function isSameSiteRequest(
+  headers: { get(name: string): string | null },
+  ownOrigin: string,
+): boolean {
+  const site = headers.get('sec-fetch-site');
+  if (site !== null) return site === 'same-origin' || site === 'none';
+  const origin = headers.get('origin');
+  if (origin !== null) return origin === ownOrigin;
+  const referer = headers.get('referer');
+  if (referer === null) return true;
+  try {
+    return new URL(referer).origin === ownOrigin;
+  } catch {
+    return false;
+  }
+}

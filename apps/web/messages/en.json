@@ -1164,7 +1164,7 @@
     "publishTitle": "Publish report",
     "publishEffect": "Publishing releases the report to the customer and starts the 72-hour dispute window. You'll confirm with your authenticator code.",
     "mfaLabel": "6-digit code",
-    "mfaHint": "Enter the code from your authenticator app to publish report {reportNo}.",
+    "mfaHint": "Enter the code from your authenticator app to publish report {reportNo}. Each try needs a new code.",
     "publishButton": "Verify and publish",
     "returnOpen": "Return to Maker",
     "returnLabel": "What needs fixing?",
@@ -1227,6 +1227,8 @@
     "noticeNotFound": "This booking or report was not found.",
     "noticeBusy": "This is already being done. Wait a moment, then reload.",
     "noticeSignedOut": "Your session ended. Sign in again.",
-    "noticeFailed": "Something went wrong. Try again."
+    "noticeFailed": "Something went wrong. Try again.",
+    "noticeMfaLocked": "Too many codes were tried. Wait a few minutes, then enter a new code.",
+    "noticeMfaEnrol": "Publishing needs a code from an authenticator app, and your account does not have one yet. Set it up, then come back to publish. The report stays in review."
   }
 }

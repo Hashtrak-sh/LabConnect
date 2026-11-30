@@ -38,6 +38,8 @@ function Notice({
     self: text.noticeSelf,
     'step-up': text.noticeStepUp,
     'mfa-invalid': text.noticeMfaInvalid,
+    'mfa-locked': text.noticeMfaLocked,
+    'mfa-enrol': text.noticeMfaEnrol,
     forbidden: text.noticeForbidden,
     'not-found': text.noticeNotFound,
     busy: text.noticeBusy,

@@ -3,6 +3,7 @@ import {
   canDraft,
   checkReportFile,
   groupCode,
+  isSameSiteRequest,
   lastReturn,
   REPORT_MAX_BYTES,
   reportNotice,
@@ -52,5 +53,25 @@ describe('report model', () => {
     expect(reportNotice({ status: 400, code: 'STEP_UP_REQUIRED' })).toBe('step-up');
     expect(reportNotice({ status: 400, code: 'FILE_NOT_CLEAN' })).toBe('file-pending');
     expect(reportNotice({ status: 400, code: 'SOMETHING_ELSE' })).toBe('failed');
+  });
+});
+
+describe('isSameSiteRequest', () => {
+  const own = 'https://uat.example';
+  const headers = (values: Record<string, string>) => ({
+    get: (name: string) => values[name] ?? null,
+  });
+  it('lets a same-origin or typed request through, and refuses another site', () => {
+    expect(isSameSiteRequest(headers({ 'sec-fetch-site': 'same-origin' }), own)).toBe(true);
+    expect(isSameSiteRequest(headers({ 'sec-fetch-site': 'none' }), own)).toBe(true);
+    expect(isSameSiteRequest(headers({ 'sec-fetch-site': 'cross-site' }), own)).toBe(false);
+    expect(isSameSiteRequest(headers({ 'sec-fetch-site': 'same-site' }), own)).toBe(false);
+  });
+  it('falls back to Origin, then Referer', () => {
+    expect(isSameSiteRequest(headers({ origin: own }), own)).toBe(true);
+    expect(isSameSiteRequest(headers({ origin: 'https://evil.example' }), own)).toBe(false);
+    expect(isSameSiteRequest(headers({ referer: `${own}/bookings/1` }), own)).toBe(true);
+    expect(isSameSiteRequest(headers({ referer: 'https://evil.example/x' }), own)).toBe(false);
+    expect(isSameSiteRequest(headers({}), own)).toBe(true);
   });
 });
