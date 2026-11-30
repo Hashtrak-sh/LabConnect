@@ -377,6 +377,18 @@ describe('reports over HTTP', () => {
     });
     expect(await statusOf(booking.id)).toBe('UNDER_TEST');
 
+    // The review stays inside the lab: the customer's timeline has neither the comments nor the
+    // binding of the draft.
+    const timeline = await t.api.get(`/v1/bookings/${booking.id}/timeline?limit=100`, {
+      token: await tokenOf(admin()),
+    });
+    expect(JSON.stringify(timeline.body)).not.toContain('Page 2 is missing.');
+    expect(
+      (timeline.body as TimelineBody).data.some(
+        (entry) => entry.custodyEventType === 'REPORT_BOUND',
+      ),
+    ).toBe(false);
+
     // The draft is lab-only: the customer may not download it, the lab may (the original).
     expect(
       (
@@ -501,6 +513,38 @@ describe('reports over HTTP', () => {
       { token: await tokenOf(maker()) },
     );
     expect((next.body as TimelineBody).data).toHaveLength(labEntries.length - 3);
+  });
+
+  it('does not stamp an original whose bytes changed, and backs off before trying again', async () => {
+    const booking = await underTest();
+    const v1 = (await draft(booking)).body as VersionBody;
+    expect((await act(maker(), v1, 'submit')).status).toBe(200);
+    const key = (
+      await t
+        .db()
+        .query<{ key: string }>(
+          'SELECT f.object_key AS key FROM report_version v JOIN file_object f ON f.id = v.original_file_id WHERE v.id = $1',
+          [v1.id],
+        )
+    ).rows[0]?.key;
+    // The stored original no longer has the hash recorded when it was validated.
+    const changed = Buffer.concat([Buffer.from(await pdfBytes()), Buffer.from('\n% changed\n')]);
+    storage.put(FILES.bucket, key ?? '', changed, 'application/pdf');
+    const failures: string[] = [];
+    const runner = new ReportStampRunner({
+      prisma: t.worker(),
+      storage,
+      clock: new FixedClock(START),
+      files: () => FILES,
+      verifyBaseUrl: 'https://app.labconnect.test',
+      onFailure: (id, kind) => failures.push(`${id}:${kind}`),
+    });
+    // Other suites' versions may be pending too: only this version's outcome is asserted.
+    await runner.runOnce(100);
+    expect(failures).toContain(`${v1.id}:HASH_MISMATCH`);
+    await runner.runOnce(100);
+    expect(failures.filter((f) => f.startsWith(v1.id))).toHaveLength(1);
+    expect((await versionOf(checker(), booking.id, v1.id)).stampedSha256).toBeNull();
   });
 
   it('asks for a fresh MFA to publish (STEP_UP_REQUIRED after 5 minutes)', async () => {

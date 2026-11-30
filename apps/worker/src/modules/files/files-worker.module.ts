@@ -91,6 +91,10 @@ export class FilesJobsService implements OnApplicationBootstrap, OnApplicationSh
       clock: this.clock,
       files: () => readFilesConfig(),
       verifyBaseUrl: this.config.webBaseUrl,
+      // The version id and the kind only: nothing of the report is logged.
+      onFailure: (versionId, kind) => {
+        this.logger.error(`report stamping failed for version ${versionId}: ${kind}`);
+      },
     });
     jobs.push(
       createReportStampJob({

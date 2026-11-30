@@ -4,12 +4,14 @@ import type { TimelineEntry, TimelineParty } from '../booking/timeline.js';
 
 /**
  * The custody events of a booking for its timeline (FR-LOG-08). The customer never sees scan
- * rejections, manual look-ups or the clock-skew flag; device ids, scan details and photos are
+ * rejections, manual look-ups, report binding or the clock-skew flag; device ids, scan details and photos are
  * never part of the timeline. Call it after `getBookingDetail` has shown that the actor may read
  * the booking.
  */
 
-const LAB_ONLY = new Set(['SCAN_REJECTED', 'MANUAL_LOOKUP']);
+// REPORT_BOUND is written when the Maker makes a draft: the customer sees a report only once it
+// is released (the booking status says where the booking is, FR-RPT-04).
+const LAB_ONLY = new Set(['SCAN_REJECTED', 'MANUAL_LOOKUP', 'REPORT_BOUND']);
 
 interface EventRow {
   id: string;

@@ -484,7 +484,9 @@ async function returnVersion(context: EffectContext): Promise<void> {
   const { tx, now, command } = context;
   const { reportVersionId } = commandOf(context);
   if (command.actor.kind !== 'USER') throw new Error('A report is returned by a Checker.');
-  const comments = command.reason;
+  // The comments are the lab's internal review: they go to the version only, never to the
+  // status history, which the customer reads in the timeline.
+  const comments = command.input?.comments as string | undefined;
   if (comments === undefined || comments.trim() === '') {
     throw invalid('comments', 'Why the report goes back to the Maker.');
   }

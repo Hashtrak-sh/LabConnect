@@ -27,7 +27,21 @@ export interface ReportStampDeps {
   files: () => FilesConfig;
   /** The public web origin; the QR encodes `<origin>/v/<verificationCode>`. */
   verifyBaseUrl: string;
+  /**
+   * Told of each failure with the version id and a kind only (never anything of the report), so
+   * the worker can log it and Ops can act. `HASH_MISMATCH` means the stored original is not the
+   * file that was validated.
+   */
+  onFailure?: (reportVersionId: string, kind: StampFailureKind) => void;
 }
+
+export type StampFailureKind = 'HASH_MISMATCH' | 'ERROR';
+
+/** A failing version waits 1, 2, 4 … minutes (at most 30) before it is tried again. */
+const BACKOFF_MS = 60_000;
+const MAX_BACKOFF_MS = 30 * 60_000;
+
+class HashMismatchError extends Error {}
 
 export interface ReportStampRunResult {
   stamped: number;
@@ -49,9 +63,16 @@ export function verifyUrlOf(baseUrl: string, verificationCode: string): string {
 }
 
 export class ReportStampRunner {
+  /** Versions that failed in this process: how often, and when they may be tried again. */
+  private readonly failures = new Map<string, { count: number; retryAt: number }>();
+
   constructor(private readonly deps: ReportStampDeps) {}
 
   async runOnce(batchSize = 10): Promise<ReportStampRunResult> {
+    // A version that keeps failing must not starve the ones behind it, so it is skipped while it
+    // waits for its retry.
+    const now = this.deps.clock.now().getTime();
+    const waiting = [...this.failures].filter(([, f]) => f.retryAt > now).map(([id]) => id);
     const pending = await withDbContext(
       this.deps.prisma,
       { kind: 'system' },
@@ -61,6 +82,7 @@ export class ReportStampRunner {
           FROM report_version v JOIN file_object f ON f.id = v.original_file_id
          WHERE v.status = 'IN_REVIEW' AND v.stamped_file_id IS NULL
            AND f.scan_status = 'CLEAN' AND f.sha256 IS NOT NULL
+           AND NOT (v.id = ANY(${waiting}::uuid[]))
          ORDER BY v.submitted_at, v.id
          LIMIT ${batchSize}`,
     );
@@ -69,8 +91,16 @@ export class ReportStampRunner {
     for (const row of pending) {
       try {
         if (await this.stampOne(row)) stamped += 1;
-      } catch {
-        failed += 1; // counted, not logged: the next pass tries again
+        this.failures.delete(row.id);
+      } catch (error) {
+        failed += 1;
+        const count = (this.failures.get(row.id)?.count ?? 0) + 1;
+        const delay = Math.min(BACKOFF_MS * 2 ** (count - 1), MAX_BACKOFF_MS);
+        this.failures.set(row.id, { count, retryAt: this.deps.clock.now().getTime() + delay });
+        this.deps.onFailure?.(
+          row.id,
+          error instanceof HashMismatchError ? 'HASH_MISMATCH' : 'ERROR',
+        );
       }
     }
     return { stamped, failed };
@@ -83,7 +113,7 @@ export class ReportStampRunner {
     });
     const digest = createHash('sha256').update(original).digest();
     if (!digest.equals(Buffer.from(row.sha256))) {
-      throw new Error('The stored original does not match its recorded hash.');
+      throw new HashMismatchError('The stored original does not match its recorded hash.');
     }
     const copy = await stampReportPdf(original, {
       verifyUrl: verifyUrlOf(this.deps.verifyBaseUrl, row.verification_code),
