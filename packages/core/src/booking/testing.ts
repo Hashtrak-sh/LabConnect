@@ -84,6 +84,7 @@ interface LockedBooking {
   status: BookingStatus;
   lock_version: number;
   expected_report_date: Date | null;
+  frozen_at: Date | null;
 }
 
 async function lockBooking(
@@ -94,7 +95,7 @@ async function lockBooking(
   detail: string,
 ): Promise<LockedBooking> {
   const rows = await tx.$queryRaw<LockedBooking[]>`
-    SELECT id::text AS id, status::text AS status, lock_version, expected_report_date
+    SELECT id::text AS id, status::text AS status, lock_version, expected_report_date, frozen_at
       FROM booking WHERE id = ${bookingId}::uuid FOR UPDATE`;
   const booking = rows[0];
   if (booking === undefined) throw new BookingError('NOT_FOUND', { detail: 'No such booking.' });
@@ -102,6 +103,13 @@ async function lockBooking(
     throw new BookingError('INVALID_STATE_TRANSITION', {
       detail,
       meta: { currentState: booking.status },
+    });
+  }
+  // EC-01: a frozen booking takes only cancellations and Ops actions, as in the engine.
+  if (booking.frozen_at !== null) {
+    throw new BookingError('INVALID_STATE_TRANSITION', {
+      detail: 'The booking is frozen.',
+      meta: { currentState: booking.status, frozen: true },
     });
   }
   if (booking.lock_version !== expectedLockVersion) {

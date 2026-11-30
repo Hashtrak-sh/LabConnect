@@ -40,11 +40,12 @@ export async function recordHoldReplacement(
       customer_org_id: string;
       lab_org_id: string;
       lab_site_id: string;
+      frozen_at: Date | null;
     }[]
   >`
     SELECT id::text AS id, booking_no, status::text AS status, lock_version,
            customer_org_id::text AS customer_org_id, lab_org_id::text AS lab_org_id,
-           lab_site_id::text AS lab_site_id
+           lab_site_id::text AS lab_site_id, frozen_at
       FROM booking WHERE id = ${input.bookingId}::uuid FOR UPDATE`;
   const booking = bookings[0];
   if (booking === undefined) throw new BookingError('NOT_FOUND', { detail: 'No such booking.' });
@@ -57,6 +58,13 @@ export async function recordHoldReplacement(
     throw new BookingError('INVALID_STATE_TRANSITION', {
       detail: 'This booking has no hold waiting for your decision.',
       meta: { currentState: booking.status },
+    });
+  }
+  // EC-01: a frozen booking takes only cancellations and Ops actions, as in the engine.
+  if (booking.frozen_at !== null) {
+    throw new BookingError('INVALID_STATE_TRANSITION', {
+      detail: 'The booking is frozen.',
+      meta: { currentState: booking.status, frozen: true },
     });
   }
   if (booking.lock_version !== input.expectedLockVersion) {

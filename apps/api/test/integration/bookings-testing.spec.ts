@@ -135,6 +135,34 @@ describe('testing over HTTP', () => {
   });
 
   describe('setBookingLineStatus', () => {
+    it('refuses a frozen booking (EC-01), like the engine does', async () => {
+      const booking = await inState('UNDER_TEST');
+      const etag = await etagOf(maker(), booking.id);
+      await t
+        .db()
+        .query(
+          "UPDATE booking SET frozen_at = now(), frozen_reason = 'test freeze' WHERE id = $1",
+          [booking.id],
+        );
+      const view = (
+        await t.api.get(`/v1/bookings/${booking.id}`, { token: await tokenOf(maker()) })
+      ).body as View;
+      const line = view.lines[0];
+      if (line === undefined) throw new Error('a line expected');
+      const refused = await t.api.post(`/v1/bookings/${booking.id}/lines/${line.id}/status`, {
+        token: await tokenOf(maker()),
+        body: { status: 'DONE' },
+        headers: { 'If-Match': etag },
+      });
+      expect(refused.status).toBe(409);
+      const eta = await t.api.patch(`/v1/bookings/${booking.id}/expected-report-date`, {
+        token: await tokenOf(maker()),
+        body: { expectedReportDate: '2026-12-09', reason: 'Frozen.' },
+        headers: { 'If-Match': etag },
+      });
+      expect(eta.status).toBe(409);
+    });
+
     it('moves a line along NOT_STARTED, IN_PROGRESS, DONE and refuses going back', async () => {
       // RECEIVED: no line has started yet (the factory starts them at T-18).
       const booking = await inState('RECEIVED');
