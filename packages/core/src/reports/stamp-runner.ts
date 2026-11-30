@@ -59,7 +59,10 @@ interface PendingRow {
 }
 
 export function verifyUrlOf(baseUrl: string, verificationCode: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/v/${verificationCode}`;
+  // A loop, not /\/+$/: CodeQL flags that pattern as slow on many slashes.
+  let base = baseUrl;
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  return `${base}/v/${verificationCode}`;
 }
 
 export class ReportStampRunner {

@@ -131,28 +131,54 @@ describe('tenant isolation on the report routes', () => {
     expect(count.rowCount).toBe(1);
   });
 
-  for (const [action, role] of [
-    ['submit', 'LAB_MAKER'],
-    ['return', 'LAB_CHECKER'],
-    ['publish', 'LAB_CHECKER'],
-  ] as const) {
-    it(`POST /report-versions/{id}/${action} of another lab's version: 404, unchanged`, async () => {
-      const call = (id: string) => (client: Client) =>
-        client.post(`/v1/report-versions/${id}/${action}`, {
-          headers: { 'If-Match': '"0"' },
-          ...(action === 'return' && { body: { comments: 'Probe.' } }),
-        });
-      await expectIsolated({
-        route: `POST /v1/report-versions/:id/${action}`,
-        as: clientOf(w.labA.user(role)),
-        resourceOf: w.labB,
-        resourceId: versionOfB,
-        request: call(versionOfB),
-        unknownRequest: call(randomUUID()),
+  it("POST /report-versions/{id}/submit of another lab's version: 404, unchanged", async () => {
+    const call = (id: string) => (client: Client) =>
+      client.post(`/v1/report-versions/${id}/submit`, {
+        headers: { 'If-Match': '"0"' },
       });
-      expect(await versionStatus()).toBe('DRAFT');
+    await expectIsolated({
+      route: 'POST /v1/report-versions/:id/submit',
+      as: clientOf(w.labA.user('LAB_MAKER')),
+      resourceOf: w.labB,
+      resourceId: versionOfB,
+      request: call(versionOfB),
+      unknownRequest: call(randomUUID()),
     });
-  }
+    expect(await versionStatus()).toBe('DRAFT');
+  });
+
+  it("POST /report-versions/{id}/return of another lab's version: 404, unchanged", async () => {
+    const call = (id: string) => (client: Client) =>
+      client.post(`/v1/report-versions/${id}/return`, {
+        headers: { 'If-Match': '"0"' },
+        body: { comments: 'Probe.' },
+      });
+    await expectIsolated({
+      route: 'POST /v1/report-versions/:id/return',
+      as: clientOf(w.labA.user('LAB_CHECKER')),
+      resourceOf: w.labB,
+      resourceId: versionOfB,
+      request: call(versionOfB),
+      unknownRequest: call(randomUUID()),
+    });
+    expect(await versionStatus()).toBe('DRAFT');
+  });
+
+  it("POST /report-versions/{id}/publish of another lab's version: 404, unchanged", async () => {
+    const call = (id: string) => (client: Client) =>
+      client.post(`/v1/report-versions/${id}/publish`, {
+        headers: { 'If-Match': '"0"' },
+      });
+    await expectIsolated({
+      route: 'POST /v1/report-versions/:id/publish',
+      as: clientOf(w.labA.user('LAB_CHECKER')),
+      resourceOf: w.labB,
+      resourceId: versionOfB,
+      request: call(versionOfB),
+      unknownRequest: call(randomUUID()),
+    });
+    expect(await versionStatus()).toBe('DRAFT');
+  });
 
   it("POST /report-versions/{id}/download-url of another lab's version: 404", async () => {
     const call = (id: string) => (client: Client) =>

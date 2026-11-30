@@ -69,6 +69,10 @@ const PAYMENTS_FOR_PARTIES =
   'PLATFORM_OPS and PLATFORM_FINANCE (contract listPaymentOrders); PaymentsService.list refuses ' +
   'every other role with 403 before the booking is read (I4-CUS-01).';
 
+const REPORT_FOR_PARTIES =
+  "A booking's report is read by its lab's Maker and Checker and by its customer (contract " +
+  'getBookingReport: 403 for a platform user, who sees report metadata through the admin booking ' +
+  'views); getBookingDetail refuses a platform membership before the report is read (I5-LAB-04).';
 const RECEIPTS_FOR_THE_LAB =
   "A booking's receipt records are read by the LAB_MAKER and LAB_CHECKER of its site (contract " +
   'listBookingReceipts: 403 for any other role); the customer sees the hold through the booking ' +
@@ -93,6 +97,8 @@ export const SESSION_ONLY_REFUSALS: readonly SessionOnlyRefusal[] = [
   })),
   { route: 'GET /v1/bookings', roles: PLATFORM_ROLES, reason: BOOKINGS_FOR_PARTIES },
   { route: 'GET /v1/bookings/:id', roles: PLATFORM_ROLES, reason: BOOKINGS_FOR_PARTIES },
+  { route: 'GET /v1/bookings/:id/timeline', roles: PLATFORM_ROLES, reason: BOOKINGS_FOR_PARTIES },
+  { route: 'GET /v1/bookings/:id/report', roles: PLATFORM_ROLES, reason: REPORT_FOR_PARTIES },
   { route: 'GET /v1/lab/claims', roles: PLATFORM_ROLES, reason: NO_CLAIM_FOR_STAFF },
   { route: 'GET /v1/lab/claims/:id', roles: PLATFORM_ROLES, reason: NO_CLAIM_FOR_STAFF },
   { route: 'GET /v1/customer/sites', roles: NOT_A_CUSTOMER, reason: CUSTOMER_SITES_FOR_MEMBERS },
@@ -128,6 +134,15 @@ const OPS_BOOKS_LATER =
   'CUSTOMER_REQUESTER before the body is read (I3-CUS-01).';
 
 export const HANDLER_REFUSALS: readonly HandlerRefusal[] = [
+  {
+    route: 'POST /v1/report-versions/:id/download-url',
+    role: 'PLATFORM_OPS',
+    permission: 'report.download',
+    reason:
+      'report.download is held by PLATFORM_OPS only as METADATA_ONLY_UNLESS_BREAK_GLASS: platform ' +
+      'roles see report metadata, and file access needs a break-glass grant (CD-26), which is not ' +
+      'built, so ReportsService.downloadUrl refuses them with 403 before any version is read (I5-LAB-04).',
+  },
   ...['POST /v1/bookings', 'PATCH /v1/bookings/:id'].map((route) => ({
     route,
     role: 'PLATFORM_OPS' as const,
