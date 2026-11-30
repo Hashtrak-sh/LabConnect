@@ -21,8 +21,13 @@ import {
   statusLabel,
 } from '@/features/lab-desk/desk-view';
 import { HoldDecisionForm } from '@/features/receipt/ReceiptForms';
+import { type CustomerReportView, loadReport, loadTimeline } from '@/features/report/report-data';
+import { CustomerReport, Timeline } from '@/features/report/report-view';
 import { t } from '@/lib/i18n';
 import messages from '../../../../messages/en.json';
+
+/** States in which the customer has a released report. */
+const RELEASED_STATES = new Set(['REPORT_RELEASED', 'DISPUTED', 'COMPLETED']);
 
 export const metadata: Metadata = {
   title: `${t('book.listTitle')} · ${t('app.name')}`,
@@ -75,6 +80,11 @@ export default async function BookingPage({
     (hasAnyRole(access.user, BOOKER_ROLES) && booking.requester.userId === access.user.id);
   const change = single(query.change);
   const text = messages.book;
+  // The released report (board M9) and the full timeline (board C7, I5-LAB-05).
+  const report = RELEASED_STATES.has(booking.status)
+    ? ((await loadReport(access.token, booking.id)) as CustomerReportView | null)
+    : null;
+  const timeline = await loadTimeline(access.token, booking.id);
 
   let banner: string | null = null;
   if (single(query.submitted) === '1') banner = t('book.submitted');
@@ -323,16 +333,30 @@ export default async function BookingPage({
           </div>
         </dl>
       </Card>
+      {report?.party === 'CUSTOMER' && report.currentReleasedVersionId !== null && (
+        <Card className="p-4">
+          <CustomerReport
+            report={report}
+            disputeWindowEndsAt={
+              booking.status === 'REPORT_RELEASED' ? booking.disputeWindowEndsAt : null
+            }
+          />
+        </Card>
+      )}
       <Card className="flex flex-col gap-2 p-4">
         <h2 className="text-lg font-semibold">{t('book.timeline')}</h2>
-        <ol className="flex flex-col gap-1">
-          {booking.statusHistory.map((change) => (
-            <li key={`${change.transitionId}-${change.occurredAt}`} className="text-sm">
-              <span className="font-medium">{statusLabel(change.toStatus)}</span>
-              <span className="text-text-muted"> · {formatDateTime(change.occurredAt)}</span>
-            </li>
-          ))}
-        </ol>
+        {timeline !== null ? (
+          <Timeline entries={timeline} />
+        ) : (
+          <ol className="flex flex-col gap-1">
+            {booking.statusHistory.map((change) => (
+              <li key={`${change.transitionId}-${change.occurredAt}`} className="text-sm">
+                <span className="font-medium">{statusLabel(change.toStatus)}</span>
+                <span className="text-text-muted"> · {formatDateTime(change.occurredAt)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </Card>
     </div>
   );
