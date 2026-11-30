@@ -1,9 +1,15 @@
 import { createHash } from 'node:crypto';
 import {
+  type BookingEngine,
+  createBookingTimerHandlers,
   FixedClock,
   InMemoryObjectStorage,
   LocalHmacQrSigner,
+  OutboxService,
+  registerBookingTimerHandlers,
   ReportStampRunner,
+  runDueTimers,
+  TimerHandlerRegistry,
   type FilesConfig,
 } from '@labconnect/core';
 import { withDbContext } from '@labconnect/database';
@@ -11,7 +17,7 @@ import { bookingInState, loadReference } from '@labconnect/database/test-utils';
 import { ROLES } from '@labconnect/shared';
 import { PDFDocument } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { QR_SIGNER } from '../../src/modules/booking/booking-engine.token.js';
+import { BOOKING_ENGINE, QR_SIGNER } from '../../src/modules/booking/booking-engine.token.js';
 import { FILES_CONFIG, OBJECT_STORAGE } from '../../src/modules/files/files.module.js';
 import { PAYMENTS_ENV } from '../../src/modules/payments/payments.module.js';
 import { START, useIdentityApp } from '../support/identity-app.js';
@@ -88,16 +94,21 @@ describe('reports over HTTP', () => {
   });
   let w: World;
   const tokens = new Map<string, string>();
+  const secrets = new Map<string, string>();
   let seq = 0;
   let reportSeq = 0;
 
   const tokenOf = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const session =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? await t.signInWithMfa(user.email)
-        : await t.signIn(user.email);
+    if (ROLES[user.role].mfa === 'REQUIRED') {
+      // An enrolled user signs in again with the same authenticator secret.
+      const session = await t.signInWithMfa(user.email, secrets.get(user.id));
+      secrets.set(user.id, session.secret);
+      tokens.set(user.id, session.accessToken);
+      return session.accessToken;
+    }
+    const session = await t.signIn(user.email);
     tokens.set(user.id, session.accessToken);
     return session.accessToken;
   };
@@ -557,5 +568,66 @@ describe('reports over HTTP', () => {
     const stale = await act(checker(), ready, 'publish');
     expect(stale.status).toBe(401);
     expect((stale.body as Problem).code).toBe('STEP_UP_REQUIRED');
+  });
+
+  it('verifies a released report publicly, and completes the booking 72 hours later (T-23)', async () => {
+    tokens.delete(checker().id); // a fresh MFA: the step-up test moved the clock on
+    const booking = await underTest();
+    const v1 = (await draft(booking)).body as VersionBody;
+    const inReview = (await act(maker(), v1, 'submit')).body as VersionBody;
+    const code = inReview.verificationCode ?? '';
+    const verify = (value: string) => t.api.get(`/v1/public/verify/${value}`);
+
+    // In review: the code proves nothing yet.
+    expect((await verify(code)).body).toEqual({ result: 'NOT_FOUND', report: null });
+    await stamp();
+    const ready = await versionOf(checker(), booking.id, v1.id);
+    expect((await act(checker(), ready, 'publish')).status).toBe(200);
+
+    const genuine = await verify(code);
+    expect(genuine.status).toBe(200);
+    expect(genuine.body).toMatchObject({
+      result: 'GENUINE_CURRENT',
+      report: {
+        versionNo: 1,
+        issueDate: '2026-11-25',
+        stampedSha256: ready.stampedSha256,
+        approvedBy: { name: expect.any(String) as unknown },
+        supersededBy: null,
+      },
+    });
+    expect(JSON.stringify(genuine.body)).not.toContain(w.fixtures.customerA.organisationId);
+    expect((await verify('0000000000000000')).body).toEqual({ result: 'NOT_FOUND', report: null });
+    const malformed = await t.api.get('/v1/public/verify/not-a-code-xxxxx', {
+      invalidRequest: 'the code does not have the verification-code format',
+    });
+    expect(malformed.status).toBe(422);
+    const events = await t
+      .db()
+      .query<{ result: string; ip_hash: Buffer }>(
+        'SELECT result::text AS result, ip_hash FROM verification_event WHERE verification_code = $1 ORDER BY occurred_at',
+        [code],
+      );
+    expect(events.rows.map((row) => row.result)).toEqual(['NOT_FOUND', 'GENUINE_CURRENT']);
+    expect(events.rows.every((row) => row.ip_hash.length === 32)).toBe(true);
+
+    // The dispute window (72 h) ends: the worker's timer completes the booking (T-23).
+    t.clock.advance(73 * 60 * 60 * 1000);
+    const registry = new TimerHandlerRegistry();
+    registerBookingTimerHandlers(
+      registry,
+      createBookingTimerHandlers({
+        engine: t.app().get<BookingEngine>(BOOKING_ENGINE),
+        outbox: t.app().get(OutboxService),
+      }),
+    );
+    await runDueTimers(t.worker(), t.clock, registry);
+    expect(await statusOf(booking.id)).toBe('COMPLETED');
+    const completed = await t
+      .db()
+      .query<{ completed_at: Date | null }>('SELECT completed_at FROM booking WHERE id = $1', [
+        booking.id,
+      ]);
+    expect(completed.rows[0]?.completed_at).not.toBeNull();
   });
 });

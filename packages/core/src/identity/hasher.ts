@@ -90,6 +90,14 @@ export class IdentityHasher {
   }
 
   /** `otp_challenge.code_hash`. */
+  /**
+   * A visitor's IP for `verification_event` (QR_AND_VERIFICATION §5): keyed by the day (UTC), so
+   * the salt rotates daily and two days' lookups cannot be joined by address.
+   */
+  verifierIp(ip: string, day: string): Bytes {
+    return this.mac('labconnect.verify.ip', day, ip);
+  }
+
   otpCode(challengeId: string, code: string): Bytes {
     return this.mac('otp-code', challengeId, code);
   }

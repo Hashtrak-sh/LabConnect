@@ -83,6 +83,9 @@ describe('who may open the system database context', () => {
       // public name, address line and city of that booking's site, for QR_WRONG_SITE (BR-043,
       // EC-27). Nothing else of the booking leaves the call. One call.
       'apps/api/src/modules/custody/custody.service.ts': 1,
+      // Public report verification (I5-SHR-02): any lab's released version, and its
+      // verification_event; no session, so no tenant to scope it to.
+      'apps/api/src/modules/reports/public-reports.controller.ts': 1,
       // The gateway's server-to-server callback: no user, and no tenant until it is matched.
       'apps/api/src/modules/payments/payment-webhook.controller.ts': 1,
       // Payments (I4-CUS-01). `listPaymentOrders` by PLATFORM_OPS or PLATFORM_FINANCE (a platform
