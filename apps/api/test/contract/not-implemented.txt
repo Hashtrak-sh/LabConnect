@@ -125,12 +125,10 @@ searchAdminAuditLog
 sendBackAdminChangeSet
 setAdminConfigValue
 setAdminPlatformUserRoles
-setBookingLineStatus
 setLabReceivingHours
 setLabRetentionRules
 setLabScopeLineAvailability
 setLabSlotTemplates
-startBookingTesting
 submitAdminChangeSet
 submitReportVersion
 syncCustodyScanBatch
@@ -138,7 +136,6 @@ updateAdminLead
 updateAdminMappingTemplate
 updateAdminNotificationTemplate
 updateAdminPlatformUser
-updateBookingExpectedReportDate
 updateCustomerOrganisation
 updateCustomerSettings
 updateLabPriceListItems

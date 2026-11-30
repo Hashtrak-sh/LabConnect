@@ -5,6 +5,7 @@ import {
   Headers,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -23,6 +24,9 @@ import {
   parseBookingListQuery,
   parseBookingReject,
   parseHoldDecision,
+  parseLineStatus,
+  parseReportDateUpdate,
+  parseStartTesting,
   requireBookingId,
 } from './bookings.dto.js';
 import { type BookingListBody, BookingsService } from './bookings.service.js';
@@ -235,6 +239,93 @@ export class BookingsController {
     return this.answer(
       response,
       await this.bookings.decideHold(actor, bookingId, version, input, requestMeta(request)),
+    );
+  }
+
+  /** `startBookingTesting` (T-18): the expected report date, `If-Match`. */
+  @Post(':id/start-testing')
+  @HttpCode(200)
+  @Authorised({ permission: 'testing.start' })
+  @Idempotent()
+  async startBookingTesting(
+    @Param('id') id: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingViewBody> {
+    this.bookings.assertTester(actor);
+    const bookingId = requireBookingId(id);
+    const version = parseIfMatch(ifMatch);
+    const input = parseStartTesting(body);
+    return this.answer(
+      response,
+      await this.bookings.testing(
+        actor,
+        bookingId,
+        version,
+        { kind: 'start', ...input },
+        requestMeta(request),
+      ),
+    );
+  }
+
+  /** `updateBookingExpectedReportDate`: a new date and the reason; not a transition. */
+  @Patch(':id/expected-report-date')
+  @Authorised({ permission: 'testing.start' })
+  async updateBookingExpectedReportDate(
+    @Param('id') id: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingViewBody> {
+    this.bookings.assertTester(actor);
+    const bookingId = requireBookingId(id);
+    const version = parseIfMatch(ifMatch);
+    const input = parseReportDateUpdate(body);
+    return this.answer(
+      response,
+      await this.bookings.testing(
+        actor,
+        bookingId,
+        version,
+        { kind: 'eta', ...input },
+        requestMeta(request),
+      ),
+    );
+  }
+
+  /** `setBookingLineStatus`: one line one step; `CANCELLED` with a reason. */
+  @Post(':id/lines/:lineId/status')
+  @HttpCode(200)
+  @Authorised({ permission: 'testing.start' })
+  @Idempotent()
+  async setBookingLineStatus(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingViewBody> {
+    this.bookings.assertTester(actor);
+    const bookingId = requireBookingId(id);
+    const line = requireBookingId(lineId);
+    const version = parseIfMatch(ifMatch);
+    const input = parseLineStatus(body);
+    return this.answer(
+      response,
+      await this.bookings.testing(
+        actor,
+        bookingId,
+        version,
+        { kind: 'line', lineId: line, ...input },
+        requestMeta(request),
+      ),
     );
   }
 

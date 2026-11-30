@@ -16,3 +16,4 @@ export * from './lab-inbox.js';
 export * from './counter-response.js';
 export * from './pricing.js';
 export * from './submission.js';
+export * from './testing.js';

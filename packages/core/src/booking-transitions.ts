@@ -2,6 +2,7 @@ import { registerDefaultBookingEffects } from './booking/default-effects.js';
 import { BookingEngine } from './booking/engine.js';
 import { registerCounterResponseRules } from './booking/counter-response.js';
 import { registerLabDecisionRules } from './booking/lab-decisions.js';
+import { registerTestingRules } from './booking/testing.js';
 import { TransitionRegistry } from './booking/registry.js';
 import type { BookingEngineServices } from './booking/types.js';
 import { registerHandoverRules } from './custody/handover.js';
@@ -31,7 +32,9 @@ export function createBookingTransitionRegistry(
     registerHandoverRules(
       registerPaymentBookingGuards(
         registerCounterResponseRules(
-          registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+          registerTestingRules(
+            registerLabDecisionRules(registerDefaultBookingEffects(new TransitionRegistry())),
+          ),
         ),
       ),
       { signer: ports.qrSigner },
