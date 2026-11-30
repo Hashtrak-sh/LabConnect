@@ -225,7 +225,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: '1025'
       MAIL_FROM: ${MAIL_FROM}
-      # Links in emails point here.
+      # Links in emails, and the report QR the stamp job prints, point here.
       WEB_BASE_URL: ${WEB_ORIGIN}
       NOTIFICATIONS_CONTEXT_SOURCE: booking
     depends_on:

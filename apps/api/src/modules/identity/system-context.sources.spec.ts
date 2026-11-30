@@ -111,6 +111,9 @@ describe('who may open the system database context', () => {
       'packages/core/src/platform/idempotency.ts': 2,
       'packages/core/src/platform/relay.ts': 1,
       'packages/core/src/platform/timers.ts': 2,
+      // The worker's report stamp job (I5-LAB-04, ADR-014): finds submitted versions without a
+      // stamped copy, then records the copy on the version (both versions' organisations).
+      'packages/core/src/reports/stamp-runner.ts': 2,
       // The worker's scan processor: decides a file from its scan result (P3-06). The dev-only
       // scan job finds pending uploads; it refuses to run outside development and test.
       'packages/core/src/files/scan-processor.ts': 3,
@@ -151,6 +154,7 @@ describe('who may open the system database context', () => {
       'packages/core/src/platform/idempotency.ts': 1,
       'packages/core/src/platform/relay.ts': 1,
       'packages/core/src/platform/timers.ts': 2,
+      'packages/core/src/reports/stamp-runner.ts': 2,
       'packages/core/src/files/scan-processor.ts': 3,
       'packages/core/src/files/dev-scan.ts': 1,
       // The worker's notification consumer (one transaction per event) and email delivery pass

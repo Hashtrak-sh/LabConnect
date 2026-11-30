@@ -101,3 +101,16 @@ describe('readFilesWorkerConfig', () => {
     expect(readFilesWorkerConfig({ FILES_POLL_INTERVAL_MS: '500' }).intervalMs).toBe(500);
   });
 });
+
+describe('readFilesWorkerConfig: WEB_BASE_URL', () => {
+  it('defaults to the local web app outside a deployment, without a trailing slash', () => {
+    expect(readFilesWorkerConfig({}).webBaseUrl).toBe('http://localhost:3000');
+    expect(readFilesWorkerConfig({ WEB_BASE_URL: 'https://uat.example/' }).webBaseUrl).toBe(
+      'https://uat.example',
+    );
+  });
+
+  it('refuses a value that is not an http(s) URL', () => {
+    expect(() => readFilesWorkerConfig({ WEB_BASE_URL: 'ftp://x' })).toThrow(RangeError);
+  });
+});

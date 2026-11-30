@@ -18,6 +18,7 @@ const config = (overrides: Partial<FilesWorkerConfig>): FilesWorkerConfig => ({
   scanner: 'guardduty',
   intervalMs: 10,
   batchSize: 5,
+  webBaseUrl: 'http://localhost:3000',
   ...overrides,
 });
 
@@ -46,16 +47,16 @@ describe('FilesWorkerModule', () => {
     expect(await boot({ enabled: false })).toEqual([]);
   });
 
-  it('starts the queue consumer when enabled with a queue', async () => {
-    expect(await boot({ enabled: true, consumeQueue: true })).toEqual([10]);
+  it('starts the report stamp job and the queue consumer when enabled with a queue', async () => {
+    expect(await boot({ enabled: true, consumeQueue: true })).toEqual([10, 10]);
   });
 
   it('starts the dev scan only when asked for, in addition to the consumer', async () => {
-    expect(await boot({ enabled: true, devScan: true })).toEqual([10]);
-    expect(await boot({ enabled: true, consumeQueue: true, devScan: true })).toEqual([10, 10]);
+    expect(await boot({ enabled: true, devScan: true })).toEqual([10, 10]);
+    expect(await boot({ enabled: true, consumeQueue: true, devScan: true })).toEqual([10, 10, 10]);
   });
 
-  it('starts nothing when enabled but neither source is configured', async () => {
-    expect(await boot({ enabled: true })).toEqual([]);
+  it('starts only the report stamp job when enabled but no scan source is configured', async () => {
+    expect(await boot({ enabled: true })).toEqual([10]);
   });
 });
