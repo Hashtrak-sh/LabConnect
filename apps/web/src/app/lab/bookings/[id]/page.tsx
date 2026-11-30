@@ -15,6 +15,11 @@ import { DECIDER_ROLES, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { AcceptForm, CounterForm, RejectForm } from '@/features/lab-desk/DecisionForms';
 import { BookingStatusBadge, deadline, slotLabel } from '@/features/lab-desk/desk-view';
 import { LABEL_STATES } from '@/features/payment/pay-model';
+import { loadReceipts, loadTaxonomy, type ReceiptRecord } from '@/features/receipt/receipt-data';
+import { CHECKER_ROLES, MAKER_ROLES } from '@/features/receipt/receipt-model';
+import { ReceiptDecisionForm } from '@/features/receipt/ReceiptForms';
+import { ReceiptSummary } from '@/features/receipt/receipt-view';
+import { etagOf } from '@/features/common/problem';
 import { t } from '@/lib/i18n';
 import messages from '../../../../../messages/en.json';
 
@@ -22,6 +27,26 @@ export const metadata: Metadata = {
   title: `${t('labDesk.inboxTitle')} · ${t('app.name')}`,
   robots: { index: false, follow: false },
 };
+
+/** States with a receipt record to show (I5-LAB-02). */
+const RECEIPT_STATES = new Set([
+  'SAMPLE_RECORDED',
+  'ON_HOLD',
+  'RECEIVED',
+  'UNDER_TEST',
+  'REPORT_IN_REVIEW',
+  'REPORT_RELEASED',
+  'DISPUTED',
+  'COMPLETED',
+  'CANCELLED',
+]);
+
+const RECEIPT_DONE = {
+  recorded: 'receipt.recorded',
+  approved: 'receipt.approved',
+  held: 'receipt.held',
+  rejected: 'receipt.rejected',
+} as const;
 
 const DECIDED = {
   accepted: 'labDesk.decidedAccepted',
@@ -131,6 +156,27 @@ export default async function LabBookingPage({
   const decidable = booking.status === 'REQUESTED' && decider;
   const decide = single(query.decide);
   const decided = single(query.decided);
+  const receiptDone = single(query.receipt);
+  const receipts: ReceiptRecord[] = RECEIPT_STATES.has(booking.status)
+    ? ((await loadReceipts(access.token, booking.id)) ?? [])
+    : [];
+  const pending = receipts.find((record) => record.decision === null);
+  const conditionNames: Record<string, string> =
+    receipts.length === 0
+      ? {}
+      : Object.fromEntries(
+          (await loadTaxonomy('SAMPLE_CONDITION')).map((node) => [node.code, node.name]),
+        );
+  const maker = hasAnyRole(access.user, MAKER_ROLES);
+  const checker = hasAnyRole(access.user, CHECKER_ROLES);
+  const receivable =
+    booking.status === 'HANDOVER_SET' ||
+    (booking.status === 'ON_HOLD' && booking.holdCase?.decision === 'REPLACE');
+  const receiptDecision = single(query.receiptDecision);
+  const holdReasons =
+    pending !== undefined && checker && receiptDecision === 'hold'
+      ? await loadTaxonomy('HOLD_REASON')
+      : [];
   const self = `/lab/bookings/${booking.id}`;
   const text = messages.labDesk;
 
@@ -199,6 +245,19 @@ export default async function LabBookingPage({
       {decided !== undefined && Object.hasOwn(DECIDED, decided) && (
         <Alert tone="success">{t(DECIDED[decided as keyof typeof DECIDED])}</Alert>
       )}
+      {receiptDone !== undefined && Object.hasOwn(RECEIPT_DONE, receiptDone) && (
+        <Alert tone="success">{t(RECEIPT_DONE[receiptDone as keyof typeof RECEIPT_DONE])}</Alert>
+      )}
+      {receivable && maker && (
+        <div>
+          <Button asChild>
+            <Link href={`${self}/receive`}>{t('receipt.receiveButton')}</Link>
+          </Button>
+        </div>
+      )}
+      {booking.status === 'ON_HOLD' && booking.holdCase?.decision === 'REPLACE' && (
+        <Alert tone="info">{t('receipt.replacementAwaited')}</Alert>
+      )}
       {booking.status === 'REQUESTED' && (
         <Alert tone="info">
           {t('labDesk.detailRequested', { time: deadline(booking.labDecisionDueAt) })}
@@ -230,6 +289,49 @@ export default async function LabBookingPage({
         <h2 className="text-lg font-semibold">{t('labDesk.tests')}</h2>
         <Lines booking={booking} />
       </Card>
+      {pending !== undefined && (
+        <Card className="flex flex-col gap-4 p-4">
+          <ReceiptSummary record={pending} conditionNames={conditionNames} />
+          {checker ? (
+            <>
+              <h3 className="font-semibold">{t('receipt.decisionTitle')}</h3>
+              <ReceiptDecisionForm
+                text={messages.receipt}
+                bookingId={booking.id}
+                recordId={pending.id}
+                etag={etagOf(pending.lockVersion)}
+                initialKey={randomUUID()}
+                decision={
+                  receiptDecision === 'hold' || receiptDecision === 'reject'
+                    ? receiptDecision
+                    : 'approve'
+                }
+                holdReasons={holdReasons}
+                cancelHref={self}
+              />
+              {receiptDecision !== 'hold' && receiptDecision !== 'reject' && (
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="secondary">
+                    <Link href={`${self}?receiptDecision=hold`}>{t('receipt.holdOpen')}</Link>
+                  </Button>
+                  <Button asChild variant="secondary">
+                    <Link href={`${self}?receiptDecision=reject`}>{t('receipt.rejectOpen')}</Link>
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <Alert tone="info">{t('receipt.awaitingChecker')}</Alert>
+          )}
+        </Card>
+      )}
+      {receipts
+        .filter((record) => record.decision !== null)
+        .map((record) => (
+          <Card key={record.id} className="p-4">
+            <ReceiptSummary record={record} conditionNames={conditionNames} />
+          </Card>
+        ))}
       {booking.status === 'REQUESTED' && !decider && (
         <Alert tone="info">{t('labDesk.onlyChecker')}</Alert>
       )}
