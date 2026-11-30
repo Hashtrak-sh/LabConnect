@@ -111,6 +111,7 @@ export function ScanPanel({
     let stream: MediaStream | null = null;
     // An object, so the loop sees the cleanup's change (a plain flag reads as always false).
     const run = { stopped: false };
+    const stoppedNow = () => run.stopped;
     const Detector = (globalThis as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
     if (
       Detector === undefined ||
@@ -120,6 +121,11 @@ export function ScanPanel({
       return;
     }
     const detector = new Detector({ formats: ['qr_code'] });
+    const release = () => {
+      stream?.getTracks().forEach((track) => {
+        track.stop();
+      });
+    };
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -129,8 +135,16 @@ export function ScanPanel({
         setCamera('denied');
         return;
       }
+      // Stopped while the browser asked for permission (or a second effect run): let go at once.
+      if (stoppedNow()) {
+        release();
+        return;
+      }
       const element = video.current;
-      if (element === null) return;
+      if (element === null) {
+        release();
+        return;
+      }
       element.srcObject = stream;
       await element.play().catch(() => undefined);
       while (!run.stopped) {
@@ -139,6 +153,8 @@ export function ScanPanel({
         if (code !== undefined && field.current !== null) {
           field.current.value = code;
           run.stopped = true;
+          release();
+          setCamera('off');
           form.current?.requestSubmit();
           break;
         }
@@ -147,9 +163,7 @@ export function ScanPanel({
     })();
     return () => {
       run.stopped = true;
-      stream?.getTracks().forEach((track) => {
-        track.stop();
-      });
+      release();
     };
   }, [camera]);
 
@@ -319,10 +333,22 @@ export function ReceiptForm({
       <Notice notice={state.notice} text={text} reloadHref={reloadHref} />
       <h2 className="text-lg font-semibold">{text.checksTitle}</h2>
       <div className="flex flex-col">
-        <Check name="itemMatches" label={text.itemMatches} value />
-        <Check name="batchMatches" label={text.batchMatches} value />
-        <Check name="quantitySufficient" label={text.quantitySufficient} value />
-        <Check name="sealIntact" label={text.sealIntact} value />
+        {(
+          [
+            ['itemMatches', text.itemMatches],
+            ['batchMatches', text.batchMatches],
+            ['quantitySufficient', text.quantitySufficient],
+            ['sealIntact', text.sealIntact],
+          ] as const
+        ).map(([name, label]) => (
+          // After a refused submit the box shows what was sent, never a fresh tick.
+          <Check
+            key={`${name}-${state.key}`}
+            name={name}
+            label={label}
+            value={values[name] !== 'false'}
+          />
+        ))}
       </div>
       <Field id="receipt-condition" label={text.condition}>
         <Select
@@ -387,7 +413,7 @@ export function ReceiptForm({
           {text.photosTitle}
         </h3>
         <p className="text-sm text-text-muted">{text.photosHint}</p>
-        <ul className="text-sm">
+        <ul className="text-sm" aria-live="polite">
           {photos.map((id, index) => (
             <li key={id}>{text.photoSent.replace('{n}', String(index + 1))}</li>
           ))}

@@ -205,6 +205,10 @@ export async function submitReceiptAction(
     condition: field(form, 'condition'),
     observedBatchNo: field(form, 'observedBatchNo'),
     discrepancyNotes: field(form, 'discrepancyNotes'),
+    itemMatches: String(checked(form, 'itemMatches')),
+    batchMatches: String(checked(form, 'batchMatches')),
+    quantitySufficient: String(checked(form, 'quantitySufficient')),
+    sealIntact: String(checked(form, 'sealIntact')),
   };
   const fail = (notice: ReceiptFormState['notice']): ReceiptFormState => ({
     ...(notice === undefined ? {} : { notice }),
