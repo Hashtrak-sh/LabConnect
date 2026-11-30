@@ -20,6 +20,7 @@ import {
   slotLabel,
   statusLabel,
 } from '@/features/lab-desk/desk-view';
+import { HoldDecisionForm } from '@/features/receipt/ReceiptForms';
 import { t } from '@/lib/i18n';
 import messages from '../../../../messages/en.json';
 
@@ -79,6 +80,8 @@ export default async function BookingPage({
   if (single(query.submitted) === '1') banner = t('book.submitted');
   else if (single(query.edited) === '1') banner = t('book.edited');
   else if (single(query.withdrawn) === '1') banner = t('book.withdrawn');
+  else if (single(query.hold) === 'proceed') banner = t('receipt.holdProceeded');
+  else if (single(query.hold) === 'replace') banner = t('receipt.holdReplacing');
 
   let state: React.ReactNode;
   switch (booking.status) {
@@ -113,9 +116,45 @@ export default async function BookingPage({
         </Alert>
       );
       break;
+    case 'ON_HOLD': {
+      const hold = booking.holdCase;
+      const open = hold !== null && hold.decision === null;
+      state =
+        hold !== null && hold.decision === 'REPLACE' ? (
+          <Alert tone="info">
+            <p>{t('receipt.holdReplaceWaiting')}</p>
+            {booker && <Link href={`${self}/handover`}>{t('receipt.printNewLabel')}</Link>}
+          </Alert>
+        ) : (
+          <Card className="flex flex-col gap-3 p-4">
+            <h2 className="text-lg font-semibold">{t('receipt.holdHeading')}</h2>
+            {hold !== null && (
+              <>
+                <Alert tone="warning">
+                  {t('receipt.holdDecideBy', { time: formatDateTime(hold.dueAt) })}
+                </Alert>
+                <p>
+                  {t('receipt.holdFound', {
+                    reason: [hold.reason.name, hold.details].filter(Boolean).join(' · '),
+                  })}
+                </p>
+              </>
+            )}
+            {open && booker && (
+              <HoldDecisionForm
+                text={messages.receipt}
+                bookingId={booking.id}
+                etag={etag}
+                initialKey={randomUUID()}
+                reloadHref={self}
+              />
+            )}
+          </Card>
+        );
+      break;
+    }
     case 'HANDOVER_SET':
     case 'SAMPLE_RECORDED':
-    case 'ON_HOLD':
       state = (
         <Alert tone={booking.status === 'HANDOVER_SET' ? 'warning' : 'info'}>
           {booking.status === 'HANDOVER_SET' && (
