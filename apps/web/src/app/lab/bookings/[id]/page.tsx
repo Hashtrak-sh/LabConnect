@@ -19,6 +19,14 @@ import { loadReceipts, loadTaxonomy, type ReceiptRecord } from '@/features/recei
 import { CHECKER_ROLES, MAKER_ROLES } from '@/features/receipt/receipt-model';
 import { ReceiptDecisionForm } from '@/features/receipt/ReceiptForms';
 import { ReceiptSummary } from '@/features/receipt/receipt-view';
+import {
+  ETA_STATES,
+  istToday,
+  LINE_MOVES,
+  LINE_STATES,
+  TESTER_ROLES,
+} from '@/features/testing/testing-model';
+import { LineStatusForm, ReportDateForm, StartTestingForm } from '@/features/testing/TestingForms';
 import { etagOf } from '@/features/common/problem';
 import { t } from '@/lib/i18n';
 import messages from '../../../../../messages/en.json';
@@ -40,6 +48,19 @@ const RECEIPT_STATES = new Set([
   'COMPLETED',
   'CANCELLED',
 ]);
+
+const LINE_STATUS_LABEL = {
+  NOT_STARTED: 'testing.statusNotStarted',
+  IN_PROGRESS: 'testing.statusInProgress',
+  DONE: 'testing.statusDone',
+  CANCELLED: 'testing.statusCancelled',
+} as const;
+
+const TESTING_DONE = {
+  started: 'testing.started',
+  eta: 'testing.etaChanged',
+  line: 'testing.lineChanged',
+} as const;
 
 const RECEIPT_DONE = {
   recorded: 'receipt.recorded',
@@ -94,6 +115,9 @@ function Lines({ booking }: { booking: BookingView }) {
             <th scope="col" className="px-3 py-2">
               {t('labDesk.colSample')}
             </th>
+            <th scope="col" className="px-3 py-2">
+              {t('testing.colStatus')}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -105,6 +129,10 @@ function Lines({ booking }: { booking: BookingView }) {
               </td>
               <td className="px-3 py-2">
                 {line.requiredSampleQty ?? line.snapshot.sampleQty} {line.snapshot.sampleUnit.name}
+              </td>
+              <td className="px-3 py-2">
+                {t(LINE_STATUS_LABEL[line.status])}
+                {line.cancelledReason === null ? '' : ` · ${line.cancelledReason}`}
               </td>
             </tr>
           ))}
@@ -173,6 +201,11 @@ export default async function LabBookingPage({
     booking.status === 'HANDOVER_SET' ||
     (booking.status === 'ON_HOLD' && booking.holdCase?.decision === 'REPLACE');
   const receiptDecision = single(query.receiptDecision);
+  const tester = hasAnyRole(access.user, TESTER_ROLES);
+  const testingDone = single(query.testing);
+  const today = istToday(new Date());
+  const etaOpen = (ETA_STATES as readonly string[]).includes(booking.status);
+  const linesOpen = (LINE_STATES as readonly string[]).includes(booking.status);
   const holdReasons =
     pending !== undefined && checker && receiptDecision === 'hold'
       ? await loadTaxonomy('HOLD_REASON')
@@ -244,6 +277,9 @@ export default async function LabBookingPage({
       <p className="text-text-muted">{booking.customerDisplayName}</p>
       {decided !== undefined && Object.hasOwn(DECIDED, decided) && (
         <Alert tone="success">{t(DECIDED[decided as keyof typeof DECIDED])}</Alert>
+      )}
+      {testingDone !== undefined && Object.hasOwn(TESTING_DONE, testingDone) && (
+        <Alert tone="success">{t(TESTING_DONE[testingDone as keyof typeof TESTING_DONE])}</Alert>
       )}
       {receiptDone !== undefined && Object.hasOwn(RECEIPT_DONE, receiptDone) && (
         <Alert tone="success">{t(RECEIPT_DONE[receiptDone as keyof typeof RECEIPT_DONE])}</Alert>
@@ -323,6 +359,62 @@ export default async function LabBookingPage({
           ) : (
             <Alert tone="info">{t('receipt.awaitingChecker')}</Alert>
           )}
+        </Card>
+      )}
+      {tester && booking.status === 'RECEIVED' && (
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-lg font-semibold">{t('testing.startTitle')}</h2>
+          <StartTestingForm
+            text={messages.testing}
+            bookingId={booking.id}
+            etag={etag}
+            initialKey={randomUUID()}
+            reloadHref={self}
+            minDate={today}
+          />
+        </Card>
+      )}
+      {etaOpen && booking.expectedReportDate !== null && (
+        <Card className="flex flex-col gap-3 p-4">
+          <p>{t('testing.etaLine', { date: formatDate(booking.expectedReportDate) })}</p>
+          {tester &&
+            (single(query.testingForm) === 'eta' ? (
+              <ReportDateForm
+                text={messages.testing}
+                bookingId={booking.id}
+                etag={etag}
+                initialKey={randomUUID()}
+                reloadHref={self}
+                minDate={today}
+                current={booking.expectedReportDate}
+              />
+            ) : (
+              <div>
+                <Button asChild variant="secondary">
+                  <Link href={`${self}?testingForm=eta`}>{t('testing.etaChange')}</Link>
+                </Button>
+              </div>
+            ))}
+        </Card>
+      )}
+      {tester && linesOpen && booking.lines.some((line) => LINE_MOVES[line.status].length > 0) && (
+        <Card className="flex flex-col gap-4 p-4">
+          <h2 className="text-lg font-semibold">{t('testing.linesTitle')}</h2>
+          {booking.lines
+            .filter((line) => LINE_MOVES[line.status].length > 0)
+            .map((line) => (
+              <LineStatusForm
+                key={line.id}
+                text={messages.testing}
+                bookingId={booking.id}
+                etag={etag}
+                initialKey={randomUUID()}
+                reloadHref={self}
+                lineId={line.id}
+                testName={line.snapshot.parameter.name}
+                moves={LINE_MOVES[line.status]}
+              />
+            ))}
         </Card>
       )}
       {receipts

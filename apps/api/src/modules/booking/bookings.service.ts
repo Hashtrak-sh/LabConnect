@@ -8,6 +8,9 @@ import {
   type Clock,
   type QrMacSigner,
   recordHoldReplacement,
+  setBookingLineStatus,
+  updateExpectedReportDate,
+  OutboxService,
   TimerService,
   cancellationReasonNodeId,
   type CounterOfferInput,
@@ -123,6 +126,7 @@ export class BookingsService {
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly timers: TimerService,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
   ) {}
 
   /** The booking module's view plus the hold case and the own side's rating, in one transaction. */
@@ -304,6 +308,100 @@ export class BookingsService {
         },
         requestContext: requestContextOf(meta),
       });
+      return this.readView(tx, actor, bookingId);
+    });
+    return {
+      body: toBookingViewBody(read.detail, {
+        holdCase: read.holdCase,
+        ownRating: read.ownRating,
+        labContact: null,
+      }),
+      lockVersion: read.detail.common.lockVersion,
+    };
+  }
+
+  /** Testing is the Maker's (`testing.start`): any other role is 403 before the body is read. */
+  assertTester(actor: CurrentActor): void {
+    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_MAKER')) {
+      throw new DomainError('FORBIDDEN', {
+        detail: "Only a Maker of the booking's site does this.",
+      });
+    }
+  }
+
+  private auditActor(actor: CurrentActor, role: RoleCode) {
+    return {
+      userId: actor.userId,
+      role,
+      ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
+      ...(actor.orgId !== null && { orgId: actor.orgId }),
+    };
+  }
+
+  /**
+   * The lab's testing operations (I5-LAB-03), all by a `LAB_MAKER` of the booking's site:
+   * `startBookingTesting` (T-18 through the engine, with the expected report date),
+   * `updateBookingExpectedReportDate` and `setBookingLineStatus` (no transition). The booking is
+   * looked up in the Maker's organisation and sites first (404 otherwise); the answer is the
+   * lab's view after the change, from the same transaction.
+   */
+  async testing(
+    actor: CurrentActor,
+    bookingId: string,
+    ifMatch: number,
+    command:
+      | { kind: 'start'; expectedReportDate: string }
+      | { kind: 'eta'; expectedReportDate: string; reason: string }
+      | {
+          kind: 'line';
+          lineId: string;
+          status: 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
+          reason?: string;
+        },
+    meta: RequestMeta,
+  ): Promise<{ body: BookingViewBody; lockVersion: number }> {
+    this.assertTester(actor);
+    const read = await this.scope.run(actor, async (tx) => {
+      await getBookingDetail(tx, actor, bookingId);
+      const who = this.auditActor(actor, 'LAB_MAKER');
+      const requestId = meta.requestId === undefined ? {} : { requestId: meta.requestId };
+      if (command.kind === 'start') {
+        await this.engine.transition(tx, {
+          bookingId,
+          transitionId: 'T-18',
+          actor: { kind: 'USER', ...who, labSiteIds: actor.siteIds },
+          expectedLockVersion: ifMatch,
+          input: { expectedReportDate: command.expectedReportDate },
+          requestContext: requestContextOf(meta),
+        });
+      } else if (command.kind === 'eta') {
+        await updateExpectedReportDate(
+          tx,
+          { clock: this.clock, timers: this.timers, outbox: this.outbox, audit: this.audit },
+          {
+            bookingId,
+            expectedLockVersion: ifMatch,
+            expectedReportDate: command.expectedReportDate,
+            reason: command.reason,
+            actor: who,
+            ...requestId,
+          },
+        );
+      } else {
+        await setBookingLineStatus(
+          tx,
+          { audit: this.audit },
+          {
+            bookingId,
+            lineId: command.lineId,
+            expectedLockVersion: ifMatch,
+            status: command.status,
+            ...(command.reason === undefined ? {} : { reason: command.reason }),
+            actor: who,
+            ...requestId,
+          },
+        );
+      }
       return this.readView(tx, actor, bookingId);
     });
     return {

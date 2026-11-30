@@ -54,6 +54,11 @@ export const REAL_APP_CASES: readonly IsolationCase[] = [
     'POST /v1/receipts/:id/reject-unfit',
     'POST /v1/bookings/:id/hold/decision',
   ].map((route) => ({ route, spec: 'test/integration/isolation/custody.spec.ts' })),
+  ...[
+    'POST /v1/bookings/:id/start-testing',
+    'PATCH /v1/bookings/:id/expected-report-date',
+    'POST /v1/bookings/:id/lines/:lineId/status',
+  ].map((route) => ({ route, spec: 'test/integration/isolation/bookings-testing.spec.ts' })),
   {
     route: 'POST /v1/me/notifications/:id/read',
     spec: 'test/integration/isolation/notifications.spec.ts',

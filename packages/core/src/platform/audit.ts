@@ -32,6 +32,8 @@ export const AUDIT_ACTIONS = {
   LABEL_REPRINT: 'label.reprint',
   REPORT_PUBLISH: 'report.publish',
   HOLD_DECIDE: 'hold.decide',
+  REPORT_ETA_CHANGE: 'report.eta_change',
+  BOOKING_LINE_STATUS: 'booking_line.status',
 } as const;
 
 export interface AuditActor {

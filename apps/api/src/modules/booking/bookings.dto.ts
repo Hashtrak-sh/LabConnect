@@ -329,3 +329,78 @@ export function parseHoldDecision(body: unknown): HoldDecisionBody {
     ? { decision, reasonCode: reasonCode ?? '', ...extra }
     : { decision: decision as 'PROCEED' | 'REPLACE', ...extra };
 }
+
+const REPORT_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function reportDate(body: Record<string, unknown>, issues: ProblemIssue[]): string | undefined {
+  const value = body.expectedReportDate;
+  if (typeof value !== 'string' || !REPORT_DATE.test(value)) {
+    issues.push({
+      path: 'expectedReportDate',
+      code: 'INVALID_VALUE',
+      message: 'A date, YYYY-MM-DD.',
+    });
+    return undefined;
+  }
+  return value;
+}
+
+function onlyFields(body: Record<string, unknown>, allowed: readonly string[]): ProblemIssue[] {
+  return Object.keys(body)
+    .filter((field) => !allowed.includes(field))
+    .map((field) => ({
+      path: field,
+      code: 'UNKNOWN_FIELD',
+      message: 'This field is not allowed.',
+    }));
+}
+
+/** `BookingStartTestingRequest`: the expected report date (the core refuses a past one). */
+export function parseStartTesting(body: unknown): { expectedReportDate: string } {
+  if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
+  const issues = onlyFields(body, ['expectedReportDate']);
+  const date = reportDate(body, issues);
+  if (issues.length > 0 || date === undefined) fail(issues);
+  return { expectedReportDate: date };
+}
+
+/** `BookingExpectedReportDateUpdate`: a new date and the reason, both required. */
+export function parseReportDateUpdate(body: unknown): {
+  expectedReportDate: string;
+  reason: string;
+} {
+  if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
+  const issues = onlyFields(body, ['expectedReportDate', 'reason']);
+  const date = reportDate(body, issues);
+  const reason = text(body, 'reason', 2000, issues);
+  if (issues.length > 0 || date === undefined || reason === undefined) fail(issues);
+  return { expectedReportDate: date, reason };
+}
+
+const LINE_TARGETS = new Set(['IN_PROGRESS', 'DONE', 'CANCELLED']);
+
+/** `BookingLineStatusChange`: a target status; `reason` is required for `CANCELLED`. */
+export function parseLineStatus(body: unknown): {
+  status: 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
+  reason?: string;
+} {
+  if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
+  const issues = onlyFields(body, ['status', 'reason']);
+  const status = body.status;
+  if (typeof status !== 'string' || !LINE_TARGETS.has(status)) {
+    issues.push({
+      path: 'status',
+      code: 'INVALID_VALUE',
+      message: 'IN_PROGRESS, DONE or CANCELLED.',
+    });
+  }
+  let reason: string | undefined;
+  if (body.reason !== undefined || status === 'CANCELLED') {
+    reason = text(body, 'reason', 2000, issues);
+  }
+  if (issues.length > 0) fail(issues);
+  return {
+    status: status as 'IN_PROGRESS' | 'DONE' | 'CANCELLED',
+    ...(reason === undefined ? {} : { reason }),
+  };
+}
