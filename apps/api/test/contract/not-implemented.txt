@@ -136,5 +136,4 @@ updateLabSlot
 updateLabUser
 verifyAdminBankAccount
 verifyAdminKycDocument
-verifyReport
 withdrawDispute

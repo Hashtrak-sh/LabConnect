@@ -3,6 +3,7 @@ import { BookingModule } from '../booking/booking.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { PlatformModule } from '../platform/platform.module.js';
+import { PublicReportsController } from './public-reports.controller.js';
 import { ReportsController } from './reports.controller.js';
 import { ReportsService } from './reports.service.js';
 
@@ -13,7 +14,7 @@ import { ReportsService } from './reports.service.js';
  */
 @Module({
   imports: [PlatformModule, IdentityModule, FilesModule, BookingModule],
-  controllers: [ReportsController],
+  controllers: [ReportsController, PublicReportsController],
   providers: [ReportsService],
 })
 export class ReportsModule {}
