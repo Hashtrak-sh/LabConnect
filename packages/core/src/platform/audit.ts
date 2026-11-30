@@ -31,6 +31,7 @@ export const AUDIT_ACTIONS = {
   SHARE_LINK_REVOKE: 'share_link.revoke',
   LABEL_REPRINT: 'label.reprint',
   REPORT_PUBLISH: 'report.publish',
+  HOLD_DECIDE: 'hold.decide',
 } as const;
 
 export interface AuditActor {

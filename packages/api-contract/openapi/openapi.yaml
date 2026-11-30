@@ -1130,6 +1130,8 @@ components:
       $ref: './components/schemas/custody.yaml#/ReceiptHoldCase'
     ReceiptRecord:
       $ref: './components/schemas/custody.yaml#/ReceiptRecord'
+    ReceiptRecordList:
+      $ref: './components/schemas/custody.yaml#/ReceiptRecordList'
     LabSampleId:
       $ref: './components/schemas/custody.yaml#/LabSampleId'
     ReceiptApprove:

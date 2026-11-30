@@ -110,7 +110,8 @@ export function registerHandoverRules(
   return registry;
 }
 
-async function insertPackage(
+/** Inserts one package with a free short code (T-11, and the top-up of a hold replacement). Returns its id. */
+export async function insertPackage(
   tx: Prisma.TransactionClient,
   input: {
     bookingId: string;
@@ -121,6 +122,8 @@ async function insertPackage(
     qrPayload: string;
     keyId: string;
     now: Date;
+    /** A top-up package issued after a hold (EC-34). */
+    isTopUp?: boolean;
   },
 ): Promise<string> {
   for (let attempt = 0; attempt < SHORT_CODE_TRIES; attempt += 1) {
@@ -129,10 +132,11 @@ async function insertPackage(
     const inserted = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO package
         (id, booking_id, customer_org_id, lab_org_id, seq_no, total_packages, short_code,
-         label_version, qr_payload, signing_key_id, status)
+         label_version, qr_payload, signing_key_id, status, is_top_up)
       VALUES (${id}::uuid, ${input.bookingId}::uuid, ${input.customerOrgId}::uuid,
               ${input.labOrgId}::uuid, ${input.seqNo}, ${input.totalPackages},
-              ${randomShortCode()}, 1, ${input.qrPayload}, ${input.keyId}, 'ISSUED')
+              ${randomShortCode()}, 1, ${input.qrPayload}, ${input.keyId}, 'ISSUED',
+              ${input.isTopUp ?? false})
       ON CONFLICT (short_code) DO NOTHING
       RETURNING id::text AS id`;
     const row = inserted[0];

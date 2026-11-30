@@ -48,8 +48,9 @@ describe('custody and reports (API_CONTRACTS.md §7 and §8)', () => {
   ];
 
   it('covers the module operations', () => {
-    // 9 operations of §7 and 9 of §8 (share links: create and revoke).
-    expect(moduleOperations.length).toBe(18);
+    // 10 operations of §7 (with the receipts read, I5-LAB-01) and 9 of §8 (share links: create
+    // and revoke).
+    expect(moduleOperations.length).toBe(19);
   });
 
   it('require If-Match on every command that performs a booking transition', () => {

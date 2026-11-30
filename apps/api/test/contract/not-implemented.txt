@@ -13,13 +13,11 @@ approveAdminLabSitePin
 approveAdminRefund
 approveBreakGlassGrant
 approveLabelReprint
-approveReceipt
 assignAdminDispute
 cancelAdminBooking
 cancelAdminChangeSet
 commitAdminImport
 commitLabPriceListImport
-confirmReceiptDiscrepancy
 createAdminChangeSet
 createAdminImport
 createAdminImportUploadUrl
@@ -40,14 +38,12 @@ createLabPriceListImport
 createLabPriceListImportUploadUrl
 createLabProposal
 createLabSiteClosure
-createReceiptPhotoUploadUrl
 createReportDownloadUrl
 createReportShareLink
 createReportUploadUrl
 createReportVersion
 deactivateCustomerUser
 decideAdminDispute
-decideBookingHold
 deleteLabSiteClosure
 discardAdminImport
 discardLabPriceList
@@ -115,7 +111,6 @@ raiseDispute
 rateBooking
 rejectAdminChangeSet
 rejectBreakGlassGrant
-rejectUnfitSample
 releaseAdminPayout
 releaseAdminPayoutHold
 requestBreakGlassAccess
@@ -126,7 +121,6 @@ revokeBreakGlassGrant
 revokeCustomerInvitation
 revokeLabInvitation
 revokeReportShareLink
-scanCustodyCode
 searchAdminAuditLog
 sendBackAdminChangeSet
 setAdminConfigValue
@@ -138,7 +132,6 @@ setLabScopeLineAvailability
 setLabSlotTemplates
 startBookingTesting
 submitAdminChangeSet
-submitReceipt
 submitReportVersion
 syncCustodyScanBatch
 updateAdminLead

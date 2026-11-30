@@ -206,6 +206,50 @@ receipt-photo-upload-url:
         $ref: '../components/responses.yaml#/InternalError'
 
 receipts:
+  get:
+    operationId: listBookingReceipts
+    tags:
+      - Custody
+    summary: List the receipt records of a booking
+    description: >-
+      Every receipt record of the booking, newest version first: what the Maker recorded, the
+      packages and photos, and the Checker's decision once made (I5-LAB-01). The Checker reads it
+      to decide, with the record's `lockVersion` as `If-Match`; a record waiting for a decision
+      has `decision: null`. No booking transition. Who: a `LAB_MAKER` or `LAB_CHECKER` assigned
+      to the booking's site. The customer sees the hold through the booking itself.
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The booking.
+        schema:
+          $ref: '../components/schemas/common.yaml#/Uuid'
+      - $ref: '../components/parameters.yaml#/ActiveMembership'
+      - $ref: '../components/parameters.yaml#/RequestId'
+    responses:
+      '200':
+        description: The receipt records, possibly none.
+        headers:
+          X-Request-Id:
+            $ref: '../components/headers.yaml#/RequestId'
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/custody.yaml#/ReceiptRecordList'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthenticated'
+        description: '`UNAUTHENTICATED`.'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+        description: '`FORBIDDEN`: the caller is not a lab Maker or Checker.'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+        description: "`NOT_FOUND`: no such booking at the caller's sites."
+      '429':
+        $ref: '../components/responses.yaml#/TooManyRequests'
+        description: '`RATE_LIMITED`.'
+      '500':
+        $ref: '../components/responses.yaml#/InternalError'
   post:
     operationId: submitReceipt
     x-transitions:

@@ -28,7 +28,7 @@ const coveredSections: [heading: string, rows: number, operations: number][] = [
   ['## 5. Payments', 6, 6],
   ['## 9. Disputes', 4, 6],
   ['## 6. Lab', 20, 43],
-  ['## 7. Custody and receipt', 8, 9],
+  ['## 7. Custody and receipt', 9, 10],
   ['## 8. Reports', 8, 11],
   ['## 3. Customer org', 5, 16],
   ['## 4. Bookings', 21, 22],
