@@ -28,6 +28,9 @@ import {
 } from '@/features/testing/testing-model';
 import { LineStatusForm, ReportDateForm, StartTestingForm } from '@/features/testing/TestingForms';
 import { etagOf } from '@/features/common/problem';
+import { loadReport, loadTimeline, type LabReportView } from '@/features/report/report-data';
+import { hasOpenVersion } from '@/features/report/report-model';
+import { StageBadge, Timeline } from '@/features/report/report-view';
 import { t } from '@/lib/i18n';
 import messages from '../../../../../messages/en.json';
 
@@ -35,6 +38,15 @@ export const metadata: Metadata = {
   title: `${t('labDesk.inboxTitle')} · ${t('app.name')}`,
   robots: { index: false, follow: false },
 };
+
+/** States with a report to work on or show (I5-LAB-05). */
+const REPORT_STATES = new Set([
+  'UNDER_TEST',
+  'REPORT_IN_REVIEW',
+  'REPORT_RELEASED',
+  'DISPUTED',
+  'COMPLETED',
+]);
 
 /** States with a receipt record to show (I5-LAB-02). */
 const RECEIPT_STATES = new Set([
@@ -212,6 +224,12 @@ export default async function LabBookingPage({
       : [];
   const self = `/lab/bookings/${booking.id}`;
   const text = messages.labDesk;
+  // The report (I5-LAB-05) once the sample is under test; the timeline always.
+  const report = REPORT_STATES.has(booking.status)
+    ? ((await loadReport(access.token, booking.id)) as LabReportView | null)
+    : null;
+  const latest = report?.party === 'LAB' ? report.versions[0] : undefined;
+  const timeline = await loadTimeline(access.token, booking.id);
 
   let form: React.ReactNode = null;
   if (decidable && decide === 'accept') {
@@ -417,6 +435,31 @@ export default async function LabBookingPage({
             ))}
         </Card>
       )}
+      {report?.party === 'LAB' && (
+        <Card className="flex flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">{t('report.cardTitle')}</h2>
+            {latest !== undefined && <StageBadge version={latest} />}
+          </div>
+          <p className="text-sm text-text-muted">
+            {latest === undefined
+              ? t('report.noVersions')
+              : t('report.versionCount', { n: String(report.versions.length) })}
+          </p>
+          <div>
+            <Button
+              asChild
+              variant={
+                hasOpenVersion(report.versions) || booking.status === 'UNDER_TEST'
+                  ? 'primary'
+                  : 'secondary'
+              }
+            >
+              <Link href={`${self}/report`}>{t('report.openReport')}</Link>
+            </Button>
+          </div>
+        </Card>
+      )}
       {receipts
         .filter((record) => record.decision !== null)
         .map((record) => (
@@ -424,6 +467,12 @@ export default async function LabBookingPage({
             <ReceiptSummary record={record} conditionNames={conditionNames} />
           </Card>
         ))}
+      {timeline !== null && (
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-lg font-semibold">{t('report.timelineTitle')}</h2>
+          <Timeline entries={timeline} />
+        </Card>
+      )}
       {booking.status === 'REQUESTED' && !decider && (
         <Alert tone="info">{t('labDesk.onlyChecker')}</Alert>
       )}
