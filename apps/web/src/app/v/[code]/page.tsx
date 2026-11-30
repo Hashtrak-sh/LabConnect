@@ -32,7 +32,14 @@ function siteLine(site: { name: string; city: string }): string {
  * hashed lookup record.
  */
 export default async function VerifyPage({ params }: { params: Promise<{ code: string }> }) {
-  const code = readVerificationCode(decodeURIComponent((await params).code));
+  // A malformed escape (/v/%E0%A4) is just not a code: "Not found", not an error page.
+  let raw: string;
+  try {
+    raw = decodeURIComponent((await params).code);
+  } catch {
+    raw = '';
+  }
+  const code = readVerificationCode(raw);
   let outcome: { kind: 'ok'; body: Verification } | { kind: 'not-found' | 'limited' | 'error' };
   if (code === null) outcome = { kind: 'not-found' };
   else {
