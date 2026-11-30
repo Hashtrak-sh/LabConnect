@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = {
   REPORT_PUBLISH: 'report.publish',
   HOLD_DECIDE: 'hold.decide',
   REPORT_ETA_CHANGE: 'report.eta_change',
+  REPORT_VERSION_CREATE: 'report_version.create',
   BOOKING_LINE_STATUS: 'booking_line.status',
 } as const;
 

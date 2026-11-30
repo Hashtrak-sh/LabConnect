@@ -27,9 +27,14 @@ import {
   parseLineStatus,
   parseReportDateUpdate,
   parseStartTesting,
+  parseTimelineQuery,
   requireBookingId,
 } from './bookings.dto.js';
-import { type BookingListBody, BookingsService } from './bookings.service.js';
+import {
+  type BookingListBody,
+  BookingsService,
+  type BookingTimelineBody,
+} from './bookings.service.js';
 
 /**
  * Booking reads under `/v1/bookings` (API_CONTRACTS.md §4, `paths/bookings.yaml`). Any member of
@@ -69,6 +74,21 @@ export class BookingsController {
     response.setHeader('ETag', formatEtag(lockVersion));
     response.setHeader('Cache-Control', 'no-store');
     return body;
+  }
+
+  /** `getBookingTimeline`: status changes and custody events, oldest first, redacted per party. */
+  @Get(':id/timeline')
+  @Authorised({ noPermissionRequired: true })
+  async getBookingTimeline(
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @CurrentActor() actor: CurrentActor,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingTimelineBody> {
+    const bookingId = requireBookingId(id);
+    const result = await this.bookings.timeline(actor, bookingId, parseTimelineQuery(query));
+    response.setHeader('Cache-Control', 'no-store');
+    return result;
   }
 
   /** `acceptBooking` (T-03): needs `If-Match`; the lab's view after the decision. */

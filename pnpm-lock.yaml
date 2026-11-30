@@ -510,6 +510,12 @@ importers:
       nodemailer:
         specifier: ^10.6.1
         version: 10.6.1
+      pdf-lib:
+        specifier: 1.17.1
+        version: 1.17.1
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@24.19.2)

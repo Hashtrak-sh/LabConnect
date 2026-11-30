@@ -1,4 +1,4 @@
-import type { ConsumeResult, DevScanRunResult } from '@labconnect/core';
+import type { ConsumeResult, DevScanRunResult, ReportStampRunResult } from '@labconnect/core';
 import type { JobLogger, PollingJob } from '../platform/polling-runner.js';
 
 export interface FilesConsumerJobDeps {
@@ -48,6 +48,33 @@ export function createDevScanJob(deps: DevScanJobDeps): PollingJob {
         deps.logger.info(
           `dev file scan: ${String(result.scanned)} scanned, ${String(result.failed)} failed (fake scanner, development only)`,
         );
+      }
+    },
+  };
+}
+
+export interface ReportStampJobDeps {
+  runOnce: () => Promise<ReportStampRunResult>;
+  intervalMs: number;
+  logger: JobLogger;
+}
+
+/**
+ * Stamps the verification QR on submitted report versions (ADR-014). Logs counts only: nothing
+ * about a report is logged. A version that fails stays "Preparing for review" and is tried again.
+ */
+export function createReportStampJob(deps: ReportStampJobDeps): PollingJob {
+  return {
+    name: 'report-stamp',
+    intervalMs: deps.intervalMs,
+    async run() {
+      const result = await deps.runOnce();
+      if (result.failed > 0) {
+        deps.logger.error(
+          `report stamping: ${String(result.failed)} failed, ${String(result.stamped)} stamped`,
+        );
+      } else if (result.stamped > 0) {
+        deps.logger.info(`report stamping: ${String(result.stamped)} stamped`);
       }
     },
   };

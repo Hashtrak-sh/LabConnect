@@ -13,3 +13,4 @@ export * from './customers/index.js';
 export * from './labs/index.js';
 export * from './masterdata/index.js';
 export * from './search/index.js';
+export * from './reports/index.js';

@@ -13,6 +13,7 @@ import {
   OutboxService,
   type QueueConsumer,
   readFilesConfig,
+  ReportStampRunner,
   createSqsConsumerFromEnv,
 } from '@labconnect/core';
 import {
@@ -25,7 +26,7 @@ import {
 } from '@nestjs/common';
 import { CLOCK, PlatformWorkerModule, WorkerDatabase } from '../platform/platform-worker.module.js';
 import { PollingRunner, type Scheduler, systemScheduler } from '../platform/polling-runner.js';
-import { createDevScanJob, createFilesConsumerJob } from './files-jobs.js';
+import { createDevScanJob, createFilesConsumerJob, createReportStampJob } from './files-jobs.js';
 import { type FilesWorkerConfig, readFilesWorkerConfig } from './files-worker.config.js';
 
 export const FILES_WORKER_CONFIG = Symbol('FILES_WORKER_CONFIG');
@@ -34,8 +35,8 @@ export const FILES_STORAGE = Symbol('FILES_STORAGE');
 export const FILES_QUEUE_CONSUMER = Symbol('FILES_QUEUE_CONSUMER');
 
 /**
- * Starts the files jobs: the `lc-files` consumer (scan results from the queue) and, in
- * development only, the fake-scanner job. Nothing starts without a worker database and a
+ * Starts the files jobs: the report stamp job, the `lc-files` consumer (scan results from the
+ * queue) and, in development only, the fake-scanner job. Nothing starts without a worker database and a
  * bucket; the queue consumer needs `QUEUE_URL_LC_FILES`. The dev job cannot be switched on
  * outside development or test (`readFilesWorkerConfig` throws, so the worker does not start).
  */
@@ -83,6 +84,25 @@ export class FilesJobsService implements OnApplicationBootstrap, OnApplicationSh
 
     const guardDuty = new GuardDutyMalwareScanner(() => readFilesConfig());
     const jobs = [];
+    // The stamp job needs only the database and the bucket, so it runs wherever files do.
+    const stamper = new ReportStampRunner({
+      prisma: this.database.client,
+      storage: this.storage,
+      clock: this.clock,
+      files: () => readFilesConfig(),
+      verifyBaseUrl: this.config.webBaseUrl,
+      // The version id and the kind only: nothing of the report is logged.
+      onFailure: (versionId, kind) => {
+        this.logger.error(`report stamping failed for version ${versionId}: ${kind}`);
+      },
+    });
+    jobs.push(
+      createReportStampJob({
+        runOnce: () => stamper.runOnce(this.config.batchSize),
+        intervalMs: this.config.intervalMs,
+        logger,
+      }),
+    );
     if (this.config.consumeQueue) {
       jobs.push(
         createFilesConsumerJob({
@@ -118,11 +138,10 @@ export class FilesJobsService implements OnApplicationBootstrap, OnApplicationSh
         'FILES_DEV_AUTO_SCAN is on: uploads are scanned by a FAKE scanner. Development only.',
       );
     }
-    if (jobs.length === 0) {
+    if (!this.config.consumeQueue && !this.config.devScan) {
       this.logger.warn(
-        'No files job is enabled: set QUEUE_URL_LC_FILES (or FILES_DEV_AUTO_SCAN locally).',
+        'No scan job is enabled: set QUEUE_URL_LC_FILES (or FILES_DEV_AUTO_SCAN locally).',
       );
-      return;
     }
     this.runner = new PollingRunner(jobs, this.scheduler, logger);
     this.runner.start();

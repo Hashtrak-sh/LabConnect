@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { components } from '@labconnect/api-contract';
 import {
+  listBookingStatusEntries,
+  listCustodyTimelineEntries,
+  pageTimeline,
   AuditService,
   type BookingEngine,
   type BookingListInput,
@@ -38,6 +41,7 @@ import { BOOKING_ENGINE, QR_SIGNER } from './booking-engine.token.js';
 
 type Schemas = components['schemas'];
 export type BookingListBody = Schemas['BookingList'];
+export type BookingTimelineBody = Schemas['BookingTimeline'];
 type BookingSummaryBody = Schemas['BookingSummary'];
 export type LabInboxListBody = Schemas['LabInboxList'];
 type LabInboxItemBody = Schemas['LabInboxItem'];
@@ -139,6 +143,34 @@ export class BookingsService {
       detail.party === 'customer' ? 'CUSTOMER_TO_LAB' : 'LAB_TO_CUSTOMER',
     );
     return { detail, holdCase, ownRating };
+  }
+
+  /**
+   * `getBookingTimeline`: the status changes (booking module) and the custody events (custody
+   * module) the caller's party may see, merged oldest first, after `getBookingDetail` has shown
+   * that the caller may read the booking.
+   */
+  async timeline(
+    actor: CurrentActor,
+    bookingId: string,
+    input: { cursor?: string; limit: number },
+  ): Promise<BookingTimelineBody> {
+    const entries = await this.scope.run(actor, async (tx) => {
+      const detail = await getBookingDetail(tx, actor, bookingId);
+      const viewer = detail.party === 'customer' ? 'CUSTOMER' : 'LAB';
+      return [
+        ...(await listBookingStatusEntries(tx, bookingId, viewer)),
+        ...(await listCustodyTimelineEntries(tx, bookingId, viewer)),
+      ];
+    });
+    const page = pageTimeline(entries, input);
+    return {
+      data: page.data.map((entry) => ({
+        ...entry,
+        occurredAt: entry.occurredAt.toISOString(),
+      })) as BookingTimelineBody['data'],
+      page: page.page,
+    };
   }
 
   async list(actor: CurrentActor, input: BookingListInput): Promise<BookingListBody> {

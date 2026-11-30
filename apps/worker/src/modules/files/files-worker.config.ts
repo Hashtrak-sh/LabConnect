@@ -1,5 +1,6 @@
 import {
   type FilesScannerMode,
+  isDeployedEnvironment,
   isDevScanEnabled,
   QUEUES,
   queueUrlsFromEnv,
@@ -17,6 +18,12 @@ export interface FilesWorkerConfig {
   scanner: FilesScannerMode;
   intervalMs: number;
   batchSize: number;
+  /**
+   * `WEB_BASE_URL`: the public web origin the report QR points to (`<origin>/v/<code>`). On a
+   * developer machine it defaults to the Next.js dev server; in a deployed environment it is
+   * required, so a stamped report never points to localhost.
+   */
+  webBaseUrl: string;
 }
 
 function positiveInteger(
@@ -42,12 +49,22 @@ export function readFilesWorkerConfig(
   env: Record<string, string | undefined> = process.env,
 ): FilesWorkerConfig {
   const scanner = readFilesScannerMode(env);
+  const enabled = Boolean(env.WORKER_DATABASE_URL) && Boolean(env.FILES_BUCKET);
+  const raw = env.WEB_BASE_URL?.trim();
+  if ((raw === undefined || raw === '') && enabled && isDeployedEnvironment(env)) {
+    throw new Error('WEB_BASE_URL is not set. The report QR needs it (see .env.example).');
+  }
+  const base = raw === undefined || raw === '' ? 'http://localhost:3000' : raw;
+  if (!/^https?:\/\/[^\s/]+/.test(base)) {
+    throw new RangeError('WEB_BASE_URL must be an http(s) URL.');
+  }
   return {
-    enabled: Boolean(env.WORKER_DATABASE_URL) && Boolean(env.FILES_BUCKET),
+    enabled,
     consumeQueue: queueUrlsFromEnv(env)[QUEUES.files] !== undefined,
     devScan: isDevScanEnabled(env),
     scanner,
     intervalMs: positiveInteger(env, 'FILES_POLL_INTERVAL_MS', 2_000),
     batchSize: positiveInteger(env, 'FILES_POLL_BATCH_SIZE', 10),
+    webBaseUrl: base.replace(/\/+$/, ''),
   };
 }

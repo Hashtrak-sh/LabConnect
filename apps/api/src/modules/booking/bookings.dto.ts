@@ -9,6 +9,7 @@ import { DomainError, type ProblemIssue } from '../../common/domain-error.js';
 
 const LIST_FIELDS = new Set(['scope', 'status', 'cursor', 'limit']);
 const INBOX_FIELDS = new Set(['status', 'siteId', 'cursor', 'limit']);
+const TIMELINE_FIELDS = new Set(['cursor', 'limit']);
 const PARTIES = new Set<string>(['customer', 'lab']);
 const STATUSES = new Set<string>(BOOKING_STATUSES);
 
@@ -62,6 +63,17 @@ export function parseLabInboxQuery(query: Record<string, unknown>): LabInboxInpu
   Object.assign(result, parsePaging(query, issues));
   if (issues.length > 0) fail(issues);
   return result;
+}
+
+/** `cursor` and `limit` (1 to 100, default 25) of `getBookingTimeline`. Anything else is `422`. */
+export function parseTimelineQuery(query: Record<string, unknown>): {
+  cursor?: string;
+  limit: number;
+} {
+  const issues = unknownFields(query, TIMELINE_FIELDS);
+  const { cursor, limit } = parsePaging({ cursor: query.cursor, limit: query.limit }, issues);
+  if (issues.length > 0) fail(issues);
+  return { ...(cursor !== undefined && { cursor }), limit: limit ?? 25 };
 }
 
 function unknownFields(query: Record<string, unknown>, allowed: Set<string>): ProblemIssue[] {

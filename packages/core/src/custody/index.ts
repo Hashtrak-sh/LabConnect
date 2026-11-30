@@ -6,3 +6,4 @@ export * from './qr.js';
 export * from './qr-verify.js';
 export * from './receipts.js';
 export * from './scan.js';
+export * from './timeline.js';

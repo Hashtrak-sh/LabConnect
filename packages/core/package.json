@@ -27,6 +27,8 @@
     "@prisma/adapter-pg": "^7.10.1",
     "jose": "^6.2.18",
     "nodemailer": "^10.6.1",
+    "pdf-lib": "1.17.1",
+    "qrcode-generator": "2.0.4",
     "sharp": "^0.35.5"
   },
   "devDependencies": {

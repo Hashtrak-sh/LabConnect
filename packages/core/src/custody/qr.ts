@@ -93,10 +93,13 @@ interface KeyRow {
   kms_key_arn: string;
 }
 
-/** The ACTIVE signing key of a purpose. Throws if the seeds have not created one. */
+/**
+ * The ACTIVE signing key of a purpose. Throws if the seeds have not created one. A report version
+ * records the REPORT key at submission (C-55), although its QR carries no MAC.
+ */
 export async function activeQrKey(
   tx: Prisma.TransactionClient,
-  purpose: QrKeyPurpose,
+  purpose: QrKeyPurpose | 'REPORT',
 ): Promise<{ keyId: string; kmsKeyArn: string }> {
   const rows = await tx.$queryRaw<KeyRow[]>`
     SELECT key_id, kms_key_arn FROM qr_signing_key
