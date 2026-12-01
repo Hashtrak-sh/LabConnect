@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@labconnect/config": "workspace:*",
-    "@redocly/cli": "^2.82.0",
-    "@redocly/openapi-core": "^2.82.0",
+    "@redocly/cli": "^2.84.0",
+    "@redocly/openapi-core": "^2.84.0",
     "@types/node": "catalog:",
     "openapi-typescript": "^7.13.0",
     "typescript": "catalog:",
