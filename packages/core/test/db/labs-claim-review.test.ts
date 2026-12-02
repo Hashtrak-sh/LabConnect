@@ -85,16 +85,16 @@ describe('lab claim review (Ops)', () => {
       const claim = await w.reviewable();
       const lab = await w.lab({ onboarded: true });
       const checker = await w.actorOf(
-        lab.checkers[0] ?? '',
+        lab.users[1] ?? '',
         lab.organisationId,
-        ['LAB_CHECKER'],
+        ['LAB_USER'],
         'LAB',
         lab.sites.map((site) => site.id),
       );
       const maker = await w.actorOf(
-        lab.makers[0] ?? '',
+        lab.users[0] ?? '',
         lab.organisationId,
-        ['LAB_MAKER'],
+        ['LAB_USER'],
         'LAB',
         lab.sites.map((site) => site.id),
       );
@@ -145,9 +145,9 @@ describe('lab claim review (Ops)', () => {
       const claim = await w.reviewable();
       const other = await w.lab({ onboarded: true });
       const tenant = await w.actorOf(
-        other.checkers[0] ?? '',
+        other.users[1] ?? '',
         other.organisationId,
-        ['LAB_CHECKER'],
+        ['LAB_USER'],
         'LAB',
         other.sites.map((s) => s.id),
       );
@@ -430,7 +430,7 @@ describe('lab claim review (Ops)', () => {
       expect(members[0]).toMatchObject({
         user_id: claim.claimant.id,
         status: 'ACTIVE',
-        roles: ['LAB_CHECKER'],
+        roles: ['LAB_USER'],
         sites: [claim.siteId],
         created_by_user_id: ops.userId,
       });
@@ -496,7 +496,7 @@ describe('lab claim review (Ops)', () => {
         authorisationFileId: claim.fileId,
       });
       expect((await w.membershipsOf(claim.organisationId))[0]).toMatchObject({
-        roles: ['LAB_CHECKER'],
+        roles: ['LAB_USER'],
         sites: [claim.siteId],
       });
     });
@@ -783,7 +783,7 @@ describe('lab claim review (Ops)', () => {
         const other = await w.lab({ onboarded: true });
         const maker = await w.reviewable({ claimant: await w.claimant('maker') });
         await w.owner((tx) =>
-          w.addMember(tx, maker.claimant.id, other.organisationId, 'LAB_MAKER', [
+          w.addMember(tx, maker.claimant.id, other.organisationId, 'LAB_USER', [
             other.sites[0]?.id ?? '',
           ]),
         );
@@ -791,7 +791,7 @@ describe('lab claim review (Ops)', () => {
 
         const checker = await w.reviewable({ claimant: await w.claimant('checker') });
         await w.owner((tx) =>
-          w.addMember(tx, checker.claimant.id, other.organisationId, 'LAB_CHECKER', [
+          w.addMember(tx, checker.claimant.id, other.organisationId, 'LAB_USER', [
             other.sites[0]?.id ?? '',
           ]),
         );
@@ -819,7 +819,7 @@ describe('lab claim review (Ops)', () => {
         const memberships = await w.asUser(claimant.id, (tx) => loadMemberships(tx, claimant.id));
         expect(memberships.map((m) => m.roles).sort()).toEqual([
           ['CUSTOMER_REQUESTER'],
-          ['LAB_CHECKER'],
+          ['LAB_USER'],
         ]);
       });
 
@@ -863,7 +863,7 @@ describe('lab claim review (Ops)', () => {
         });
         const members = await w.membershipsOf(claim.organisationId);
         expect(members).toHaveLength(1);
-        expect(members[0]?.roles).toEqual(['LAB_CHECKER']);
+        expect(members[0]?.roles).toEqual(['LAB_USER']);
         expect(await w.claimRow(claim.claimId)).toMatchObject({
           status: 'APPROVED',
           lock_version: 2,
@@ -1165,7 +1165,7 @@ describe('lab claim review (Ops)', () => {
     expect((await allPages('PENDING_REVIEW')).some((row) => row.id === manual.claimId)).toBe(false);
     const [membership] = await w.membershipsOf(manual.organisationId);
     expect(membership).toMatchObject({
-      roles: ['LAB_CHECKER'],
+      roles: ['LAB_USER'],
       sites: [manual.siteId],
       status: 'ACTIVE',
     });

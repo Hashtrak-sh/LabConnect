@@ -66,7 +66,7 @@ describe('the booking flow through the worker pieces', () => {
     extra.unassignedChecker = await person(
       'unassigned.checker@example.test',
       w.orgs.lab,
-      'LAB_CHECKER',
+      'LAB_USER',
     );
     extra.customerColleague = await person(
       'colleague.admin@example.test',
@@ -248,6 +248,7 @@ describe('the booking flow through the worker pieces', () => {
           `${customer}:IN_APP:SENT`,
           `${customer}:EMAIL:QUEUED`,
           `${w.users.maker}@${w.orgs.lab}:IN_APP:SENT`,
+          `${w.users.maker}@${w.orgs.lab}:EMAIL:QUEUED`,
           `${w.users.checker}@${w.orgs.lab}:IN_APP:SENT`,
           `${w.users.checker}@${w.orgs.lab}:EMAIL:QUEUED`,
         ].sort(),
@@ -274,15 +275,16 @@ describe('the booking flow through the worker pieces', () => {
 
       // The delivery pass sends each queued email once.
       const first = await deliverEmails();
-      expect(first.sent).toBe(3);
-      expect(sender.sent).toHaveLength(3);
+      expect(first.sent).toBe(4);
+      expect(sender.sent).toHaveLength(4);
       const second = await deliverEmails();
       expect(second.sent).toBe(0);
-      expect(sender.sent).toHaveLength(3);
+      expect(sender.sent).toHaveLength(4);
       expect(sender.sent.map((message) => message.to).sort()).toEqual([
         'checker@example.test',
         'customer.admin@example.test',
         'customer.admin@example.test',
+        'maker@example.test',
       ]);
 
       // A timer the booking no longer needs is cancelled by the expiry.
@@ -290,12 +292,12 @@ describe('the booking flow through the worker pieces', () => {
         h.services.timers.schedule(tx, {
           type: 'LAB_DECISION_REMINDER_50',
           aggregate: { type: 'booking', id },
-          dueAt: new Date(h.clock.now().getTime() + 30 * HOUR),
+          dueAt: new Date(h.clock.now().getTime() + 54 * HOUR),
         }),
       );
 
-      // 25 hours later: the reminder (22 h) and then the due timer (24 h) fire.
-      h.clock.advance(25 * HOUR);
+      // 49 hours later: the reminder (46 h) and then the due timer (48 h) fire.
+      h.clock.advance(49 * HOUR);
       const fired = await runTimers();
       expect(fired).toMatchObject({ fired: 2, retried: 0, failed: 0 });
       expect(await h.bookingStatus(id)).toBe('EXPIRED_UNPAID');
@@ -323,11 +325,12 @@ describe('the booking flow through the worker pieces', () => {
         [
           `${customer}:IN_APP:SENT`,
           `${customer}:EMAIL:QUEUED`,
+          `${w.users.maker}@${w.orgs.lab}:IN_APP:SENT`,
           `${w.users.checker}@${w.orgs.lab}:IN_APP:SENT`,
         ].sort(),
       );
       expect((await deliverEmails()).sent).toBe(2);
-      expect(sender.sent).toHaveLength(5);
+      expect(sender.sent).toHaveLength(6);
       expect((await deliverEmails()).sent).toBe(0);
 
       // No personal data and nothing of the booking's content in what was logged, in any event
@@ -371,7 +374,7 @@ describe('the booking flow through the worker pieces', () => {
       expect(reconcileUntil).toBeDefined();
 
       // Just after the window: the order is PENDING and inside its reconcile window.
-      h.clock.advance(24 * HOUR + 10 * MINUTE);
+      h.clock.advance(48 * HOUR + 10 * MINUTE);
       const result = await runTimers();
       expect(result).toMatchObject({ retried: 0, failed: 0 });
       expect(await h.bookingStatus(id)).toBe('ACCEPTED');
@@ -391,7 +394,7 @@ describe('the booking flow through the worker pieces', () => {
 
     it('without the payments check the PAYMENT_DUE timer is left alone (OQ-100)', async () => {
       const id = await accepted();
-      h.clock.advance(25 * HOUR);
+      h.clock.advance(49 * HOUR);
       const result = await runTimers(timerHandlers({ withPaymentCheck: false }));
       expect(await h.bookingStatus(id)).toBe('ACCEPTED');
       expect(result.unhandled.PAYMENT_DUE).toBeGreaterThanOrEqual(1);
@@ -412,21 +415,21 @@ describe('the booking flow through the worker pieces', () => {
         expect.arrayContaining([
           'PAYMENT_REMINDER:CANCELLED',
           'PAYMENT_DUE:CANCELLED',
-          'NO_SHOW_DUE:PENDING',
+          'ARRIVAL_WATCH:PENDING',
         ]),
       );
       const [booking] = await h.rows<{ drop_deadline_at: Date }>(
         'SELECT drop_deadline_at FROM booking WHERE id = $1',
         [id],
       );
-      const noShow = (await timersOf(id)).find((t) => t.timer_type === 'NO_SHOW_DUE');
-      // BR-041: 48 hours of grace after the drop deadline.
-      expect(noShow?.due_at.getTime()).toBe((booking?.drop_deadline_at.getTime() ?? 0) + 48 * HOUR);
+      const watch = (await timersOf(id)).find((t) => t.timer_type === 'ARRIVAL_WATCH');
+      // F-06: 48 hours of grace after the drop deadline.
+      expect(watch?.due_at.getTime()).toBe((booking?.drop_deadline_at.getTime() ?? 0) + 48 * HOUR);
 
-      // Nothing dropped by the deadline plus the grace: the timer marks the booking NO_SHOW (T-12).
-      h.clock.set(new Date((noShow?.due_at.getTime() ?? 0) + MINUTE));
+      // Nothing dropped by the deadline plus the grace: the watch flags it (F-06).
+      h.clock.set(new Date((watch?.due_at.getTime() ?? 0) + MINUTE));
       const result = await runTimers();
-      expect(await h.bookingStatus(id)).toBe('NO_SHOW');
+      expect(await h.bookingStatus(id)).toBe('HANDOVER_SET');
       expect(result.unhandled).toEqual({});
     });
   });
@@ -439,7 +442,7 @@ describe('the booking flow through the worker pieces', () => {
         .query(`UPDATE booking SET frozen_at = now(), frozen_reason = 'EC-01 test' WHERE id = $1`, [
           id,
         ]);
-      h.clock.advance(25 * HOUR);
+      h.clock.advance(49 * HOUR);
       const result = await runTimers();
       expect(result.retried).toBeGreaterThanOrEqual(1);
       expect(await h.bookingStatus(id)).toBe('ACCEPTED');

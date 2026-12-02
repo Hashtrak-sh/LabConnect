@@ -18,15 +18,15 @@ describe('eventTypesFor', () => {
       'T-09': [],
       'T-10': ['payment.expired'],
       'T-11': ['payment.succeeded'],
-      'T-12': ['booking.no_show'],
-      'T-13': ['receipt.recorded'],
-      'T-14': ['receipt.approved'],
-      'T-15': ['receipt.on_hold'],
-      'T-16': ['receipt.approved'],
-      'T-17': ['receipt.recorded'],
+      'T-12': ['sample.dispatched'],
+      'T-13': ['intake.accepted'],
+      'T-14': ['intake.on_hold'],
+      'T-15': ['intake.rejected'],
+      'T-16': ['intake.accepted'],
+      'T-17': ['intake.replacement_requested'],
       'T-18': ['testing.started'],
       'T-19': ['report.submitted'],
-      'T-20': ['report.returned'],
+      'T-20': [],
       'T-21': ['report.released'],
       'T-22': ['dispute.opened'],
       'T-23': [],
@@ -34,7 +34,6 @@ describe('eventTypesFor', () => {
       'T-25': ['booking.cancelled'],
       'T-26': ['booking.cancelled'],
       'T-27': ['booking.cancelled'],
-      'T-28': ['booking.cancelled'],
     };
     for (const [id, types] of Object.entries(expected)) {
       expect(eventTypesFor(id as 'T-01', user), id).toEqual(types);
@@ -51,6 +50,6 @@ describe('eventTypesFor', () => {
       for (const type of eventTypesFor(id, user))
         expect(NOTIFICATION_EVENT_TYPES.has(type), type).toBe(true);
     }
-    expect(TRANSITIONS_WITHOUT_EVENT).toEqual(['T-02', 'T-09', 'T-23', 'T-24']);
+    expect(TRANSITIONS_WITHOUT_EVENT).toEqual(['T-02', 'T-09', 'T-20', 'T-23', 'T-24']);
   });
 });

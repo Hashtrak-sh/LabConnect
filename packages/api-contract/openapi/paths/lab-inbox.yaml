@@ -1,5 +1,5 @@
-# Lab inbox (API_CONTRACTS.md §6, FR-LAB-01). Makers and Checkers see the bookings of the sites
-# they are assigned to (RR-3); decisions, receipts and reports have their own endpoints (§4, §7,
+# Lab inbox (API_CONTRACTS.md §6, FR-LAB-01). A lab user sees the bookings of the sites
+# they are assigned to (RR-3); decisions, intake and reports have their own endpoints (§4, §7,
 # §8). Each top-level key is one path item, referenced from openapi.yaml.
 
 inbox:
@@ -11,14 +11,12 @@ inbox:
     description: >-
       Bookings of the caller's assigned sites that need the lab: new requests (with the decision
       deadline, BR-012), requests waiting for the customer, paid bookings expecting a drop
-      (overdue once `dropDeadlineAt` has passed), and receipts and report versions waiting for a
-      Checker. Without `status`, every booking that is not in a terminal state, or that has a
-      pending approval. Most urgent deadline first: the deadline of the state (`labDecisionDueAt`
+      (overdue once `dropDeadlineAt` has passed), and report versions waiting for their
+      signature. Without `status`, every booking that is not in a terminal state, or that has a
+      report to sign. Most urgent deadline first: the deadline of the state (`labDecisionDueAt`
       for `REQUESTED`, the pending counter-offer's expiry for `COUNTERED`, `paymentDueAt` for
-      `ACCEPTED`, `dropDeadlineAt` for `PAID` and `HANDOVER_SET`), earliest first; bookings
-      without one after them, the oldest `statusChangedAt` first. Both `LAB_MAKER` and `LAB_CHECKER` see the
-      inbox (FR-LAB-01); only Checkers act on decisions and approvals, and never on a record they
-      made as Maker (`viewerWasMaker`). About the customer only the organisation's display name
+      `ACCEPTED`, `dropDeadlineAt` for `PAID`, `HANDOVER_SET` and `SHIPPED`), earliest first; bookings
+      without one after them, the oldest `statusChangedAt` first. About the customer only the organisation's display name
       is shown.
     parameters:
       - name: status
@@ -58,7 +56,7 @@ inbox:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_MAKER` or `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: >-

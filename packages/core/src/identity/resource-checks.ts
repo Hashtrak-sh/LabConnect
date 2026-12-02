@@ -62,18 +62,6 @@ export function assertSiteInScope(actor: CurrentActor, siteId: string): void {
   if (actor.orgType !== 'LAB' || !actor.siteIds.includes(siteId)) throw notFound();
 }
 
-/**
- * Maker is not Checker: the approver must not be the user who made the record. `403
- * SELF_APPROVAL_FORBIDDEN`. The database backs it with `CHECK (checker_user_id <> maker_user_id)`.
- */
-export function assertNotSameUser(actor: CurrentActor, makerUserId: string): void {
-  if (actor.userId === makerUserId) {
-    throw new IdentityError('SELF_APPROVAL_FORBIDDEN', {
-      detail: 'The approver cannot be the user who made the record.',
-    });
-  }
-}
-
 /** The role-level permission, for a service that has to re-check it. `403 FORBIDDEN`. */
 export function assertPermitted(actor: CurrentActor, permission: PermissionCode): void {
   if (!actor.permissions.has(permission)) throw new IdentityError('FORBIDDEN');

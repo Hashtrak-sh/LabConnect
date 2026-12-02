@@ -139,7 +139,7 @@ describe('bookings: the customer cancels before handover', () => {
   it('lets only the owner or a Customer Admin cancel', async () => {
     const booking = await make('REQUESTED');
     for (const user of [
-      w.labA.user('LAB_CHECKER'),
+      w.labA.user('LAB_USER'),
       w.customerA.user('CUSTOMER_FINANCE'),
       // A requester of the same organisation who did not place it (not the owner).
       w.dual.inA,

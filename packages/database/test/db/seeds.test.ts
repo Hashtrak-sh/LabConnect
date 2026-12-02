@@ -144,7 +144,7 @@ describe('seed:reference', () => {
       const cells = row.split('|').map((cell) => cell.trim());
       const codes = cells[1]?.match(/`([a-z_.]+)`/g);
       if (!codes) continue;
-      const channels = (cells[7] ?? '').split(',').map((letter) => letter.trim());
+      const channels = (cells[6] ?? '').split(',').map((letter) => letter.trim());
       for (const code of codes) {
         for (const letter of channels) {
           expected.push(`${code.replaceAll('`', '')}|${letter === 'E' ? 'EMAIL' : 'IN_APP'}`);
@@ -348,9 +348,7 @@ describe('seed:demo', () => {
       });
       const users = (role: string): string[] =>
         staff.filter((row) => row.role === role).map((row) => row.membership.userId);
-      expect(users('LAB_MAKER').length).toBeGreaterThan(0);
-      expect(users('LAB_CHECKER').length).toBeGreaterThan(0);
-      expect(users('LAB_MAKER').some((id) => users('LAB_CHECKER').includes(id))).toBe(false);
+      expect(users('LAB_USER').length).toBeGreaterThan(0);
       expect(
         await prisma().slot.count({ where: { labSiteId: site.id, status: 'OPEN' } }),
       ).toBeGreaterThan(0);

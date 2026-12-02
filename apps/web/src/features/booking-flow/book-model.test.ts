@@ -3,6 +3,13 @@ import { nextAction, readDraft, submitNotice, toCreateBody, withdrawable } from 
 
 const SITE = '01930000-0000-7000-8000-000000000001';
 const LINE = '01930000-0000-7000-8000-000000000004';
+const SAMPLE = {
+  itemName: 'HDPE pipe',
+  batchNo: 'B-1',
+  quantityText: '2 m',
+  hazardClass: 'NONE',
+  retentionPreference: 'DISPOSE',
+};
 const SLOT = '01930000-0000-7000-8000-000000000003';
 
 function formOf(values: Record<string, string | string[]>) {
@@ -19,7 +26,7 @@ function formOf(values: Record<string, string | string[]>) {
 }
 
 describe('booking form', () => {
-  it('builds BookingCreate with trf.v1, the slot date as drop date and no empty fields', () => {
+  it('builds BookingCreate with its samples, the slot date as drop date and no empty fields', () => {
     const draft = readDraft(
       formOf({
         labSiteId: SITE,
@@ -27,8 +34,9 @@ describe('booking form', () => {
         itemName: ' HDPE pipe ',
         batchNo: 'B-1',
         grade: '',
-        declaredPackageCount: '2',
-        gstin: '06aabca1234f1z5',
+        quantityText: '2 m',
+        hazardClass: 'NONE',
+        sampleCount: '2',
         slotId: SLOT,
       }),
     );
@@ -39,13 +47,9 @@ describe('booking form', () => {
         labSiteId: SITE,
         slotId: SLOT,
         preferredDropDate: '2026-12-03',
-        declaredPackageCount: 2,
         lines: [{ scopeLineId: LINE }],
-        trf: {
-          schemaVersion: 'trf.v1',
-          form: { itemName: 'HDPE pipe', batchNo: 'B-1', gstin: '06AABCA1234F1Z5' },
-          conformityRequired: false,
-        },
+        samples: [SAMPLE, SAMPLE],
+        conformityRequired: false,
       },
     });
   });
@@ -54,9 +58,7 @@ describe('booking form', () => {
     const draft = readDraft(
       formOf({
         labSiteId: SITE,
-        declaredPackageCount: '0',
-        manufacturingDate: '2026-02-31',
-        gstin: 'x',
+        sampleCount: '0',
         conformityRequired: 'on',
         slotId: SLOT,
       }),
@@ -67,9 +69,9 @@ describe('booking form', () => {
       errors: [
         'scopeLineIds',
         'itemName',
-        'manufacturingDate',
-        'declaredPackageCount',
-        'gstin',
+        'batchNo',
+        'quantityText',
+        'sampleCount',
         'decisionRule',
         'slotId',
       ],

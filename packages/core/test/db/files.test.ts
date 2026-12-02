@@ -1125,7 +1125,7 @@ describe('files', () => {
           Buffer.from('ftypheic', 'latin1'),
           Buffer.alloc(12),
         ]),
-        purpose: 'RECEIPT_PHOTO',
+        purpose: 'INTAKE_PHOTO',
         contentType: 'image/heic',
       });
       for (const ticket of [corrupt, renamed, heic]) {

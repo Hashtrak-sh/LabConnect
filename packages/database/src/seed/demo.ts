@@ -168,8 +168,7 @@ export async function seedDemo(tx: Tx, options: DemoSeedOptions = {}): Promise<D
     sites: SiteSpec[],
     lines: (siteIndex: number) => LineSpec[],
     extra: {
-      makers?: number;
-      checkers?: number;
+      users?: number;
       accreditationStatus?: 'SUSPENDED' | 'EXPIRED';
     } = {},
   ): Promise<LabFixture> =>
@@ -212,7 +211,7 @@ export async function seedDemo(tx: Tx, options: DemoSeedOptions = {}): Promise<D
         ...placeIn(site.city, random),
       })),
       linesOf,
-      named.onboarded ? { makers: named.makers, checkers: named.checkers } : {},
+      named.onboarded ? { users: named.users } : {},
     );
     if (named.onboarded) onboarded.push(fixture);
   }
@@ -318,7 +317,7 @@ export async function seedDemo(tx: Tx, options: DemoSeedOptions = {}): Promise<D
       lab: target.owner,
       site: target.site,
       lineCount: 1 + (index % 3),
-      packageCount: 1 + (index % 2),
+      sampleCount: 1 + (index % 2),
       slotId: target.site.slotIds[index % Math.max(target.site.slotIds.length, 1)] ?? null,
       bookingNo: `LC-DEMO-${String(index + 1).padStart(7, '0')}`,
       itemName: `${product} sample (DEMO)`,

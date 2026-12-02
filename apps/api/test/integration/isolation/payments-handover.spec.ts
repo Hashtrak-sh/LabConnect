@@ -2,10 +2,8 @@
 // lab's booking or payment order is `404 NOT_FOUND`, the same answer as an unknown id, and nothing
 // about it is paid, changed or logged.
 import { randomUUID } from 'node:crypto';
-import { LocalHmacQrSigner } from '@labconnect/core';
 import { bookingInState, loadReference } from '@labconnect/database/test-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { QR_SIGNER } from '../../../src/modules/booking/booking-engine.token.js';
 import { PAYMENTS_ENV } from '../../../src/modules/payments/payments.module.js';
 import { useIdentityApp } from '../../support/identity-app.js';
 import { expectIsolated } from '../../support/isolation/kit.js';
@@ -19,12 +17,7 @@ import {
 
 describe('tenant isolation on the payment and handover routes', () => {
   const t = useIdentityApp({
-    configure: (builder) =>
-      builder
-        .overrideProvider(PAYMENTS_ENV)
-        .useValue(testPaymentsEnv())
-        .overrideProvider(QR_SIGNER)
-        .useValue(new LocalHmacQrSigner({ QR_SIGNING_LOCAL_KEY: 'q'.repeat(40) })),
+    configure: (builder) => builder.overrideProvider(PAYMENTS_ENV).useValue(testPaymentsEnv()),
   });
   const clientOf = clientFactory(t);
   let w: World;
@@ -70,7 +63,7 @@ describe('tenant isolation on the payment and handover routes', () => {
     const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/payments`);
     await expectIsolated({
       route: 'GET /v1/bookings/:id/payments',
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: handoverOfB,
       request: call(handoverOfB),
@@ -95,7 +88,7 @@ describe('tenant isolation on the payment and handover routes', () => {
     const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/handover`);
     await expectIsolated({
       route: 'GET /v1/bookings/:id/handover',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: handoverOfB,
       request: call(handoverOfB),
@@ -103,16 +96,21 @@ describe('tenant isolation on the payment and handover routes', () => {
     });
   });
 
-  it("GET /bookings/{id}/labels.pdf on another customer's booking: 404, no print logged", async () => {
-    const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/labels.pdf`);
+  it("GET /bookings/{id}/slips.pdf on another customer's booking: 404, no print logged", async () => {
+    const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/slips.pdf`);
     await expectIsolated({
-      route: 'GET /v1/bookings/:id/labels.pdf',
+      route: 'GET /v1/bookings/:id/slips.pdf',
       as: clientOf(w.customerA.user('CUSTOMER_ADMIN')),
       resourceOf: w.customerB,
       resourceId: handoverOfB,
       request: call(handoverOfB),
       unknownRequest: call(randomUUID()),
     });
-    expect(await count('SELECT 1 FROM label_print WHERE booking_id = $1', handoverOfB)).toBe(0);
+    expect(
+      await count(
+        `SELECT 1 FROM custody_event WHERE event_type = 'SLIPS_PRINTED' AND booking_id = $1`,
+        handoverOfB,
+      ),
+    ).toBe(0);
   });
 });

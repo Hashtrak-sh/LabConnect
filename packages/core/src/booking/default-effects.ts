@@ -34,8 +34,7 @@ export const TIMER_LIVE_STATES: Readonly<Partial<Record<TimerType, readonly Book
   PAYMENT_DUE: ['ACCEPTED'],
   DROP_REMINDER: ['HANDOVER_SET'],
   DROP_DEADLINE: ['HANDOVER_SET'],
-  NO_SHOW_DUE: ['HANDOVER_SET'],
-  RECEIPT_APPROVAL_REMINDER: ['SAMPLE_RECORDED'],
+  ARRIVAL_WATCH: ['HANDOVER_SET', 'SHIPPED'],
   HOLD_DECISION_DUE: ['ON_HOLD'],
   REPORT_DUE: ['UNDER_TEST', 'REPORT_IN_REVIEW'],
   REPORT_APPROVAL_REMINDER: ['REPORT_IN_REVIEW'],
@@ -59,16 +58,16 @@ async function minutesOf(context: EffectContext, key: string): Promise<number> {
  * nothing outside the booking row:
  *
  * - every transition: cancel the booking's pending timers that the new state makes obsolete;
- * - T-03, T-07: `PAYMENT_DUE` at `payment_due_at` (24 h, BR-030) and `PAYMENT_REMINDER` 2 h
+ * - T-03, T-07: `PAYMENT_DUE` at `payment_due_at` (48 h, BR-030) and `PAYMENT_REMINDER` 2 h
  *   before it (BR-031);
  * - T-04: `COUNTER_RESPONSE_DUE` after `booking.counter_response_minutes` (24 h, BR-018);
- * - T-15: `HOLD_DECISION_DUE` after `handover.hold_decision_minutes` (24 h, BR-046);
- * - T-21: `DISPUTE_WINDOW_END` at `dispute_window_ends_at` (72 h, BR-077).
+ * - T-14: `HOLD_DECISION_DUE` after `handover.hold_decision_minutes` (24 h, BR-046);
+ * - T-21: `DISPUTE_WINDOW_END` at `dispute_window_ends_at` (15 days, BR-077).
  *
  * Not registered, for lack of specification (OQ-96): T-01 `LAB_DECISION_DUE` and its
  * reminders and T-02's restart (business hours of the lab site, and the "SLA + grace"
  * duration is not stated precisely; `booking/submission.ts` schedules them), T-11
- * `NO_SHOW_DUE` (the custody module's handover rules schedule it, `custody/handover.ts`), T-13 and T-19 approval reminders (business time, and
+ * `ARRIVAL_WATCH` (the custody module's handover rules schedule it, `custody/handover.ts`), T-19 approval reminders (business time, and
  * "50% and 90%" are two instants for one timer type), T-18 `REPORT_DUE` (a date, no time of day).
  */
 export function registerDefaultBookingEffects(registry: TransitionRegistry): TransitionRegistry {
@@ -124,7 +123,7 @@ export function registerDefaultBookingEffects(registry: TransitionRegistry): Tra
     },
   });
 
-  registry.addEffect('T-15', {
+  registry.addEffect('T-14', {
     name: 'booking.schedule-hold-decision-timer',
     async run(context) {
       const minutes = await minutesOf(context, BOOKING_CONFIG_KEYS.holdDecisionMinutes);

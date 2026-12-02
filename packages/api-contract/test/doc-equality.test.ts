@@ -28,10 +28,10 @@ const coveredSections: [heading: string, rows: number, operations: number][] = [
   ['## 5. Payments', 6, 6],
   ['## 9. Disputes', 4, 6],
   ['## 6. Lab', 17, 32],
-  ['## 7. Custody and receipt', 9, 10],
+  ['## 7. Dispatch and intake', 6, 6],
   ['## 8. Reports', 8, 11],
   ['## 3. Customer org', 5, 16],
-  ['## 4. Bookings', 21, 22],
+  ['## 4. Bookings', 20, 21],
   ['## 10. Admin', 26, 85],
 ];
 

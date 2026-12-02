@@ -33,7 +33,7 @@ import {
  * Customer sites under `/v1/customer/sites` (API_CONTRACTS.md §3, `paths/customer.yaml`,
  * FR-ONB-03). Every member of a customer organisation may read them (session-only declaration;
  * the service refuses a lab or platform membership with 403). Changes need `org_user.manage` and
- * `CUSTOMER_ADMIN` of a customer organisation: `LAB_CHECKER` and platform staff hold the
+ * `CUSTOMER_ADMIN` of a customer organisation: `LAB_USER` and platform staff hold the
  * permission for their own users, and the service refuses them with 403. The request is checked
  * before the role, so a malformed one is 422 for everybody.
  *

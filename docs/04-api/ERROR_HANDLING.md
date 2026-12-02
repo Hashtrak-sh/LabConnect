@@ -24,7 +24,6 @@ Content type: `application/problem+json`. `detail` is safe for end users. It nev
 | `VALIDATION_FAILED` | 422 | Schema validation errors in `errors[]` |
 | `UNAUTHENTICATED` | 401 | No or invalid token |
 | `FORBIDDEN` | 403 | Role doesn't permit the action |
-| `SELF_APPROVAL_FORBIDDEN` | 403 | The Checker was the Maker |
 | `FOUR_EYES_REQUIRED` | 403 | Master-data approver equals preparer |
 | `NOT_FOUND` | 404 | Doesn't exist **or** is outside the caller's scope |
 | `INVALID_STATE_TRANSITION` | 409 | `meta.currentState` |
@@ -37,10 +36,7 @@ Content type: `application/problem+json`. `detail` is safe for end users. It nev
 | `OPEN_BOOKING_LIMIT` | 429 | BR-015 |
 | `COUNTER_FIELD_NOT_ALLOWED` | 422 | Price or method in a counter |
 | `PAYMENT_AMOUNT_MISMATCH` | 422 | Internal: capture ≠ booking total |
-| `QR_INVALID_SIGNATURE` | 422 | Tampered or unknown key |
-| `QR_WRONG_SITE` | 422 | `meta.intendedSite` (name and address only) |
-| `PACKAGE_ALREADY_RECEIVED` | 409 | |
-| `PACKAGE_VOIDED` | 422 | Old label version |
+| `INTAKE_MISMATCH` | 422 | The sample does not match the booking; `errors[]` names each mismatch |
 | `FILE_NOT_CLEAN` | 422 | Scan pending, infected or invalid |
 | `REPORT_PARAMETER_NOT_BOOKED` | 422 | BR-061 |
 | `ULR_NOT_UNIQUE` | 409 | BR-062 |

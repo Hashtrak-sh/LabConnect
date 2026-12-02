@@ -12,7 +12,6 @@ approveAdminChangeSet
 approveAdminLabSitePin
 approveAdminRefund
 approveBreakGlassGrant
-approveLabelReprint
 assignAdminDispute
 cancelAdminBooking
 cancelAdminChangeSet
@@ -97,7 +96,6 @@ rejectBreakGlassGrant
 releaseAdminPayout
 releaseAdminPayoutHold
 requestBreakGlassAccess
-requestLabelReprint
 resolveShareLink
 revokeBreakGlassGrant
 revokeCustomerInvitation
@@ -113,7 +111,6 @@ setLabScopeLineAvailability
 setLabScopeLinePrice
 setLabSlotTemplates
 submitAdminChangeSet
-syncCustodyScanBatch
 updateAdminLead
 updateAdminMappingTemplate
 updateAdminNotificationTemplate

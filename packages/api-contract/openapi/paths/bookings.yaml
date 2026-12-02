@@ -446,7 +446,7 @@ accept:
     description: >-
       T-03 `AcceptBooking` (FR-LAB-02, FR-LAB-05). The lab accepts at the snapshot price (EC-56):
       the price becomes final, the slot hold is confirmed and the payment window opens
-      (`paymentDueAt`, BR-030). Guard: the site is still bookable. Who: a `LAB_CHECKER` assigned
+      (`paymentDueAt`, BR-030). Guard: the site is still bookable. Who: a `LAB_USER` assigned
       to the booking's site. Ops cannot accept for a lab (OQ-24).
     x-transitions:
       - T-03
@@ -478,7 +478,7 @@ accept:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_CHECKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
@@ -511,7 +511,7 @@ reject:
     description: >-
       T-05 `RejectBooking` (FR-LAB-02, EC-09). A reason code and an explanation are required; the
       customer sees both and is offered alternatives. The slot hold is released. Who: a
-      `LAB_CHECKER` assigned to the booking's site. Ops cannot reject for a lab (OQ-24).
+      `LAB_USER` assigned to the booking's site. Ops cannot reject for a lab (OQ-24).
     x-transitions:
       - T-05
     parameters:
@@ -545,7 +545,7 @@ reject:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_CHECKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
@@ -573,16 +573,15 @@ counter:
       - Bookings
     summary: Counter a booking
     description: >-
-      T-04 `CounterBooking` (FR-LAB-02, EC-10, EC-12). The lab proposes a different slot of the
-      same site and/or more sample quantity per line; never a price or a method (BR-017, CD-08).
+      T-04 `CounterBooking` (D-02, EC-10, EC-12). The lab proposes a different slot of the same
+      site, a revised price per line and/or more sample quantity; never a method.
       The customer has 24 hours to answer (BR-018). The proposed slot is not held; its capacity is
-      checked again when the customer accepts (T-07). Who: a `LAB_CHECKER` assigned to the
+      checked again when the customer accepts (T-07). Who: a `LAB_USER` assigned to the
       booking's site. Ops cannot counter for a lab (OQ-24).
 
 
       Any property other than those of the schema is refused with 422: a property whose name
-      starts with `price` or `method` with `COUNTER_FIELD_NOT_ALLOWED`, any other with
-      `VALIDATION_FAILED`.
+      starts with `method` with `COUNTER_FIELD_NOT_ALLOWED`, any other with `VALIDATION_FAILED`.
     x-transitions:
       - T-04
     parameters:
@@ -616,7 +615,7 @@ counter:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_CHECKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
@@ -631,7 +630,7 @@ counter:
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
         description: >-
-          `COUNTER_FIELD_NOT_ALLOWED` (a price or method field, CD-08), `VALIDATION_FAILED`
+          `COUNTER_FIELD_NOT_ALLOWED` (a method field), `VALIDATION_FAILED`
           (including a line of another booking, a unit other than the line's, or a slot of
           another site), `IDEMPOTENCY_KEY_REUSED`.
       '429':
@@ -775,7 +774,7 @@ cancel:
 
       - T-26 from `HANDOVER_SET`: refund of the total minus the cancellation fee when the
       customer cancels (BR-071, EC-18), in full when the lab cancels (BR-074, EC-20; a lab
-      penalty is recorded). Who: the owner, a `CUSTOMER_ADMIN`, or a `LAB_CHECKER` of the site.
+      penalty is recorded). Who: the owner, a `CUSTOMER_ADMIN`, or a `LAB_USER` of the site.
 
       - T-27 from `SAMPLE_RECORDED`, `ON_HOLD`, `RECEIVED` or `UNDER_TEST`: lines `NOT_STARTED`
       are refunded, lines in progress or done are not (BR-073, EC-19), using the line statuses
@@ -821,7 +820,7 @@ cancel:
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
-          `FORBIDDEN`: the caller may not cancel in this state (for example a `LAB_CHECKER`
+          `FORBIDDEN`: the caller may not cancel in this state (for example a `LAB_USER`
           before handover, or a `CUSTOMER_REQUESTER` who is not the owner).
       '404':
         $ref: '../components/responses.yaml#/NotFound'
@@ -848,13 +847,12 @@ handover:
     operationId: getBookingHandover
     tags:
       - Bookings
-    summary: Get the handover instructions and QR codes
+    summary: Get the delivery instructions
     description: >-
-      Self-drop instructions for a paid booking (FR-LOG-02, FR-LOG-04): the lab address and pin,
-      receiving hours, the lab's contact, submission instructions, the drop deadline (BR-040), the
-      booking QR and one QR per package (FR-LOG-03). Available once the QR codes have been issued
-      (T-11, `HANDOVER_SET`) and afterwards. Who: the owner, a `CUSTOMER_ADMIN`, a `LAB_MAKER` or
-      `LAB_CHECKER` of the site, or `PLATFORM_OPS` (read-only; ROLES_AND_PERMISSIONS §2).
+      Delivery instructions for a paid booking (F-01, F-04): the lab address and pin, receiving
+      hours, the lab's contact, submission instructions, the drop deadline (BR-040), the samples
+      and the dispatch. Available from T-11 (`HANDOVER_SET`). Who: the owner, a `CUSTOMER_ADMIN`,
+      a `LAB_USER` of the site, or `PLATFORM_OPS` (read-only; ROLES_AND_PERMISSIONS §2).
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - $ref: '../components/parameters.yaml#/ActiveMembership'
@@ -882,7 +880,7 @@ handover:
         description: "`NOT_FOUND`: no such booking in the caller's scope."
       '409':
         $ref: '../components/responses.yaml#/Conflict'
-        description: '`INVALID_STATE_TRANSITION`: the QR codes have not been issued yet.'
+        description: '`INVALID_STATE_TRANSITION`: the booking is not paid yet.'
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
         description: '`VALIDATION_FAILED`.'
@@ -892,26 +890,23 @@ handover:
       '500':
         $ref: '../components/responses.yaml#/InternalError'
 
-labels:
+slips:
   get:
-    operationId: getBookingLabels
+    operationId: getBookingSlips
     tags:
       - Bookings
-    summary: Print the package labels
+    summary: Print the sample slips
     description: >-
-      A PDF of the booking's current package labels (QR_AND_VERIFICATION.md §2): QR, booking
-      number, package n/N, short code and lab site name; nothing about the customer or the item.
-      Every print is logged (`label_print`, custody event `LABELS_PRINTED`). This prints the
-      current label versions only; a lab reprint, which voids a label, goes through
-      `/packages/{id}/reprint-requests` (EC-26). Available while packages can still be dropped
-      (`HANDOVER_SET`, `SAMPLE_RECORDED`, `ON_HOLD`). Who: the owner, or a `LAB_MAKER` or
-      `LAB_CHECKER` of the site (CD-12, FR-LOG-04, FR-LOG-09).
+      A PDF with one slip per sample (F-01): booking number, sample number, batch and lab name.
+      Every print is logged (custody event `SLIPS_PRINTED`). Available while the sample can still
+      be sent (`HANDOVER_SET`, `SHIPPED`, `ON_HOLD`). Who: the owner, a `CUSTOMER_ADMIN`, or a
+      `LAB_USER` of the site.
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - name: format
         in: query
         required: false
-        description: '`A4` sticker sheet or `THERMAL_50x25` (50 × 25 mm thermal labels).'
+        description: '`A4` sheet or `THERMAL_50x25` (50 × 25 mm stickers).'
         schema:
           type: string
           enum:
@@ -922,7 +917,7 @@ labels:
       - $ref: '../components/parameters.yaml#/RequestId'
     responses:
       '200':
-        description: The label sheet.
+        description: The slips.
         headers:
           X-Request-Id:
             $ref: '../components/headers.yaml#/RequestId'
@@ -940,93 +935,16 @@ labels:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: neither the owner nor a `LAB_MAKER` or `LAB_CHECKER` of the site.'
+        description: '`FORBIDDEN`: neither the owner nor a `LAB_USER` of the site.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
       '409':
         $ref: '../components/responses.yaml#/Conflict'
-        description: '`INVALID_STATE_TRANSITION`: there are no labels to print in this state.'
+        description: '`INVALID_STATE_TRANSITION`: there are no slips to print in this state.'
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
         description: '`VALIDATION_FAILED`.'
-      '429':
-        $ref: '../components/responses.yaml#/TooManyRequests'
-        description: '`RATE_LIMITED`.'
-      '500':
-        $ref: '../components/responses.yaml#/InternalError'
-
-hold-decision:
-  post:
-    operationId: decideBookingHold
-    tags:
-      - Bookings
-    summary: Decide on a booking on hold
-    description: >-
-      The customer's decision after the lab confirmed a discrepancy (FR-RPT-03, BR-046):
-
-
-      - `PROCEED`: T-16 `CustomerProceed`. The booking becomes `RECEIVED` with a deviation flag
-      (EC-33); the retention period counts from this decision (BR-049).
-
-      - `REPLACE`: no state change. The customer brings a replacement or top-up sample (EC-25,
-      EC-34) and the lab records it (T-17).
-
-      - `CANCEL`: T-27 `CancelBooking` from `ON_HOLD`, with `reasonCode`; refunded per BR-073.
-
-
-      Guard: the hold case is open (also after it has been escalated to Ops, BR-047). Who: the
-      owner or a `CUSTOMER_ADMIN` of the organisation.
-    x-transitions:
-      - T-16
-      - T-27
-    parameters:
-      - $ref: '../components/parameters.yaml#/PathId'
-      - $ref: '../components/parameters.yaml#/IdempotencyKey'
-      - $ref: '../components/parameters.yaml#/IfMatch'
-      - $ref: '../components/parameters.yaml#/ActiveMembership'
-      - $ref: '../components/parameters.yaml#/RequestId'
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: '../components/schemas/bookings.yaml#/BookingHoldDecisionRequest'
-    responses:
-      '200':
-        description: Decided.
-        headers:
-          X-Request-Id:
-            $ref: '../components/headers.yaml#/RequestId'
-          ETag:
-            $ref: '../components/headers.yaml#/ETag'
-        content:
-          application/json:
-            schema:
-              $ref: '../components/schemas/bookings.yaml#/BookingView'
-      '400':
-        $ref: '../components/responses.yaml#/BadRequest'
-      '401':
-        $ref: '../components/responses.yaml#/Unauthenticated'
-        description: '`UNAUTHENTICATED`.'
-      '403':
-        $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: neither the owner nor a `CUSTOMER_ADMIN` of the organisation.'
-      '404':
-        $ref: '../components/responses.yaml#/NotFound'
-        description: "`NOT_FOUND`: no such booking in the caller's scope."
-      '409':
-        $ref: '../components/responses.yaml#/Conflict'
-        description: >-
-          `INVALID_STATE_TRANSITION` (not `ON_HOLD`, or the hold case has already been decided),
-          `REQUEST_IN_PROGRESS`.
-      '412':
-        $ref: '../components/responses.yaml#/PreconditionFailed'
-        description: '`CONCURRENT_MODIFICATION`.'
-      '422':
-        $ref: '../components/responses.yaml#/UnprocessableEntity'
-        description: >-
-          `VALIDATION_FAILED` (including `CANCEL` without a reason code), `IDEMPOTENCY_KEY_REUSED`.
       '429':
         $ref: '../components/responses.yaml#/TooManyRequests'
         description: '`RATE_LIMITED`.'
@@ -1041,7 +959,7 @@ start-testing:
     summary: Start testing
     description: >-
       T-18 `StartTesting` (FR-RPT-04). Requires the expected report date, which the customer sees,
-      and starts the report-due timer. Who: a `LAB_MAKER` assigned to the booking's site.
+      and starts the report-due timer. Who: a `LAB_USER` assigned to the booking's site.
     x-transitions:
       - T-18
     parameters:
@@ -1075,7 +993,7 @@ start-testing:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_MAKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
@@ -1104,7 +1022,7 @@ expected-report-date:
     description: >-
       Sets a new expected report date with the reason for the change (FR-RPT-04, EC-36, EC-37).
       Not a state transition. The customer is notified. Only while `UNDER_TEST` or
-      `REPORT_IN_REVIEW`. Who: a `LAB_MAKER` assigned to the booking's site.
+      `REPORT_IN_REVIEW`. Who: a `LAB_USER` assigned to the booking's site.
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - $ref: '../components/parameters.yaml#/IfMatch'
@@ -1135,7 +1053,7 @@ expected-report-date:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_MAKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."
@@ -1167,7 +1085,7 @@ line-status:
       total is not restated; a cancelled line is refunded by the payments module (BR-073). These
       statuses also decide the refund when the booking is cancelled under T-27. Only while the
       booking is `ON_HOLD`, `RECEIVED` or `UNDER_TEST`. `If-Match` carries the booking's `ETag`.
-      Who: a `LAB_MAKER` assigned to the booking's site.
+      Who: a `LAB_USER` assigned to the booking's site.
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - name: lineId
@@ -1204,7 +1122,7 @@ line-status:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: not a `LAB_MAKER` of the booking's site."
+        description: "`FORBIDDEN`: not a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope, or no such line in it."
@@ -1330,7 +1248,7 @@ rating:
       - Bookings
     summary: Rate the other party
     description: >-
-      FR-SUP-01. The owner rates the lab (`CUSTOMER_TO_LAB`); a `LAB_CHECKER` of the site rates
+      FR-SUP-01. The owner rates the lab (`CUSTOMER_TO_LAB`); a `LAB_USER` of the site rates
       the customer (`LAB_TO_CUSTOMER`), privately: the customer never sees it (TENANT_ISOLATION.md
       §1). The direction comes from the caller's side. One rating per direction, which cannot be
       changed. Only once the report has been released (`REPORT_RELEASED`, `DISPUTED`,
@@ -1363,7 +1281,7 @@ rating:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: "`FORBIDDEN`: neither the owner nor a `LAB_CHECKER` of the booking's site."
+        description: "`FORBIDDEN`: neither the owner nor a `LAB_USER` of the booking's site."
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."

@@ -30,12 +30,12 @@ export const NOW = '2026-11-25T10:00:00Z';
 
 /** The configuration values the engine reads (the seeds of reference-data.ts, BR-018, 030, 031, 046, 077). */
 export const CONFIG_VALUES: Readonly<Record<string, number>> = {
-  'payment.window_minutes': 1440,
+  'payment.window_minutes': 2880,
   'payment.reminder_before_minutes': 120,
   'booking.counter_response_minutes': 1440,
   'handover.hold_decision_minutes': 1440,
-  'handover.no_show_grace_minutes': 2880,
-  'dispute.window_minutes': 4320,
+  'handover.arrival_grace_minutes': 2880,
+  'dispute.window_minutes': 21600,
 };
 
 export interface Caller {
@@ -172,7 +172,7 @@ export function useBookingHarness() {
         kind: 'USER',
         userId: need().users.maker,
         membershipId: need().memberships.maker,
-        role: 'LAB_MAKER',
+        role: 'LAB_USER',
       },
     }),
     checker: (): Caller => ({
@@ -181,7 +181,7 @@ export function useBookingHarness() {
         kind: 'USER',
         userId: need().users.checker,
         membershipId: need().memberships.checker,
-        role: 'LAB_CHECKER',
+        role: 'LAB_USER',
       },
     }),
     ops: (): Caller => ({
@@ -222,9 +222,7 @@ export function useBookingHarness() {
             return callers.requester();
           case 'CUSTOMER_FINANCE':
             return callers.finance();
-          case 'LAB_MAKER':
-            return callers.maker();
-          case 'LAB_CHECKER':
+          case 'LAB_USER':
             return callers.checker();
           case 'PLATFORM_OPS':
             return callers.ops();

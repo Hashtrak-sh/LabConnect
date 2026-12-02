@@ -32,6 +32,9 @@ model Booking {
   reportReleasedAt DateTime? @map("report_released_at") @db.Timestamptz(6)
   disputeWindowEndsAt DateTime? @map("dispute_window_ends_at") @db.Timestamptz(6)
   retainUntil DateTime? @map("retain_until") @db.Date
+  conformityRequired Boolean @default(false) @map("conformity_required")
+  decisionRule String? @map("decision_rule")
+  specialInstructions String? @map("special_instructions")
   deviationNoted Boolean @default(false) @map("deviation_noted")
   deviationNotes String? @map("deviation_notes")
   cancellationCodeNodeId String? @map("cancellation_code_node_id") @db.Uuid
@@ -81,6 +84,11 @@ model Booking {
   financialDocuments FinancialDocument[] @relation("financial_document_booking_id_customer_org_id_lab_org_id")
   disputes Dispute[] @relation("dispute_booking_id_customer_org_id_lab_org_id")
   ratings Rating[] @relation("rating_booking_id_customer_org_id_lab_org_id")
+  samples Sample[] @relation("sample_booking_id_customer_org_id_lab_org_id")
+  dispatchs Dispatch[] @relation("dispatch_booking_id_customer_org_id_lab_org_id")
+  intakes Intake[] @relation("intake_booking_id_customer_org_id_lab_org_id")
+  sampleLabIds SampleLabId[] @relation("sample_lab_id_booking_id_customer_org_id_lab_org_id")
+  bookingFlags BookingFlag[] @relation("booking_flag_booking_id_customer_org_id_lab_org_id")
 
   @@unique([bookingNo])
   @@unique([id, customerOrgId, labOrgId])
@@ -186,6 +194,7 @@ model CounterOffer {
   proposedDropDate DateTime? @map("proposed_drop_date") @db.Date
   extraQuantityNotes String? @map("extra_quantity_notes")
   perLineQuantity Json? @map("per_line_quantity")
+  perLinePrice Json? @map("per_line_price")
   message String
   status CounterStatus @default(PENDING)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
@@ -241,4 +250,32 @@ model BookingTransition {
   @@id([seq])
   @@unique([transitionId, fromStatus], map: "uq_booking_transition")
   @@map("booking_transition")
+}
+
+model BookingFlag {
+  id String @id @db.Uuid
+  bookingId String @map("booking_id") @db.Uuid
+  customerOrgId String @map("customer_org_id") @db.Uuid
+  labOrgId String @map("lab_org_id") @db.Uuid
+  flagType BookingFlagType @map("flag_type")
+  disputeId String? @map("dispute_id") @db.Uuid
+  notes String?
+  placedByUserId String? @map("placed_by_user_id") @db.Uuid
+  placedAt DateTime @map("placed_at") @db.Timestamptz(6)
+  releasedByUserId String? @map("released_by_user_id") @db.Uuid
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+  lockVersion Int @default(0) @map("lock_version")
+
+  dispute Dispute? @relation("booking_flag_dispute_id", fields: [disputeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  placedByUser AppUser? @relation("booking_flag_placed_by_user_id", fields: [placedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releasedByUser AppUser? @relation("booking_flag_released_by_user_id", fields: [releasedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("booking_flag_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  booking Booking @relation("booking_flag_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([bookingId, flagType], map: "uq_booking_flag_open", where: { releasedAt: null })
+  @@index([bookingId])
+  @@map("booking_flag")
 }

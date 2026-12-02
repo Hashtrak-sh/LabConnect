@@ -4,7 +4,7 @@
 #
 # Who: the roles of the `Raise dispute` row of ROLES_AND_PERMISSIONS §2 act on a dispute:
 # `CUSTOMER_ADMIN`, `CUSTOMER_FINANCE`, `CUSTOMER_REQUESTER` on their own bookings, and
-# `LAB_CHECKER` at the booking's site. `PLATFORM_OPS` can also read it.
+# `LAB_USER` at the booking's site. `PLATFORM_OPS` can also read it.
 # The dispute sub-state machine is not fully stated (OQ-38), so no operation here encodes a
 # dispute status change other than the ones the documents state.
 # Each top-level key is one path item, referenced from openapi.yaml.
@@ -28,7 +28,7 @@ booking-disputes:
 
 
       Who: `CUSTOMER_ADMIN`, `CUSTOMER_FINANCE`, `CUSTOMER_REQUESTER` on their own bookings,
-      `LAB_CHECKER` at the booking's site.
+      `LAB_USER` at the booking's site.
     parameters:
       - name: id
         in: path
@@ -132,7 +132,7 @@ dispute:
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
-          `FORBIDDEN`: the role may not see disputes (for example `LAB_MAKER`), or the caller is
+          `FORBIDDEN`: the role may not see disputes (for example `LAB_USER`), or the caller is
           a requester and the booking is not theirs.
       '404':
         $ref: '../components/responses.yaml#/NotFound'

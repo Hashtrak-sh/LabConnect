@@ -60,12 +60,11 @@ tags:
       Site settings of the lab: profile, receiving hours, closures, slot templates, slots,
       retention, scope-line availability and prices, and correction proposals.
   - name: Lab inbox
-    description: Bookings and approvals waiting for the lab's Makers and Checkers.
+    description: Bookings and reports waiting for the lab's user.
   # §7
   - name: Custody
     description: >-
-      QR and short-code scans at the lab counter, receipt records and their Checker decisions,
-      label reprints.
+      How the customer sent the sample and what the lab found on arrival.
   # §8
   - name: Reports
     description: >-
@@ -133,7 +132,7 @@ paths:
     $ref: './paths/public-search.yaml#/leads'
   /public/taxonomies/{code}/nodes:
     $ref: './paths/public-search.yaml#/taxonomy-nodes'
-  /public/verify/{verificationCode}:
+  /public/verify/{code}:
     $ref: './paths/public-reports.yaml#/verify'
   /public/share/{token}:
     $ref: './paths/public-reports.yaml#/share'
@@ -181,10 +180,8 @@ paths:
     $ref: './paths/bookings.yaml#/cancel'
   /bookings/{id}/handover:
     $ref: './paths/bookings.yaml#/handover'
-  /bookings/{id}/labels.pdf:
-    $ref: './paths/bookings.yaml#/labels'
-  /bookings/{id}/hold/decision:
-    $ref: './paths/bookings.yaml#/hold-decision'
+  /bookings/{id}/slips.pdf:
+    $ref: './paths/bookings.yaml#/slips'
   /bookings/{id}/start-testing:
     $ref: './paths/bookings.yaml#/start-testing'
   /bookings/{id}/expected-report-date:
@@ -264,24 +261,18 @@ paths:
   /lab/inbox:
     $ref: './paths/lab-inbox.yaml#/inbox'
   # §7 Custody and receipt
-  /custody/scan:
-    $ref: './paths/custody.yaml#/scan'
-  /custody/scan-batch:
-    $ref: './paths/custody.yaml#/scan-batch'
-  /bookings/{id}/receipts/photos/upload-url:
-    $ref: './paths/custody.yaml#/receipt-photo-upload-url'
-  /bookings/{id}/receipts:
-    $ref: './paths/custody.yaml#/receipts'
-  /receipts/{id}/approve:
-    $ref: './paths/custody.yaml#/receipt-approve'
-  /receipts/{id}/confirm-discrepancy:
-    $ref: './paths/custody.yaml#/receipt-confirm-discrepancy'
-  /receipts/{id}/reject-unfit:
-    $ref: './paths/custody.yaml#/receipt-reject-unfit'
-  /packages/{id}/reprint-requests:
-    $ref: './paths/custody.yaml#/package-reprint-requests'
-  /reprint-requests/{id}/approve:
-    $ref: './paths/custody.yaml#/reprint-request-approve'
+  /bookings/{id}/dispatch:
+    $ref: './paths/custody.yaml#/dispatch'
+  /bookings/{id}/dispatch/photo/upload-url:
+    $ref: './paths/custody.yaml#/dispatch-photo-upload-url'
+  /bookings/{id}/intake/photos/upload-url:
+    $ref: './paths/custody.yaml#/intake-photo-upload-url'
+  /bookings/{id}/intakes:
+    $ref: './paths/custody.yaml#/intakes'
+  /bookings/{id}/intake:
+    $ref: './paths/custody.yaml#/intake'
+  /bookings/{id}/intake/consent:
+    $ref: './paths/custody.yaml#/intake-consent'
   # §8 Reports
   /bookings/{id}/report-versions/upload-url:
     $ref: './paths/reports.yaml#/report-upload-url'
@@ -289,10 +280,10 @@ paths:
     $ref: './paths/reports.yaml#/report-versions'
   /report-versions/{id}/submit:
     $ref: './paths/reports.yaml#/report-version-submit'
-  /report-versions/{id}/return:
-    $ref: './paths/reports.yaml#/report-version-return'
-  /report-versions/{id}/publish:
-    $ref: './paths/reports.yaml#/report-version-publish'
+  /report-versions/{id}/reopen:
+    $ref: './paths/reports.yaml#/report-version-reopen'
+  /report-versions/{id}/release:
+    $ref: './paths/reports.yaml#/report-version-release'
   /bookings/{id}/report:
     $ref: './paths/reports.yaml#/booking-report'
   /report-versions/{id}/download-url:
@@ -509,10 +500,8 @@ components:
       $ref: './components/schemas/common.yaml#/LabSiteRef'
     BookingNo:
       $ref: './components/schemas/common.yaml#/BookingNo'
-    QrPayload:
-      $ref: './components/schemas/common.yaml#/QrPayload'
-    PackageShortCode:
-      $ref: './components/schemas/common.yaml#/PackageShortCode'
+    ReportLookup:
+      $ref: './components/schemas/common.yaml#/ReportLookup'
     VerificationCode:
       $ref: './components/schemas/common.yaml#/VerificationCode'
     Sha256Hex:
@@ -619,20 +608,24 @@ components:
       $ref: './components/schemas/enums.yaml#/CounterStatus'
     HoldDecision:
       $ref: './components/schemas/enums.yaml#/HoldDecision'
-    HoldStatus:
-      $ref: './components/schemas/enums.yaml#/HoldStatus'
     TimerType:
       $ref: './components/schemas/enums.yaml#/TimerType'
     RatingDirection:
       $ref: './components/schemas/enums.yaml#/RatingDirection'
-    PackageStatus:
-      $ref: './components/schemas/enums.yaml#/PackageStatus'
+    SampleStatus:
+      $ref: './components/schemas/enums.yaml#/SampleStatus'
+    HazardClass:
+      $ref: './components/schemas/enums.yaml#/HazardClass'
+    RetentionPreference:
+      $ref: './components/schemas/enums.yaml#/RetentionPreference'
+    DispatchMode:
+      $ref: './components/schemas/enums.yaml#/DispatchMode'
+    IntakeOutcome:
+      $ref: './components/schemas/enums.yaml#/IntakeOutcome'
+    IntakeRecordedOutcome:
+      $ref: './components/schemas/enums.yaml#/IntakeRecordedOutcome'
     CustodyEventType:
       $ref: './components/schemas/enums.yaml#/CustodyEventType'
-    CustodyScanEventType:
-      $ref: './components/schemas/enums.yaml#/CustodyScanEventType'
-    ReceiptDecision:
-      $ref: './components/schemas/enums.yaml#/ReceiptDecision'
     ScanStatus:
       $ref: './components/schemas/enums.yaml#/ScanStatus'
     ReportStatus:
@@ -686,8 +679,10 @@ components:
       $ref: './components/schemas/files.yaml#/BookingAttachmentUploadUrlRequest'
     DisputeEvidenceUploadUrlRequest:
       $ref: './components/schemas/files.yaml#/DisputeEvidenceUploadUrlRequest'
-    ReceiptPhotoUploadUrlRequest:
-      $ref: './components/schemas/files.yaml#/ReceiptPhotoUploadUrlRequest'
+    IntakePhotoUploadUrlRequest:
+      $ref: './components/schemas/files.yaml#/IntakePhotoUploadUrlRequest'
+    DispatchPhotoUploadUrlRequest:
+      $ref: './components/schemas/files.yaml#/DispatchPhotoUploadUrlRequest'
     ReportOriginalUploadUrlRequest:
       $ref: './components/schemas/files.yaml#/ReportOriginalUploadUrlRequest'
     FileUploadUrl:
@@ -815,10 +810,10 @@ components:
       $ref: './components/schemas/bookings.yaml#/BookingLineRef'
     BookingLineRefs:
       $ref: './components/schemas/bookings.yaml#/BookingLineRefs'
-    BookingTrfInput:
-      $ref: './components/schemas/bookings.yaml#/BookingTrfInput'
-    BookingTrf:
-      $ref: './components/schemas/bookings.yaml#/BookingTrf'
+    BookingSampleInput:
+      $ref: './components/schemas/bookings.yaml#/BookingSampleInput'
+    BookingSample:
+      $ref: './components/schemas/bookings.yaml#/BookingSample'
     BookingCreate:
       $ref: './components/schemas/bookings.yaml#/BookingCreate'
     BookingOnBehalfOf:
@@ -849,12 +844,12 @@ components:
       $ref: './components/schemas/bookings.yaml#/BookingAttachment'
     BookingCounterLineQuantity:
       $ref: './components/schemas/bookings.yaml#/BookingCounterLineQuantity'
+    BookingCounterLinePrice:
+      $ref: './components/schemas/bookings.yaml#/BookingCounterLinePrice'
     BookingCounterCreate:
       $ref: './components/schemas/bookings.yaml#/BookingCounterCreate'
     BookingCounterOffer:
       $ref: './components/schemas/bookings.yaml#/BookingCounterOffer'
-    BookingHoldCase:
-      $ref: './components/schemas/bookings.yaml#/BookingHoldCase'
     BookingCancellation:
       $ref: './components/schemas/bookings.yaml#/BookingCancellation'
     BookingRejection:
@@ -887,16 +882,12 @@ components:
       $ref: './components/schemas/bookings.yaml#/BookingRejectRequest'
     BookingCancelRequest:
       $ref: './components/schemas/bookings.yaml#/BookingCancelRequest'
-    BookingHoldDecisionRequest:
-      $ref: './components/schemas/bookings.yaml#/BookingHoldDecisionRequest'
     BookingStartTestingRequest:
       $ref: './components/schemas/bookings.yaml#/BookingStartTestingRequest'
     BookingExpectedReportDateUpdate:
       $ref: './components/schemas/bookings.yaml#/BookingExpectedReportDateUpdate'
     BookingLineStatusChange:
       $ref: './components/schemas/bookings.yaml#/BookingLineStatusChange'
-    BookingHandoverPackage:
-      $ref: './components/schemas/bookings.yaml#/BookingHandoverPackage'
     BookingHandover:
       $ref: './components/schemas/bookings.yaml#/BookingHandover'
     BookingTimelineEntryKind:
@@ -1021,80 +1012,42 @@ components:
     LabProposal:
       $ref: './components/schemas/lab-site-settings.yaml#/LabProposal'
     # §6 Lab: inbox: components/schemas/lab-inbox.yaml
-    LabInboxPendingApproval:
-      $ref: './components/schemas/lab-inbox.yaml#/LabInboxPendingApproval'
     LabInboxBookingSummary:
       $ref: './components/schemas/lab-inbox.yaml#/LabInboxBookingSummary'
     LabInboxItem:
       $ref: './components/schemas/lab-inbox.yaml#/LabInboxItem'
     LabInboxList:
       $ref: './components/schemas/lab-inbox.yaml#/LabInboxList'
-    # §7 Custody and receipt: components/schemas/custody.yaml
-    CustodyDeviceId:
-      $ref: './components/schemas/custody.yaml#/CustodyDeviceId'
-    CustodyClientSeq:
-      $ref: './components/schemas/custody.yaml#/CustodyClientSeq'
-    CustodyScanRequest:
-      $ref: './components/schemas/custody.yaml#/CustodyScanRequest'
-    CustodyBookingSummary:
-      $ref: './components/schemas/custody.yaml#/CustodyBookingSummary'
-    CustodyPackageSummary:
-      $ref: './components/schemas/custody.yaml#/CustodyPackageSummary'
-    CustodyTrfLine:
-      $ref: './components/schemas/custody.yaml#/CustodyTrfLine'
-    CustodyTrfSummary:
-      $ref: './components/schemas/custody.yaml#/CustodyTrfSummary'
-    CustodyScanEvent:
-      $ref: './components/schemas/custody.yaml#/CustodyScanEvent'
-    CustodyScanResult:
-      $ref: './components/schemas/custody.yaml#/CustodyScanResult'
-    CustodyScanBatchItem:
-      $ref: './components/schemas/custody.yaml#/CustodyScanBatchItem'
-    CustodyScanBatchRequest:
-      $ref: './components/schemas/custody.yaml#/CustodyScanBatchRequest'
-    CustodyScanBatchError:
-      $ref: './components/schemas/custody.yaml#/CustodyScanBatchError'
-    CustodyScanBatchItemResult:
-      $ref: './components/schemas/custody.yaml#/CustodyScanBatchItemResult'
-    CustodyScanBatchResult:
-      $ref: './components/schemas/custody.yaml#/CustodyScanBatchResult'
-    CustodyIntendedSite:
-      $ref: './components/schemas/custody.yaml#/CustodyIntendedSite'
-    ReceiptPackageInput:
-      $ref: './components/schemas/custody.yaml#/ReceiptPackageInput'
-    ReceiptSubmit:
-      $ref: './components/schemas/custody.yaml#/ReceiptSubmit'
-    ReceiptPackage:
-      $ref: './components/schemas/custody.yaml#/ReceiptPackage'
-    ReceiptHoldCase:
-      $ref: './components/schemas/custody.yaml#/ReceiptHoldCase'
-    ReceiptRecord:
-      $ref: './components/schemas/custody.yaml#/ReceiptRecord'
-    ReceiptRecordList:
-      $ref: './components/schemas/custody.yaml#/ReceiptRecordList'
+    # §7 Dispatch and intake: components/schemas/custody.yaml
+    DispatchCreate:
+      $ref: './components/schemas/custody.yaml#/DispatchCreate'
+    Dispatch:
+      $ref: './components/schemas/custody.yaml#/Dispatch'
     LabSampleId:
       $ref: './components/schemas/custody.yaml#/LabSampleId'
-    ReceiptApprove:
-      $ref: './components/schemas/custody.yaml#/ReceiptApprove'
-    ReceiptConfirmDiscrepancy:
-      $ref: './components/schemas/custody.yaml#/ReceiptConfirmDiscrepancy'
-    ReceiptRejectUnfit:
-      $ref: './components/schemas/custody.yaml#/ReceiptRejectUnfit'
-    LabelReprintRequestStatus:
-      $ref: './components/schemas/custody.yaml#/LabelReprintRequestStatus'
-    LabelReprintRequestCreate:
-      $ref: './components/schemas/custody.yaml#/LabelReprintRequestCreate'
-    LabelReprintRequest:
-      $ref: './components/schemas/custody.yaml#/LabelReprintRequest'
+    IntakeLabSampleId:
+      $ref: './components/schemas/custody.yaml#/IntakeLabSampleId'
+    IntakeCreate:
+      $ref: './components/schemas/custody.yaml#/IntakeCreate'
+    Intake:
+      $ref: './components/schemas/custody.yaml#/Intake'
+    IntakeList:
+      $ref: './components/schemas/custody.yaml#/IntakeList'
+    IntakeConsentRequest:
+      $ref: './components/schemas/custody.yaml#/IntakeConsentRequest'
     # §8 Reports: components/schemas/reports.yaml
     ReportParameterResult:
       $ref: './components/schemas/reports.yaml#/ReportParameterResult'
+    ReportBoundSample:
+      $ref: './components/schemas/reports.yaml#/ReportBoundSample'
     ReportVersionCreate:
       $ref: './components/schemas/reports.yaml#/ReportVersionCreate'
     ReportVersion:
       $ref: './components/schemas/reports.yaml#/ReportVersion'
-    ReportReturn:
-      $ref: './components/schemas/reports.yaml#/ReportReturn'
+    ReportReopen:
+      $ref: './components/schemas/reports.yaml#/ReportReopen'
+    ReportRelease:
+      $ref: './components/schemas/reports.yaml#/ReportRelease'
     ReportShareLink:
       $ref: './components/schemas/reports.yaml#/ReportShareLink'
     CustomerReportVersion:

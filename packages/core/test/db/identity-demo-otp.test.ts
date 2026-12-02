@@ -293,10 +293,10 @@ describe('demo one-time codes', () => {
       (await w.db().query<{ email: string }>('SELECT email FROM app_user WHERE id = $1', [userId]))
         .rows[0]?.email ?? '';
 
-    it('lets a demo Maker and a demo customer admin in without it, as the roles say', async () => {
-      const lab = await w.lab({ onboarded: true, checkers: 1, makers: 1 });
+    it('lets a demo lab user and a demo customer admin in without it, as the roles say', async () => {
+      const lab = await w.lab({ onboarded: true, users: 1 });
       const customer = await w.owner((tx) => createCustomer(tx));
-      for (const id of [lab.makers[0] ?? '', customer.admin]) {
+      for (const id of [lab.users[0] ?? '', customer.admin]) {
         expect(await signIn(await emailOf(id))).toMatchObject({ ok: true });
       }
     });

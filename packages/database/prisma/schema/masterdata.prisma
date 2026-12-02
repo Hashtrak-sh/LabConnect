@@ -114,6 +114,7 @@ model MdNode {
   holdCases HoldCase[] @relation("hold_case_reason_node_id")
   refunds Refund[] @relation("refund_reason_code_node_id")
   disputes Dispute[] @relation("dispute_type_node_id")
+  intakes Intake[] @relation("intake_reason_node_id")
 
   @@unique([taxonomyId, code])
   @@index([taxonomyId, nodeTypeId, status])

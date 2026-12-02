@@ -36,7 +36,7 @@ describe('access checks', () => {
   it('opens the claim review only to Platform Ops acting as Platform Ops', () => {
     const ops = toAccessUser(me([['LabConnect', 'PLATFORM', ['PLATFORM_OPS']]], 0));
     expect(hasAnyRole(ops, CLAIM_REVIEW_ROLES)).toBe(true);
-    for (const role of ['PLATFORM_ADMIN', 'PLATFORM_FINANCE', 'LAB_CHECKER', 'CUSTOMER_ADMIN']) {
+    for (const role of ['PLATFORM_ADMIN', 'PLATFORM_FINANCE', 'LAB_USER', 'CUSTOMER_ADMIN']) {
       const other = toAccessUser(me([['Org', 'PLATFORM', [role]]], 0));
       expect(hasAnyRole(other, CLAIM_REVIEW_ROLES)).toBe(false);
     }
@@ -44,7 +44,7 @@ describe('access checks', () => {
 
   it('counts only the active membership: a Checker of one lab who is also Ops elsewhere', () => {
     const memberships: [string, 'LAB' | 'PLATFORM', string[]][] = [
-      ['Lab A', 'LAB', ['LAB_CHECKER']],
+      ['Lab A', 'LAB', ['LAB_USER']],
       ['LabConnect', 'PLATFORM', ['PLATFORM_OPS']],
     ];
     expect(hasAnyRole(toAccessUser(me(memberships, 0)), CLAIM_REVIEW_ROLES)).toBe(false);
@@ -63,7 +63,7 @@ describe('access checks', () => {
       me(
         [
           ['Customer', 'CUSTOMER', ['CUSTOMER_ADMIN']],
-          ['Lab', 'LAB', ['LAB_CHECKER']],
+          ['Lab', 'LAB', ['LAB_USER']],
         ],
         0,
       ),

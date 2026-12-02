@@ -28,8 +28,8 @@ describe('testing over HTTP', () => {
     tokens.set(user.id, session.accessToken);
     return session.accessToken;
   };
-  const maker = () => w.labA.user('LAB_MAKER');
-  const checker = () => w.labA.user('LAB_CHECKER');
+  const maker = () => w.labA.user('LAB_USER');
+  const customer = () => w.customerA.user('CUSTOMER_ADMIN');
 
   const inState = (state: 'RECEIVED' | 'UNDER_TEST') =>
     t.owner(async (tx) =>
@@ -73,11 +73,11 @@ describe('testing over HTTP', () => {
       ]);
     });
 
-    it('refuses a date in the past, a Checker, and a booking not yet received', async () => {
+    it('refuses a date in the past, the customer, and a booking not yet received', async () => {
       const booking = await inState('RECEIVED');
       const past = await start(maker(), booking.id, '2026-11-24');
       expect(past.status).toBe(422);
-      expect((await start(checker(), booking.id, '2026-12-05')).status).toBe(403);
+      expect((await start(customer(), booking.id, '2026-12-05')).status).toBe(403);
       const testing = await inState('UNDER_TEST');
       expect((await start(maker(), testing.id, '2026-12-05')).status).toBe(409);
     });

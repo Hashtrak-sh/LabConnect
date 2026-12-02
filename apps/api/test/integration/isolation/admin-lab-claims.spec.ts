@@ -111,9 +111,9 @@ describe('tenant isolation on the Ops claim routes', () => {
     ).rows[0];
 
   const tenantClients = (): Client[] => [
-    clientOf(world.byRole('LAB_CHECKER')),
+    clientOf(world.byRole('LAB_USER')),
     clientOf(world.otherLabChecker),
-    clientOf(world.byRole('LAB_MAKER')),
+    clientOf(world.byRole('LAB_USER')),
     clientOf(world.byRole('CUSTOMER_ADMIN')),
     clientOf(world.byRole('CUSTOMER_FINANCE')),
   ];

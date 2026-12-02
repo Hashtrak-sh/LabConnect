@@ -13,8 +13,7 @@ RoleCode:
     - CUSTOMER_ADMIN
     - CUSTOMER_REQUESTER
     - CUSTOMER_FINANCE
-    - LAB_MAKER
-    - LAB_CHECKER
+    - LAB_USER
     - PLATFORM_OPS
     - PLATFORM_DATA_STEWARD
     - PLATFORM_FINANCE
@@ -36,8 +35,7 @@ LabRoleCode:
     The lab role of a membership. A subset of `RoleCode`: a user holds exactly one of these in a
     lab organisation (RR-2).
   enum:
-    - LAB_MAKER
-    - LAB_CHECKER
+    - LAB_USER
 
 AdminPlatformRoleCode:
   type: string
@@ -112,7 +110,7 @@ MembershipStatus:
 LabMembershipSettableStatus:
   type: string
   description: >-
-    The membership statuses a Checker can set. A subset of the database enum `MembershipStatus`:
+    The membership statuses a lab user can set. A subset of the database enum `MembershipStatus`:
     `INVITED` is set only by an invitation.
   enum:
     - ACTIVE
@@ -235,7 +233,7 @@ GeocodeStatus:
   type: string
   description: >-
     State of the site's map pin. Only an approved pin is published and used for distance
-    (BR-004); a correction is proposed by the Checker and approved by Ops (EC-04).
+    (BR-004); a correction is proposed by the lab user and approved by Ops (EC-04).
   enum:
     - PENDING
     - AUTO_OK
@@ -254,7 +252,7 @@ AdminGeocodeQueueStatus:
 SlotStatus:
   type: string
   description: >-
-    `OPEN` slots can be chosen; `CLOSED` slots are closed by the Checker; `CANCELLED` slots were
+    `OPEN` slots can be chosen; `CLOSED` slots are closed by the lab user; `CANCELLED` slots were
     cancelled by a site closure (EC-13).
   enum:
     - OPEN
@@ -264,7 +262,7 @@ SlotStatus:
 LabSlotSettableStatus:
   type: string
   description: >-
-    The slot statuses a Checker can set. A subset of the database enum `SlotStatus`: `CANCELLED`
+    The slot statuses a lab user can set. A subset of the database enum `SlotStatus`: `CANCELLED`
     is set only by a site closure (EC-13).
   enum:
     - OPEN
@@ -328,7 +326,7 @@ ChangeSource:
   type: string
   description: >-
     Where a change set comes from. `NABL_SYNC` is deferred (FR-MDM-10); `LAB_PROPOSAL` sets come
-    from a lab Checker (EC-04).
+    from a lab user (EC-04).
   enum:
     - MANUAL
     - IMPORT
@@ -420,7 +418,7 @@ BookingStatus:
     - ACCEPTED
     - PAID
     - HANDOVER_SET
-    - SAMPLE_RECORDED
+    - SHIPPED
     - ON_HOLD
     - RECEIVED
     - UNDER_TEST
@@ -431,7 +429,7 @@ BookingStatus:
     - REJECTED
     - EXPIRED
     - EXPIRED_UNPAID
-    - NO_SHOW
+    - INTAKE_REJECTED
     - CANCELLED
 
 BookingLineStatus:
@@ -483,17 +481,6 @@ HoldDecision:
     - REPLACE
     - CANCEL
 
-HoldStatus:
-  type: string
-  description: >-
-    `OPEN` while the customer decides, `ESCALATED` to Ops when the window lapses without a decision
-    (BR-047; never cancelled automatically), `DECIDED`, then `CLOSED`.
-  enum:
-    - OPEN
-    - DECIDED
-    - ESCALATED
-    - CLOSED
-
 TimerType:
   type: string
   description: A booking deadline or reminder (AUDIT_AND_EVENT_ARCHITECTURE.md §4).
@@ -506,8 +493,7 @@ TimerType:
     - PAYMENT_DUE
     - DROP_REMINDER
     - DROP_DEADLINE
-    - NO_SHOW_DUE
-    - RECEIPT_APPROVAL_REMINDER
+    - ARRIVAL_WATCH
     - HOLD_DECISION_DUE
     - REPORT_DUE
     - REPORT_APPROVAL_REMINDER
@@ -525,55 +511,75 @@ RatingDirection:
 
 # --- Custody, receipt and files ---
 
-PackageStatus:
+SampleStatus:
   type: string
-  description: >-
-    Status of one package label (BOOKING_STATE_MACHINE §4): `ISSUED → RECEIVED | MISSING |
-    VOIDED`. A reprint voids the label and issues a new `ISSUED` label version (BR-044).
+  description: Status of one sample (BOOKING_STATE_MACHINE §4).
   enum:
-    - ISSUED
+    - EXPECTED
     - RECEIVED
     - MISSING
-    - VOIDED
+    - IN_TEST
+    - RETURNED
+    - DISPOSED
+
+HazardClass:
+  type: string
+  description: What the customer declares about a sample (C-01).
+  enum:
+    - NONE
+    - FLAMMABLE
+    - CORROSIVE
+    - TOXIC
+    - OTHER
+
+RetentionPreference:
+  type: string
+  description: What happens to a sample after testing.
+  enum:
+    - RETURN
+    - RETAIN
+    - DISPOSE
+
+DispatchMode:
+  type: string
+  description: How the customer gets the sample to the lab (F-03). The platform moves no samples.
+  enum:
+    - IN_PERSON
+    - COURIER
+
+IntakeOutcome:
+  type: string
+  description: >-
+    The lab records `ACCEPTED` (T-13), `AWAITING_CONSENT` (T-14) or `REJECTED` (T-15). The customer's
+    answer to `AWAITING_CONSENT` makes it `ACCEPTED_WITH_DEVIATION` (T-16), `REPLACEMENT_REQUESTED`
+    (T-17) or `CANCELLED` (T-27).
+  enum:
+    - ACCEPTED
+    - AWAITING_CONSENT
+    - ACCEPTED_WITH_DEVIATION
+    - REPLACEMENT_REQUESTED
+    - REJECTED
+    - CANCELLED
+
+IntakeRecordedOutcome:
+  type: string
+  description: What the lab may record. A subset of `IntakeOutcome`.
+  enum:
+    - ACCEPTED
+    - AWAITING_CONSENT
+    - REJECTED
 
 CustodyEventType:
   type: string
-  description: An event in the chain of custody of a booking's packages (`custody_event`).
+  description: An event in the chain of custody of a booking's samples (`custody_event`).
   enum:
-    - QR_ISSUED
-    - LABELS_PRINTED
-    - LABEL_REPRINTED
-    - LABEL_VOIDED
-    - SCAN_ACCEPTED
-    - SCAN_REJECTED
-    - MANUAL_LOOKUP
-    - RECEIPT_SUBMITTED
-    - RECEIPT_APPROVED
-    - RECEIPT_ON_HOLD
-    - SAMPLE_REJECTED
     - REPORT_BOUND
-
-CustodyScanEventType:
-  type: string
-  description: >-
-    The custody event a successful counter scan writes (QR_AND_VERIFICATION §3). A subset of the
-    database enum `CustodyEventType`: `SCAN_ACCEPTED` for a QR scan, `MANUAL_LOOKUP` for the
-    short-code fallback (a photo is then required with the receipt). A refused scan writes
-    `SCAN_REJECTED` and is answered with an error.
-  enum:
-    - SCAN_ACCEPTED
-    - MANUAL_LOOKUP
-
-ReceiptDecision:
-  type: string
-  description: >-
-    The Checker's decision on a receipt record (BOOKING_STATE_MACHINE §4): approved (T-14),
-    discrepancy confirmed (T-15) or sample rejected as unfit (T-28). `null` while the record waits
-    for a Checker.
-  enum:
-    - APPROVED
-    - HOLD_CONFIRMED
-    - REJECTED_UNFIT
+    - SLIPS_PRINTED
+    - DISPATCHED
+    - INTAKE_ACCEPTED
+    - INTAKE_ON_HOLD
+    - INTAKE_REJECTED
+    - CONSENT_GIVEN
 
 ScanStatus:
   type: string

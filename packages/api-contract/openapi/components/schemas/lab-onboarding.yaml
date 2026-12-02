@@ -45,7 +45,7 @@ LabClaim:
   type: object
   description: >-
     A claim request of the caller (SCHEMA_SPECIFICATION §5.7). On approval by `PLATFORM_OPS` the
-    claimant becomes the organisation's first `LAB_CHECKER` and the
+    claimant becomes the organisation's first `LAB_USER` and the
     organisation becomes `CLAIMED`; the new membership then appears in `GET /me`.
   required:
     - id
@@ -278,12 +278,12 @@ LabOnboardingChecklist:
       description: BR-001. That accreditation is in the `TESTING` category.
     makerAssigned:
       type: boolean
-      description: BR-001. At least one active `LAB_MAKER` is assigned to the site.
+      description: BR-001. At least one active `LAB_USER` is assigned to the site.
     checkerAssigned:
       type: boolean
       description: >-
-        BR-001. At least one active `LAB_CHECKER` is assigned to the site, a different user from
-        the Maker.
+        BR-001. At least one active `LAB_USER` is assigned to the site, a different user from
+        the lab user.
     receivingHoursSet:
       type: boolean
       description: The site has receiving hours.

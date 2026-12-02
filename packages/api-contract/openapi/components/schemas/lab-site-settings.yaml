@@ -9,7 +9,7 @@ LabSite:
   description: >-
     The lab's view of one of its sites. Name, address and accreditations come from NABL data and
     change only through master-data change sets; a pin correction is proposed with
-    `/lab/sites/{siteId}/proposals`. The Checker edits the operational fields with PATCH.
+    `/lab/sites/{siteId}/proposals`. The lab user edits the operational fields with PATCH.
   required:
     - id
     - siteCode
@@ -87,7 +87,7 @@ LabSite:
 
 LabSiteUpdate:
   type: object
-  description: The operational fields the Checker edits. Fields that are absent are unchanged.
+  description: The operational fields the lab user edits. Fields that are absent are unchanged.
   minProperties: 1
   additionalProperties: false
   properties:

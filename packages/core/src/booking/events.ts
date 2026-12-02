@@ -11,7 +11,8 @@ import type { BookingActor } from './types.js';
  * Transitions with no event (nothing in the matrix is raised by them):
  * - T-02 `EditBooking`: no event; the state does not change.
  * - T-09 `ConfirmPayment`: the matrix puts `payment.succeeded` on "PAID -> HANDOVER_SET",
- *   that is T-11, where the receipt, instructions and QR exist (OQ-99).
+ *   that is T-11, where the receipt and the instructions exist (OQ-99).
+ * - T-20 `ReopenReport`: the lab corrects its own report before release.
  * - T-23 `CompleteBooking`: COMPLETED has no event in the matrix (`payout.released` belongs
  *   to the payout).
  * - T-24 `ResolveDispute`: `dispute.decided` belongs to the disputes module, which writes
@@ -30,17 +31,16 @@ const EVENTS: Readonly<Record<TransitionId, readonly string[]>> = {
   'T-09': [],
   'T-10': ['payment.expired'],
   'T-11': ['payment.succeeded'],
-  'T-12': ['booking.no_show'],
-  'T-13': ['receipt.recorded'],
-  'T-14': ['receipt.approved'],
-  'T-15': ['receipt.on_hold'],
-  // RECEIVED is the trigger of `receipt.approved` ("Received, ETA"), however the booking got there.
-  'T-16': ['receipt.approved'],
-  // The Checker has to look at the replacement receipt: SAMPLE_RECORDED is the trigger of `receipt.recorded`.
-  'T-17': ['receipt.recorded'],
+  'T-12': ['sample.dispatched'],
+  'T-13': ['intake.accepted'],
+  'T-14': ['intake.on_hold'],
+  'T-15': ['intake.rejected'],
+  // RECEIVED is the trigger of `intake.accepted`, however the booking got there.
+  'T-16': ['intake.accepted'],
+  'T-17': ['intake.replacement_requested'],
   'T-18': ['testing.started'],
   'T-19': ['report.submitted'],
-  'T-20': ['report.returned'],
+  'T-20': [],
   'T-21': ['report.released'],
   'T-22': ['dispute.opened'],
   'T-23': [],
@@ -48,7 +48,6 @@ const EVENTS: Readonly<Record<TransitionId, readonly string[]>> = {
   'T-25': ['booking.cancelled'],
   'T-26': ['booking.cancelled'],
   'T-27': ['booking.cancelled'],
-  'T-28': ['booking.cancelled'],
 };
 
 /** Transitions for which the table raises no event at all. */

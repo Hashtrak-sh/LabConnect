@@ -11,24 +11,24 @@ verify:
       - Verification
     summary: Verify a report
     description: >-
-      Backs the public verification page `/v/<code>` (FR-RPT-08, CD-17): the result and limited
+      Backs the public verification page `/v/<ULR or code>` (H-04, FR-RPT-08): the result and limited
       metadata of the report version, never the PDF or any download, and nothing about the
       customer, item, batch, results or contacts. The "compare a copy" check runs in the browser
-      against `stampedSha256`; no file is uploaded. Every lookup is recorded as a
-      `verification_event` with a hashed IP (QR_AND_VERIFICATION §5). Rate limit: 30 per minute
+      against `stampedSha256`; no file is uploaded. Rate limit: 30 per minute
       per IP (API_CONVENTIONS §7).
     security: []
     parameters:
-      - name: verificationCode
+      - name: code
         in: path
         required: true
+        description: The ULR printed on the report, or the code in its QR.
         schema:
-          $ref: '../components/schemas/common.yaml#/VerificationCode'
+          $ref: '../components/schemas/common.yaml#/ReportLookup'
       - $ref: '../components/parameters.yaml#/RequestId'
     responses:
       '200':
         description: >-
-          The verification result. An unknown code, or the code of a version that is not
+          The verification result. An unknown ULR or code, or one of a version that is not
           released, is answered here with the result "not found" rather than with a 404, because
           "Not found" is one of the results the page shows.
         headers:
@@ -40,7 +40,7 @@ verify:
               $ref: '../components/schemas/public-reports.yaml#/ReportVerification'
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
-        description: '`VALIDATION_FAILED`: the code does not have the verification-code format.'
+        description: '`VALIDATION_FAILED`: not the shape of a ULR or a code.'
       '429':
         $ref: '../components/responses.yaml#/TooManyRequests'
         description: '`RATE_LIMITED` (30 per minute per IP).'

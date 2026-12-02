@@ -60,7 +60,7 @@ export class CustomerSiteError extends CoreError {
 /**
  * The organisation a customer route acts for: the active membership's, and only a customer one
  * (TENANT_ISOLATION §2: never an id from the request). A lab or platform membership is `403`:
- * `org_user.manage` is also held by `LAB_CHECKER` and platform staff, for their own users.
+ * `org_user.manage` is also held by `LAB_USER` and platform staff, for their own users.
  */
 export function requireCustomerOrganisation(actor: CurrentActor): string {
   if (actor.orgType !== 'CUSTOMER' || actor.orgId === null) {
@@ -160,14 +160,14 @@ async function readSite(
 }
 
 /**
- * Serialises the changes of one organisation's default billing site: the settings row exists
- * once per organisation, so holding it makes "clear the others, set this one" atomic.
+ * Serialises the changes of one organisation's default billing site: holding the
+ * organisation's row makes "clear the others, set this one" atomic.
  */
 async function lockOrganisationSites(
   tx: Prisma.TransactionClient,
   organisationId: string,
 ): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM customer_settings WHERE organisation_id = ${organisationId}::uuid FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM organisation WHERE id = ${organisationId}::uuid FOR UPDATE`;
 }
 
 async function clearOtherDefaults(
@@ -330,7 +330,7 @@ export async function updateCustomerSite(
   },
 ): Promise<UpdateCustomerSiteResult> {
   const { changes, organisationId, siteId } = input;
-  // Every update takes the organisation's settings-row lock first, before any site row: the same
+  // Every update takes the organisation's organisation-row lock first, before any site row: the same
   // order as create, so a retire racing a new default cannot deadlock.
   await lockOrganisationSites(tx, organisationId);
   const before = await readSite(tx, organisationId, siteId);
@@ -372,8 +372,8 @@ export async function updateCustomerSite(
     await tx.$executeRaw`UPDATE customer_site SET geo_point = NULL WHERE id = ${siteId}::uuid AND organisation_id = ${organisationId}::uuid`;
   }
   if (status !== 'ACTIVE') {
-    await tx.customerSettings.updateMany({
-      where: { organisationId, defaultCustomerSiteId: siteId },
+    await tx.organisation.updateMany({
+      where: { id: organisationId, defaultCustomerSiteId: siteId },
       data: { defaultCustomerSiteId: null, lockVersion: { increment: 1 } },
     });
   }

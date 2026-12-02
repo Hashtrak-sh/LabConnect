@@ -59,7 +59,7 @@ export class FixtureGoodController {
 
   /** ANY of two codes. */
   @Get('either')
-  @Authorised({ anyPermission: ['booking.decide', 'receipt.record'] })
+  @Authorised({ anyPermission: ['booking.decide', 'intake.record'] })
   either(): { ok: true } {
     return OK;
   }
@@ -81,7 +81,7 @@ export class FixtureGoodController {
 
   @Post('publish')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish' })
+  @Authorised({ permission: 'report.release' })
   publish(@Body() body: unknown): { ok: true } {
     return validated(body);
   }

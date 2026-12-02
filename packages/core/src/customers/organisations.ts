@@ -142,15 +142,6 @@ export async function createCustomerOrganisation(
       createdByUserId: input.userId,
     },
   });
-  await tx.customerSettings.create({
-    data: {
-      id: uuidv7(at),
-      organisationId: created.id,
-      createdAt: now,
-      updatedAt: now,
-      createdByUserId: input.userId,
-    },
-  });
 
   const membershipId = uuidv7(at);
   await tx.membership.create({

@@ -229,8 +229,8 @@ describe('Ops lab claims: GET /v1/admin/claims and POST /v1/admin/claims/{id}/(a
         world.byRole('PLATFORM_FINANCE'),
         world.byRole('PLATFORM_DATA_STEWARD'),
         world.byRole('PLATFORM_ADMIN'),
-        world.byRole('LAB_CHECKER'),
-        world.byRole('LAB_MAKER'),
+        world.byRole('LAB_USER'),
+        world.byRole('LAB_USER'),
         world.byRole('CUSTOMER_ADMIN'),
         world.byRole('CUSTOMER_REQUESTER'),
         world.byRole('CUSTOMER_FINANCE'),
@@ -466,7 +466,7 @@ describe('Ops lab claims: GET /v1/admin/claims and POST /v1/admin/claims/{id}/(a
       const full = await t.signIn(claim.claimantEmail);
       const me = await t.api.get('/v1/me', { token: full.accessToken });
       expect(me.status).toBe(200);
-      expect(JSON.stringify(me.body)).toContain('LAB_CHECKER');
+      expect(JSON.stringify(me.body)).toContain('LAB_USER');
       expect(JSON.stringify(me.body)).toContain(claim.lab.organisationId);
 
       // Nothing sensitive reached the logs.
@@ -610,7 +610,7 @@ describe('Ops lab claims: GET /v1/admin/claims and POST /v1/admin/claims/{id}/(a
         .query("UPDATE app_user SET status = 'DISABLED' WHERE id = $1", [inactive.claimantId]);
       const holder = await inReview();
       await t.owner((tx) =>
-        t.addMember(tx, holder.claimantId, world.otherLabOrganisationId, 'LAB_MAKER', [
+        t.addMember(tx, holder.claimantId, world.otherLabOrganisationId, 'LAB_USER', [
           world.otherLabSiteIds[0] ?? '',
         ]),
       );

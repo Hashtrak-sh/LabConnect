@@ -6,30 +6,21 @@ export type PaymentOrder = components['schemas']['PaymentOrder'];
 export type PaymentCheckout = components['schemas']['PaymentCheckout'];
 export type BookingHandover = components['schemas']['BookingHandover'];
 
-/** Who may start a payment (the `Pay` row): a requester only when the organisation allows it, which the API decides. */
-export const PAY_ROLES: readonly RoleCode[] = [
-  'CUSTOMER_ADMIN',
-  'CUSTOMER_FINANCE',
-  'CUSTOMER_REQUESTER',
-];
+/** Who may start a payment (the `Pay` row):  */
+export const PAY_ROLES: readonly RoleCode[] = ['CUSTOMER_ADMIN', 'CUSTOMER_FINANCE'];
 
-/** Who sees the handover and prints labels on the customer side (`handover.view`, `label.print`). */
+/** Who sees the handover and prints slips on the customer side (`handover.view`). */
 export const HANDOVER_ROLES: readonly RoleCode[] = ['CUSTOMER_ADMIN', 'CUSTOMER_REQUESTER'];
 
-/** Who may download the label sheet: the customer side above and the lab staff at the counter. */
-export const LABEL_ROLES: readonly RoleCode[] = [
-  'CUSTOMER_ADMIN',
-  'CUSTOMER_REQUESTER',
-  'LAB_MAKER',
-  'LAB_CHECKER',
-];
+/** Who may download the slips: the customer side above and the lab's users. */
+export const SLIP_ROLES: readonly RoleCode[] = ['CUSTOMER_ADMIN', 'CUSTOMER_REQUESTER', 'LAB_USER'];
 
-/** States in which labels can still be printed (`getBookingLabels`). */
-export const LABEL_STATES = ['HANDOVER_SET', 'SAMPLE_RECORDED', 'ON_HOLD'] as const;
+/** States in which slips can still be printed (`getBookingSlips`). */
+export const SLIP_STATES = ['HANDOVER_SET', 'SHIPPED', 'ON_HOLD'] as const;
 
-export type LabelFormat = 'A4' | 'THERMAL_50x25';
+export type SlipFormat = 'A4' | 'THERMAL_50x25';
 
-export function labelFormatOf(value: unknown): LabelFormat {
+export function slipFormatOf(value: unknown): SlipFormat {
   return value === 'THERMAL_50x25' ? 'THERMAL_50x25' : 'A4';
 }
 
@@ -102,9 +93,4 @@ export function checkoutHref(checkout: PaymentCheckout): string | null {
     return `/payments/checkout?orderRef=${checkout.paymentOrder.id}`;
   }
   return null;
-}
-
-/** A package short code as printed: `H2P8RT` reads `H2P-8RT` (board C6, L4). */
-export function shortCodeLabel(code: string): string {
-  return code.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
 }

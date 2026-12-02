@@ -84,11 +84,11 @@ describe('bookings: GET /v1/bookings', () => {
       await make('aAtLabB', 'REQUESTED', { customer: customerA, lab: labB }, 5);
       const email = `siteless.${randomUUID().slice(0, 8)}@demo.labconnect.test`;
       const userId = await createUser(tx, { email, fullName: 'DEMO Siteless Maker' });
-      const membershipId = await addMember(tx, userId, labA.organisationId, 'LAB_MAKER', []);
+      const membershipId = await addMember(tx, userId, labA.organisationId, 'LAB_USER', []);
       siteless = {
         id: userId,
         email,
-        role: 'LAB_MAKER',
+        role: 'LAB_USER',
         organisationId: labA.organisationId,
         membershipId,
       };
@@ -118,7 +118,7 @@ describe('bookings: GET /v1/bookings', () => {
   });
 
   it("a lab member sees the bookings of the lab's assigned sites, of every customer", async () => {
-    const checker = await list(w.labA.user('LAB_CHECKER'), '?limit=100');
+    const checker = await list(w.labA.user('LAB_USER'), '?limit=100');
     expect(checker.status).toBe(200);
     expect(idsOf(checker.body)).toEqual([
       ids.bAtLabA,
@@ -130,14 +130,14 @@ describe('bookings: GET /v1/bookings', () => {
     const siteMaker = await list(w.siteMaker, '?limit=100');
     expect(idsOf(siteMaker.body)).toEqual([ids.a1ByAdmin, ids.a1Requested]);
     // The other lab sees none of them.
-    const otherLab = await list(w.labB.user('LAB_CHECKER'), '?limit=100');
+    const otherLab = await list(w.labB.user('LAB_USER'), '?limit=100');
     expect(idsOf(otherLab.body)).toEqual([ids.aAtLabB]);
   });
 
   it('filters by status, and accepts the scope of the active membership', async () => {
     const accepted = await list(w.customerA.user('CUSTOMER_ADMIN'), '?status=ACCEPTED');
     expect(idsOf(accepted.body)).toEqual([ids.a2Accepted]);
-    const two = await list(w.labA.user('LAB_CHECKER'), '?scope=lab&status=ACCEPTED,CANCELLED');
+    const two = await list(w.labA.user('LAB_USER'), '?scope=lab&status=ACCEPTED,CANCELLED');
     expect(two.status).toBe(200);
     expect(idsOf(two.body)).toEqual([ids.a2Accepted]);
   });
@@ -168,7 +168,7 @@ describe('bookings: GET /v1/bookings', () => {
     const admin = w.customerA.user('CUSTOMER_ADMIN');
     const cases: [string, string][] = [
       ['?scope=lab', 'scope'],
-      ['?status=SHIPPED', 'status'],
+      ['?status=LOST', 'status'],
       ['?status=REQUESTED,REQUESTED', 'status'],
       ['?cursor=not-a-cursor', 'cursor'],
       ['?limit=0', 'limit'],

@@ -78,6 +78,7 @@ export default async function CounterPage({
   const proposedQty = new Map(
     offer.perLineQuantity.map((quantity) => [quantity.lineId, quantity.sampleQty]),
   );
+  const proposedPrice = new Map(offer.perLinePrice.map((price) => [price.lineId, price.unitPrice]));
   const yours = slotLabel(booking.slot) ?? '—';
   const theirs = offer.proposedSlot === null ? yours : (slotLabel(offer.proposedSlot) ?? yours);
   const slotChanged = offer.proposedSlot !== null && offer.proposedSlot.id !== booking.slot?.id;
@@ -143,16 +144,21 @@ export default async function CounterPage({
                   </tr>
                 );
               })}
-              <tr>
-                <th scope="row" className={CELL}>
-                  {t('counter.priceRow')}
-                </th>
-                <td className={CELL}>{formatMoney(booking.total)}</td>
-                <td className={CELL}>
-                  {t('counter.priceNoChange', { total: formatMoney(booking.total) })}
-                </td>
-                <td className={CELL}>{change(false)}</td>
-              </tr>
+              {booking.lines.map((line) => {
+                const proposed = proposedPrice.get(line.id);
+                const changed =
+                  proposed !== undefined && proposed.amountPaise !== line.unitPrice.amountPaise;
+                return (
+                  <tr key={line.id} className="border-b border-border">
+                    <th scope="row" className={CELL}>
+                      {`${t('counter.priceRow')} · ${line.snapshot.parameter.name}`}
+                    </th>
+                    <td className={CELL}>{formatMoney(line.unitPrice)}</td>
+                    <td className={CELL}>{formatMoney(proposed ?? line.unitPrice)}</td>
+                    <td className={CELL}>{change(changed)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -7,9 +7,9 @@ import { CustodyController } from './custody.controller.js';
 import { CustodyService } from './custody.service.js';
 
 /**
- * Custody at the lab counter, HTTP side (I5-LAB-01): scans, receipt photos, receipts and the
- * Checker's decisions. The transitions go through the process's booking engine (BookingModule),
- * whose registry carries the custody rules (`registerReceiptRules`).
+ * Dispatch and intake, HTTP side: the customer's dispatch, the lab's intake and the answer to a
+ * deviation. The transitions go through the process's booking engine (BookingModule), whose
+ * registry carries the custody rules (`registerIntakeRules`).
  */
 @Module({
   imports: [PlatformModule, IdentityModule, FilesModule, BookingModule],

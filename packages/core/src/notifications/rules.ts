@@ -10,11 +10,11 @@ export type DeliveryChannel = 'EMAIL' | 'IN_APP';
 /**
  * Who the matrix columns mean:
  * - `CUSTOMER`: the users the context names on the customer side (the requester of the booking);
- * - `LAB_MAKER`, `LAB_CHECKER`: active holders of that role in the lab organisation, assigned to the site;
+ * - `LAB_USER`: active holders of that role in the lab organisation, assigned to the site;
  * - `OPS`: active `PLATFORM_OPS` users;
  * - `INVITEE`: the one user the event names (`user.invited`, the matrix has "Invite (E)" for every role).
  */
-export type Party = 'CUSTOMER' | 'LAB_MAKER' | 'LAB_CHECKER' | 'OPS' | 'INVITEE';
+export type Party = 'CUSTOMER' | 'LAB_USER' | 'OPS' | 'INVITEE';
 
 /** The `data` of an event. Never trusted: a rule reads it defensively. */
 export type EventData = Readonly<Record<string, unknown>>;
@@ -62,52 +62,48 @@ const percentAtLeast =
     (numberField(data, 'percent') ?? 0) >= threshold;
 
 export const NOTIFICATION_RULES: Readonly<Record<string, readonly RecipientRule[]>> = {
-  'booking.requested': [info('CUSTOMER', IE), info('LAB_MAKER', I), act('LAB_CHECKER', IE)],
-  'booking.sla_reminder': [act('LAB_CHECKER', IE), info('OPS', I, percentAtLeast(90))],
+  'booking.requested': [info('CUSTOMER', IE), act('LAB_USER', IE)],
+  'booking.sla_reminder': [act('LAB_USER', IE), info('OPS', I, percentAtLeast(90))],
   'booking.accepted': [act('CUSTOMER', IE)],
   'booking.rejected': [info('CUSTOMER', IE)],
-  'booking.expired': [info('CUSTOMER', IE), info('LAB_CHECKER', I), info('OPS', I)],
+  'booking.expired': [info('CUSTOMER', IE), info('LAB_USER', I), info('OPS', I)],
   'booking.countered': [act('CUSTOMER', IE)],
-  'booking.counter_response': [info('LAB_MAKER', I), info('LAB_CHECKER', IE)],
+  'booking.counter_response': [info('LAB_USER', IE)],
   'payment.window_ending': [act('CUSTOMER', IE)],
-  'payment.succeeded': [info('CUSTOMER', IE), info('LAB_MAKER', I), info('LAB_CHECKER', IE)],
-  'payment.expired': [info('CUSTOMER', IE), info('LAB_CHECKER', I)],
+  'payment.succeeded': [info('CUSTOMER', IE), info('LAB_USER', IE)],
+  'payment.expired': [info('CUSTOMER', IE), info('LAB_USER', I)],
   'handover.deadline_approaching': [act('CUSTOMER', IE)],
-  'handover.overdue': [info('CUSTOMER', IE), info('LAB_MAKER', I), info('OPS', I)],
-  'booking.no_show': [info('CUSTOMER', IE), info('LAB_MAKER', I), info('LAB_CHECKER', I)],
-  'receipt.recorded': [info('CUSTOMER', I), act('LAB_CHECKER', IE)],
-  'receipt.approved': [info('CUSTOMER', IE), info('LAB_MAKER', I)],
-  'receipt.on_hold': [act('CUSTOMER', IE), info('OPS', I)],
+  'handover.overdue': [info('CUSTOMER', IE), info('LAB_USER', I), info('OPS', I)],
+  'sample.dispatched': [info('LAB_USER', IE)],
+  'sample.not_arrived': [act('CUSTOMER', IE), info('LAB_USER', I), info('OPS', I)],
+  'intake.accepted': [info('CUSTOMER', IE)],
+  'intake.on_hold': [act('CUSTOMER', IE), info('OPS', I)],
+  'intake.rejected': [info('CUSTOMER', IE), info('OPS', I)],
+  'intake.replacement_requested': [info('LAB_USER', IE)],
   'hold.reminder': [act('CUSTOMER', IE)],
   'hold.escalated': [act('CUSTOMER', IE), act('OPS', IE)],
-  'approval.sla_reminder': [
-    act('LAB_CHECKER', IE),
-    info('OPS', I, (data) => data.breached === true),
-  ],
+  'approval.sla_reminder': [act('LAB_USER', IE), info('OPS', I, (data) => data.breached === true)],
   'testing.started': [info('CUSTOMER', I)],
   'report.eta_revised': [
     info('CUSTOMER', IE),
     info('OPS', I, (data) => (numberField(data, 'delayDays') ?? 0) > 3),
   ],
-  'report.submitted': [act('LAB_CHECKER', IE)],
-  'report.returned': [act('LAB_MAKER', IE)],
-  'report.released': [act('CUSTOMER', IE), info('LAB_MAKER', I), info('LAB_CHECKER', I)],
-  'report.amended': [info('CUSTOMER', IE), info('LAB_MAKER', I), info('LAB_CHECKER', I)],
-  'label.reprint_requested': [act('LAB_CHECKER', I)],
+  'report.submitted': [act('LAB_USER', IE)],
+  'report.released': [act('CUSTOMER', IE), info('LAB_USER', I)],
+  'report.amended': [info('CUSTOMER', IE), info('LAB_USER', I)],
   'booking.cancelled': [
     info('CUSTOMER', IE),
-    info('LAB_MAKER', I),
-    info('LAB_CHECKER', IE),
+    info('LAB_USER', IE),
     info('OPS', I, (data) => data.cancelledBy === 'LAB'),
   ],
   'refund.processed': [info('CUSTOMER', IE)],
-  'payout.released': [info('LAB_CHECKER', E)],
-  'dispute.opened': [info('CUSTOMER', IE), act('LAB_CHECKER', IE), act('OPS', IE)],
-  'dispute.updated': [info('CUSTOMER', IE), info('LAB_CHECKER', IE)],
-  'dispute.decided': [info('CUSTOMER', IE), info('LAB_CHECKER', IE)],
-  'accreditation.changed': [info('CUSTOMER', IE), info('LAB_CHECKER', IE), act('OPS', I)],
+  'payout.released': [info('LAB_USER', E)],
+  'dispute.opened': [info('CUSTOMER', IE), act('LAB_USER', IE), act('OPS', IE)],
+  'dispute.updated': [info('CUSTOMER', IE), info('LAB_USER', IE)],
+  'dispute.decided': [info('CUSTOMER', IE), info('LAB_USER', IE)],
+  'accreditation.changed': [info('CUSTOMER', IE), info('LAB_USER', IE), act('OPS', I)],
   'lab.became_bookable': [info('CUSTOMER', E)],
-  // The matrix lists "Invite (E)" under Customer, Lab Maker and Lab Checker: the invited user,
+  // The matrix lists "Invite (E)" under Customer and Lab user: the invited user,
   // whatever role they are invited to. An invitation cannot be muted: the user has no
   // preferences yet and nothing else tells them (OQ-142).
   'user.invited': [act('INVITEE', E)],

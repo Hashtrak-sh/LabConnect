@@ -17,7 +17,8 @@ interface ViewBody {
   labDecisionDueAt: string | null;
   slot: { id: string } | null;
   lines: { scopeLineId: string; snapshot: { parameter: { code: string } } }[];
-  trf: { versionNo: number; form: Record<string, unknown> };
+  samples: { itemName: string; batchNo: string; sampleRef: string }[];
+  specialInstructions: string | null;
   total: { amountPaise: number };
 }
 
@@ -58,9 +59,8 @@ describe('bookings: submit and edit', () => {
         [site, t.clock.now()],
       )
     ).rows;
-  const trf = (itemName: string, batchNo = 'B-1') => ({
-    schemaVersion: 'trf.v1',
-    form: { itemName, batchNo },
+  const request = (itemName: string, batchNo = 'B-1') => ({
+    samples: [{ itemName, batchNo, quantityText: '2 kg', hazardClass: 'NONE' }],
     conformityRequired: false,
   });
   const createBody = async (overrides: object = {}) => {
@@ -69,9 +69,8 @@ describe('bookings: submit and edit', () => {
       labSiteId: siteId,
       slotId: slot?.id,
       preferredDropDate: slot?.day,
-      declaredPackageCount: 1,
       lines: [{ scopeLineId: lineIds[0] }],
-      trf: trf(`DEMO item ${randomUUID().slice(0, 6)}`),
+      ...request(`DEMO item ${randomUUID().slice(0, 6)}`),
       ...overrides,
     };
   };
@@ -151,7 +150,7 @@ describe('bookings: submit and edit', () => {
     expect(response.headers.etag).toBe(`"${String(view.lockVersion)}"`);
     expect(view.lines.map((line) => line.scopeLineId)).toEqual([lineIds[0]]);
     expect(view.lines[0]?.snapshot.parameter.code).toBeTruthy();
-    expect(view.trf).toMatchObject({ versionNo: 1, form: body.trf.form });
+    expect(view.samples).toMatchObject([{ ...body.samples[0], sampleRef: `${view.bookingNo}-S1` }]);
     expect(Date.parse(view.labDecisionDueAt ?? '')).toBeGreaterThan(t.clock.now().getTime());
     const hold = await one<{ kind: string; expires_at: Date }>(
       'SELECT kind, expires_at FROM slot_hold WHERE booking_id = $1 AND released_at IS NULL',
@@ -177,7 +176,7 @@ describe('bookings: submit and edit', () => {
   });
 
   it('warns of a duplicate: same item, batch and tests, but not another batch', async () => {
-    const body = await createBody({ trf: trf('DEMO duplicate item', 'DUP-1') });
+    const body = await createBody(request('DEMO duplicate item', 'DUP-1'));
     expect((await post(admin(), '', body)).status).toBe(201);
     const same = await post(admin(), '/duplicate-check', {
       itemName: ' demo duplicate ITEM ',
@@ -199,16 +198,16 @@ describe('bookings: submit and edit', () => {
   });
 
   it('refuses a bad form, a slot of another site, a full slot, onBehalfOf and the wrong roles', async () => {
-    const badForm = await post(
-      owner(),
-      '',
-      await createBody({
-        trf: { schemaVersion: 'trf.v1', form: { colour: 'red' }, conformityRequired: false },
+    const badForm = await t.api.post('/v1/bookings', {
+      token: await tokenOf(owner()),
+      body: await createBody({
+        samples: [{ colour: 'red', itemName: 'DEMO', quantityText: '1', hazardClass: 'NONE' }],
       }),
-    );
+      invalidRequest: 'an unknown field, and no batch',
+    });
     expect(badForm.status).toBe(422);
     const paths = (badForm.body as { errors: { path: string }[] }).errors.map((e) => e.path).sort();
-    expect(paths).toEqual(['trf.form', 'trf.form.itemName']);
+    expect(paths).toEqual(['samples[0].batchNo', 'samples[0].colour']);
 
     const foreign = (await openSlots(otherSiteId))[0];
     const wrongSite = await post(
@@ -240,14 +239,14 @@ describe('bookings: submit and edit', () => {
     expect(onBehalf.status).toBe(403);
     for (const user of [
       w.customerA.user('CUSTOMER_FINANCE'),
-      w.labA.user('LAB_CHECKER'),
+      w.labA.user('LAB_USER'),
       w.platform.user('PLATFORM_OPS'),
     ]) {
       expect((await post(user, '', await createBody())).status, user.role).toBe(403);
     }
     expect(
       (
-        await post(w.labA.user('LAB_MAKER'), '/estimate', {
+        await post(w.labA.user('LAB_USER'), '/estimate', {
           labSiteId: siteId,
           lines: [{ scopeLineId: lineIds[0] }],
         })
@@ -289,17 +288,14 @@ describe('bookings: submit and edit', () => {
         lines: newLines,
         slotId: target?.id,
         preferredDropDate: target?.day,
-        trf: trf('DEMO edited item', 'B-2'),
+        ...request('DEMO edited item', 'B-2'),
       },
     });
     expect(response.status).toBe(200);
     const view = response.body as ViewBody;
     expect(view.status).toBe('REQUESTED');
     expect(view.lockVersion).toBeGreaterThan(created.lockVersion);
-    expect(view.trf).toMatchObject({
-      versionNo: 2,
-      form: { itemName: 'DEMO edited item', batchNo: 'B-2' },
-    });
+    expect(view.samples).toMatchObject([{ itemName: 'DEMO edited item', batchNo: 'B-2' }]);
     expect(view.lines.map((line) => line.scopeLineId)).toEqual(
       newLines.map((line) => line.scopeLineId),
     );
@@ -325,13 +321,13 @@ describe('bookings: submit and edit', () => {
     const stale = await t.api.patch(`/v1/bookings/${created.id}`, {
       token: await tokenOf(owner()),
       headers: { 'If-Match': `"${String(created.lockVersion)}"` },
-      body: { declaredPackageCount: 2 },
+      body: request('DEMO other item'),
     });
     expect(stale.status).toBe(412);
     const colleague = await t.api.patch(`/v1/bookings/${created.id}`, {
       token: await tokenOf(w.dual.inA),
       headers: { 'If-Match': `"${String(view.lockVersion)}"` },
-      body: { declaredPackageCount: 2 },
+      body: request('DEMO other item'),
     });
     expect(colleague.status).toBe(403);
     const cancelled = await t.api.post(`/v1/bookings/${created.id}/cancel`, {
@@ -342,7 +338,7 @@ describe('bookings: submit and edit', () => {
     const late = await t.api.patch(`/v1/bookings/${created.id}`, {
       token: await tokenOf(owner()),
       headers: { 'If-Match': `"${String((cancelled.body as ViewBody).lockVersion)}"` },
-      body: { declaredPackageCount: 2 },
+      body: request('DEMO other item'),
     });
     expect(late.status).toBe(409);
   });
@@ -358,7 +354,7 @@ describe('bookings: submit and edit', () => {
     const response = await t.api.patch(`/v1/bookings/${created.id}`, {
       token: await tokenOf(owner()),
       headers: { 'If-Match': `"${String(created.lockVersion)}"` },
-      body: { declaredPackageCount: 2 },
+      body: request('DEMO other item'),
     });
     expect(response.status).toBe(200);
     const view = response.body as ViewBody;

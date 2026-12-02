@@ -21,6 +21,7 @@ model CustomerSite {
   createdByUser AppUser? @relation("customer_site_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   customerSettingses CustomerSettings[] @relation("customer_settings_default_customer_site_id")
   bookings Booking[] @relation("booking_customer_site_id_customer_org_id")
+  defaultOfOrganisations Organisation[] @relation("organisation_default_customer_site_id")
 
   @@unique([id, organisationId])
   @@index([organisationId])

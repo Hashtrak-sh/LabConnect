@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import type messages from '../../../messages/en.json';
 import { bookAction, type BookState } from './book-actions';
-import type { BookingDraft, DraftField } from './book-model';
+import { type BookingDraft, type DraftField, HAZARDS, RETENTIONS } from './book-model';
 
 type BookText = typeof messages.book;
 
@@ -45,10 +45,9 @@ const NOTICE: Record<NonNullable<BookState['notice']>, keyof BookText> = {
 const FIELD_ERROR: Record<DraftField, keyof BookText> = {
   scopeLineIds: 'testsRequired',
   itemName: 'itemRequired',
-  batchNo: 'batchTooLong',
-  manufacturingDate: 'dateInvalid',
-  declaredPackageCount: 'packagesInvalid',
-  gstin: 'gstinInvalid',
+  batchNo: 'batchRequired',
+  quantityText: 'quantityRequired',
+  sampleCount: 'samplesInvalid',
   decisionRule: 'decisionRuleRequired',
   slotId: 'slotRequired',
 };
@@ -70,7 +69,7 @@ function DraftFields({ draft }: { draft: BookingDraft }) {
 }
 
 /**
- * The booking steps (boards K1 and C3) on one page: tests, item, sample, report details and the
+ * The booking steps (boards K1 and C3) on one page: tests, item, samples, billing site and the
  * drop-off slot, then a review with the estimate and the duplicate warning before submitting. A
  * plain form, so it works without JavaScript; every refusal keeps what was typed.
  */
@@ -143,7 +142,7 @@ export function BookingForm({
           <h3 className="font-semibold">{text.stepSlot}</h3>
           <p>{slot?.label ?? '—'}</p>
           <p>
-            {text.packages}: {draft.declaredPackageCount}
+            {text.samples}: {draft.sampleCount}
           </p>
         </Card>
         <Card className="flex flex-col gap-2 p-4">
@@ -248,35 +247,59 @@ export function BookingForm({
           id="batchNo"
           label={text.batchNo}
           help={text.batchHelp}
+          required
           max={100}
           value={draft?.batchNo}
           error={errorOf('batchNo')}
-        />
-        <TextField
-          id="manufacturingDate"
-          label={text.manufacturingDate}
-          type="date"
-          value={draft?.manufacturingDate}
-          error={errorOf('manufacturingDate')}
         />
       </Card>
       <Card className="flex flex-col gap-3 p-4">
         <h2 className="text-lg font-semibold">{text.stepSample}</h2>
         <TextField
-          id="declaredPackageCount"
-          label={text.packages}
-          help={text.packagesHelp}
+          id="sampleCount"
+          label={text.samples}
+          help={text.samplesHelp}
           type="number"
           required
-          value={draft?.declaredPackageCount ?? '1'}
-          error={errorOf('declaredPackageCount')}
+          value={draft?.sampleCount ?? '1'}
+          error={errorOf('sampleCount')}
         />
         <TextField
-          id="sampleCondition"
-          label={text.sampleCondition}
-          max={500}
-          value={draft?.sampleCondition}
+          id="quantityText"
+          label={text.quantity}
+          help={text.quantityHelp}
+          required
+          max={100}
+          value={draft?.quantityText}
+          error={errorOf('quantityText')}
         />
+        <TextField id="container" label={text.container} max={200} value={draft?.container} />
+        <Field id="hazardClass" label={text.hazard}>
+          <Select
+            {...fieldProps('hazardClass')}
+            name="hazardClass"
+            defaultValue={draft?.hazardClass ?? 'NONE'}
+          >
+            {HAZARDS.map((code) => (
+              <option key={code} value={code}>
+                {text[`hazard_${code}`]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="retentionPreference" label={text.retention}>
+          <Select
+            {...fieldProps('retentionPreference')}
+            name="retentionPreference"
+            defaultValue={draft?.retentionPreference ?? 'DISPOSE'}
+          >
+            {RETENTIONS.map((code) => (
+              <option key={code} value={code}>
+                {text[`retention_${code}`]}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field id="specialInstructions" label={text.specialInstructions}>
           <Textarea
             {...fieldProps('specialInstructions')}
@@ -301,23 +324,9 @@ export function BookingForm({
           error={errorOf('decisionRule')}
         />
       </Card>
-      <Card className="flex flex-col gap-3 p-4">
-        <h2 className="text-lg font-semibold">{text.stepReport}</h2>
-        <TextField id="reportName" label={text.reportName} max={200} value={draft?.reportName} />
-        <TextField
-          id="reportAddress"
-          label={text.reportAddress}
-          max={500}
-          value={draft?.reportAddress}
-        />
-        <TextField
-          id="gstin"
-          label={text.gstin}
-          max={15}
-          value={draft?.gstin}
-          error={errorOf('gstin')}
-        />
-        {sites.length > 0 && (
+      {sites.length > 0 && (
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-lg font-semibold">{text.stepReport}</h2>
           <Field id="customerSiteId" label={text.customerSite}>
             <Select
               {...fieldProps('customerSiteId')}
@@ -332,8 +341,8 @@ export function BookingForm({
               ))}
             </Select>
           </Field>
-        )}
-      </Card>
+        </Card>
+      )}
       <Card className="flex flex-col gap-3 p-4">
         <fieldset
           aria-describedby={slotError === undefined ? 'slot-help' : 'slot-help slot-error'}
@@ -385,7 +394,7 @@ function TextField({
   help?: string;
   required?: boolean;
   max?: number;
-  type?: 'text' | 'date' | 'number';
+  type?: 'text' | 'number';
   value?: string | undefined;
   error?: string | undefined;
 }) {

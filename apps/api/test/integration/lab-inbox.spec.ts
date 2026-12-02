@@ -6,7 +6,7 @@ import { buildWorld, type TenantUser, type World } from '../support/isolation/wo
 
 // `getLabInbox` over HTTP, held to the contract, on a real database (I3-LAB-01): the bookings of
 // the caller's assigned sites that need the lab, most urgent deadline first, the approvals waiting
-// for a Checker with `viewerWasMaker`, the filters, the cursor, and the refusals.
+// to sign, the filters, the cursor, and the refusals.
 
 interface Item {
   booking: {
@@ -14,11 +14,10 @@ interface Item {
     status: string;
     customerDisplayName: string;
     lineCount: number;
-    declaredPackageCount: number;
+    sampleCount: number;
     total: { amountPaise: number; currency: string };
   };
-  pendingApproval: 'RECEIPT' | 'REPORT' | null;
-  viewerWasMaker: boolean;
+  reportToSign: boolean;
 }
 interface InboxBody {
   data: Item[];
@@ -90,21 +89,21 @@ describe('lab inbox: GET /v1/lab/inbox', () => {
       await set(await make('accepted', 'ACCEPTED', atA1), 'payment_due_at', at(120));
       await set(await make('paid', 'PAID', atA1), 'drop_deadline_at', at(150));
       await set(await make('handover', 'HANDOVER_SET', atA1), 'drop_deadline_at', at(180));
-      await set(await make('sample', 'SAMPLE_RECORDED', atA1), 'status_changed_at', at(-120));
+      await set(await make('sample', 'SHIPPED', atA1), 'drop_deadline_at', at(200));
       await set(await make('report', 'REPORT_IN_REVIEW', atA1), 'status_changed_at', at(-60));
-      await make('completed', 'COMPLETED', atA1);
+      await set(await make('completed', 'COMPLETED', atA1), 'status_changed_at', at(-240));
       // A completed booking with an amendment of its released report in review: terminal, but
-      // listed while the amendment waits for a Checker.
+      // listed while the amendment waits for its signature.
       const amended = await make('amended', 'COMPLETED', atA1);
       await set(amended, 'status_changed_at', at(-180));
       await tx.$executeRaw`
         INSERT INTO report_version (id, booking_id, customer_org_id, lab_org_id, report_id,
                version_no, status, is_amendment, amendment_reason, issue_date, original_file_id,
-               original_sha256, bound_package_id, bind_event_id, maker_user_id, submitted_at,
+               original_sha256, bound_sample_id, bind_event_id, prepared_by_user_id, submitted_at,
                verification_code, signing_key_id)
         SELECT ${randomUUID()}::uuid, booking_id, customer_org_id, lab_org_id, report_id,
                version_no + 1, 'IN_REVIEW', true, 'DEMO correction', issue_date, original_file_id,
-               original_sha256, bound_package_id, bind_event_id, maker_user_id, now(),
+               original_sha256, bound_sample_id, bind_event_id, prepared_by_user_id, now(),
                ${randomUUID().slice(0, 16).replaceAll('-', 'X').toUpperCase()}, signing_key_id
           FROM report_version WHERE booking_id = ${amended}::uuid AND status = 'RELEASED'`;
       await make('rejected', 'REJECTED', atA1);
@@ -120,56 +119,43 @@ describe('lab inbox: GET /v1/lab/inbox', () => {
     ids.accepted,
     ids.paid,
     ids.handover,
-    ids.amended,
     ids.sample,
+    ids.amended,
     ids.report,
   ];
 
   it('lists the open bookings of the assigned sites, most urgent first, and no terminal one', async () => {
-    const response = await inbox(w.labA.user('LAB_CHECKER'), '?limit=100');
+    const response = await inbox(w.labA.user('LAB_USER'), '?limit=100');
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(idsOf(response.body)).toEqual(expected());
     const first = itemOf(response.body, ids.requested);
     expect(first?.booking.lineCount).toBe(1);
-    expect(first?.booking.declaredPackageCount).toBe(1);
+    expect(first?.booking.sampleCount).toBe(1);
     expect(first?.booking.total.currency).toBe('INR');
     expect(first?.booking.customerDisplayName).toBeTruthy();
-    expect(first?.pendingApproval).toBeNull();
-    expect(first?.viewerWasMaker).toBe(false);
+    expect(first?.reportToSign).toBe(false);
   });
 
-  it('marks the receipt and the report waiting for a Checker, and who made them', async () => {
-    const checker = await inbox(w.labA.user('LAB_CHECKER'), '?limit=100');
-    expect(itemOf(checker.body, ids.sample)).toMatchObject({
-      pendingApproval: 'RECEIPT',
-      viewerWasMaker: false,
-    });
-    expect(itemOf(checker.body, ids.report)).toMatchObject({
-      pendingApproval: 'REPORT',
-      viewerWasMaker: false,
-    });
-    expect(itemOf(checker.body, ids.amended)).toMatchObject({
+  it('marks the reports that wait for a signature, an amendment included', async () => {
+    const response = await inbox(w.labA.user('LAB_USER'), '?limit=100');
+    expect(itemOf(response.body, ids.sample)?.reportToSign).toBe(false);
+    expect(itemOf(response.body, ids.report)?.reportToSign).toBe(true);
+    expect(itemOf(response.body, ids.amended)).toMatchObject({
       booking: { status: 'COMPLETED' },
-      pendingApproval: 'REPORT',
+      reportToSign: true,
     });
-    // The Maker made both, so another Checker must approve them (EC-54).
-    const maker = await inbox(w.labA.user('LAB_MAKER'), '?limit=100');
-    expect(maker.status).toBe(200);
-    expect(itemOf(maker.body, ids.sample)?.viewerWasMaker).toBe(true);
-    expect(itemOf(maker.body, ids.report)?.viewerWasMaker).toBe(true);
-    expect(itemOf(maker.body, ids.requested)?.viewerWasMaker).toBe(false);
   });
 
-  it('keeps a Maker of one site to that site, and another lab to its own bookings', async () => {
+  it('keeps a user of one site to that site, and another lab to its own bookings', async () => {
     const siteMaker = await inbox(w.siteMaker, '?limit=100');
     expect(idsOf(siteMaker.body)).toEqual(expected().filter((id) => id !== ids.requestedA2));
-    const otherLab = await inbox(w.labB.user('LAB_CHECKER'), '?limit=100');
+    const otherLab = await inbox(w.labB.user('LAB_USER'), '?limit=100');
     expect(idsOf(otherLab.body)).toEqual([ids.atLabB]);
   });
 
   it('filters by status, terminal ones included when asked, and by one of the sites', async () => {
-    const checker = w.labA.user('LAB_CHECKER');
+    const checker = w.labA.user('LAB_USER');
     const requested = await inbox(checker, '?status=REQUESTED,COMPLETED');
     expect(requested.status).toBe(200);
     expect(idsOf(requested.body)).toEqual([
@@ -186,14 +172,14 @@ describe('lab inbox: GET /v1/lab/inbox', () => {
     const notAssigned = await inbox(w.siteMaker, `?siteId=${siteA2Id}`);
     expect(notAssigned.status).toBe(404);
     expect((notAssigned.body as { code: string }).code).toBe('NOT_FOUND');
-    const unknown = await inbox(w.labA.user('LAB_CHECKER'), `?siteId=${randomUUID()}`);
+    const unknown = await inbox(w.labA.user('LAB_USER'), `?siteId=${randomUUID()}`);
     expect(unknown.status).toBe(404);
     const assigned = await inbox(w.siteMaker, `?siteId=${siteA1Id}`);
     expect(assigned.status).toBe(200);
   });
 
   it('walks the pages with the cursor in the same order', async () => {
-    const checker = w.labA.user('LAB_CHECKER');
+    const checker = w.labA.user('LAB_USER');
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
@@ -219,11 +205,11 @@ describe('lab inbox: GET /v1/lab/inbox', () => {
   });
 
   it('keeps its place when the last booking of a page changes before the next page', async () => {
-    const checker = w.labA.user('LAB_CHECKER');
+    const checker = w.labA.user('LAB_USER');
     const first = await inbox(checker, '?limit=2');
     expect(idsOf(first.body)).toEqual([ids.requestedA2, ids.requested]);
     const cursor = (first.body as InboxBody).page.nextCursor;
-    // The Checker acts on the last row: its deadline and status time move.
+    // The lab acts on the last row: its deadline and status time move.
     const moved = (sql: string) => t.owner((tx) => tx.$executeRawUnsafe(sql, ids.requested ?? ''));
     await moved(
       `UPDATE booking SET lab_decision_due_at = now() + interval '30 days', status_changed_at = now() WHERE id = $1::uuid`,
@@ -239,9 +225,9 @@ describe('lab inbox: GET /v1/lab/inbox', () => {
   });
 
   it('refuses bad parameters with 422', async () => {
-    const checker = w.labA.user('LAB_CHECKER');
+    const checker = w.labA.user('LAB_USER');
     const cases: [string, string][] = [
-      ['?status=SHIPPED', 'status'],
+      ['?status=LOST', 'status'],
       ['?status=REQUESTED,REQUESTED', 'status'],
       ['?siteId=not-a-uuid', 'siteId'],
       ['?cursor=not-a-cursor', 'cursor'],

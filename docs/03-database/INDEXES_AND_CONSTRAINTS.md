@@ -11,9 +11,6 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 ### 1.1 Separation of duties and roles
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-01 | `receipt_record` | `checker_user_id IS NULL OR checker_user_id <> maker_user_id` | CHECK | ✔ | No self-approval |
-| C-02 | `report_version` | Same as C-01 | CHECK | ✔ | No self-approval |
-| C-03 | `label_print` | `approved_by_user_id IS NULL OR approved_by_user_id <> printed_by_user_id` | CHECK | ✔ | Reprint approved by a different person |
 | C-04 | `md_change_set` | `approved_by_user_id IS NULL OR approved_by_user_id <> prepared_by_user_id` | CHECK | ✔ | Four-eyes on master data |
 | C-05 | `membership_role` | Partial unique (`membership_id`) WHERE role is a lab role AND `revoked_at IS NULL` | UNIQUE | ✔ | One lab role per user per lab |
 | C-06 | `membership_role` | `trg_role_matches_org_type` | TRG | ✔ | No customer role on a lab org, and so on |
@@ -55,12 +52,11 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 ### 1.4 Custody and reports
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-23 | `package` | Unique (`short_code`), never reused | UNIQUE | ✔ | Unambiguous lookup, also for voided labels (C-09 of the review) |
 | C-24 | `qr_signing_key` | Partial unique (`purpose`) WHERE `status = 'ACTIVE'`; unique (`key_id`) | UNIQUE | ✔ | One signing key per purpose |
-| C-50 | `custody_event` | Partial unique (`device_id`, `client_seq`) WHERE both set | UNIQUE | ✔ | An offline scan is recorded once |
-| C-51 | `receipt_record` | Decision, checker and `decided_at` all set or all null; APPROVED or HOLD_CONFIRMED ⇒ `lab_sample_id`; `discrepancy_flag` ⇒ notes; counts ≥ 0 | CHECK | ✔ | State consistency |
-| C-52 | `receipt_record` | Trigger: no change after `decided_at` is set | TRG | ✔ | Decided receipts are frozen |
-| C-53 | `hold_case` | Partial unique (`booking_id`) WHERE status is OPEN or ESCALATED | UNIQUE | | One open hold |
+| C-50 | `custody_event` | Partial unique (`device_id`, `client_seq`) WHERE both set | UNIQUE | ✔ | An offline event is recorded once |
+| C-51 | `intake` | ACCEPTED ⇒ every checklist item true; AWAITING_CONSENT ⇒ notes and `consent_due_at`; REJECTED ⇒ reason; decision and its time set together; count ≥ 0 | CHECK | ✔ | State consistency |
+| C-52 | `intake` | Trigger: what the lab recorded never changes; the customer's answer is added once | TRG | ✔ | Recorded intakes are frozen |
+| C-53 | `intake` | Partial unique (`booking_id`) WHERE awaiting consent | UNIQUE | | One open deviation |
 | C-21 | `report` | Partial unique (`ulr_no`) WHERE not null; unique (`lab_site_id`, `report_no`) WHERE not null | UNIQUE | ✔ | ULR uniqueness. The ULR lives on `report`, so amendments keep it. |
 | C-22 | `report_version` | Partial unique (`report_id`) WHERE status in (DRAFT, IN_REVIEW) | UNIQUE | ✔ | One open version |
 | C-54 | `report_version` | Partial unique (`report_id`) WHERE `status = 'RELEASED'` | UNIQUE | ✔ | One current version |

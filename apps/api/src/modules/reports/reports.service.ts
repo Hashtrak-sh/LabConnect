@@ -12,7 +12,6 @@ import {
   getBookingReport,
   getReportVersion,
   isFilesError,
-  type QrMacSigner,
   reportDownloadTarget,
   type ReportVersionCreateInput,
   type ReportVersionView,
@@ -23,8 +22,9 @@ import {
 } from '@labconnect/core';
 import type { Prisma } from '@labconnect/database';
 import { DomainError } from '../../common/domain-error.js';
-import { BOOKING_ENGINE, QR_SIGNER } from '../booking/booking-engine.token.js';
+import { BOOKING_ENGINE } from '../booking/booking-engine.token.js';
 import { CLOCK } from '../platform/platform.providers.js';
+import type { ReviewChecklist } from './reports.dto.js';
 
 type Schemas = components['schemas'];
 export type ReportVersionBody = Schemas['ReportVersion'];
@@ -90,8 +90,8 @@ function requestContextOf(meta: RequestMeta) {
 }
 
 /**
- * Reports (I5-LAB-04, API_CONTRACTS.md §8): the report upload, the Maker's draft, submission
- * (T-19), the Checker's return (T-20) and publication (T-21), the report view and downloads.
+ * Reports (I5-LAB-04, API_CONTRACTS.md §8): the report upload, the draft, submission
+ * (T-19), reopening (T-20) and the signed release (T-21), the report view and downloads.
  * Every query runs as the actor's organisation (`TenantScope.run`); a booking or version outside
  * the actor's organisation or sites is 404. Booking states change only through the booking
  * engine, whose registered report rules write the versions.
@@ -103,23 +103,13 @@ export class ReportsService {
     private readonly files: FileService,
     private readonly audit: AuditService,
     @Inject(BOOKING_ENGINE) private readonly engine: BookingEngine,
-    @Inject(QR_SIGNER) private readonly signer: QrMacSigner,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** Uploads, drafts and submission are the Maker's (`report.submit`). */
-  assertMaker(actor: CurrentActor): void {
-    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_MAKER')) {
-      throw new DomainError('FORBIDDEN', { detail: "Only a Maker of the lab's site does this." });
-    }
-  }
-
-  /** Return and publication are the Checker's (`report.publish`). */
-  assertChecker(actor: CurrentActor): void {
-    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_CHECKER')) {
-      throw new DomainError('FORBIDDEN', {
-        detail: "Only a Checker of the lab's site reviews a report.",
-      });
+  /** Reports are the lab's: preparing (`report.submit`) and signing (`report.release`). */
+  assertLabUser(actor: CurrentActor): void {
+    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_USER')) {
+      throw new DomainError('FORBIDDEN', { detail: "Only a user of the lab's site does this." });
     }
   }
 
@@ -129,7 +119,7 @@ export class ReportsService {
     bookingId: string,
     input: { contentType: string; sizeBytes: number; fileName?: string },
   ): Promise<FileUploadUrlBody> {
-    this.assertMaker(actor);
+    this.assertLabUser(actor);
     let ticket;
     try {
       ticket = await this.scope.run(actor, async (tx) => {
@@ -177,24 +167,24 @@ export class ReportsService {
     };
   }
 
-  /** `createReportVersion`: a DRAFT bound to a received package; the caller is its Maker. */
+  /** `createReportVersion`: a DRAFT bound to a received sample. */
   async create(
     actor: CurrentActor,
     bookingId: string,
     body: ReportVersionCreateInput,
     meta: RequestMeta,
   ): Promise<ReportVersionView> {
-    this.assertMaker(actor);
+    this.assertLabUser(actor);
     return this.scope.run(actor, async (tx) => {
       await getBookingDetail(tx, actor, bookingId);
       const versionId = await createReportVersion(
         tx,
-        { clock: this.clock, signer: this.signer, audit: this.audit },
+        { clock: this.clock, audit: this.audit },
         {
           bookingId,
           actor: {
             userId: actor.userId,
-            role: 'LAB_MAKER',
+            role: 'LAB_USER',
             ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
             ...(actor.orgId !== null && { orgId: actor.orgId }),
           },
@@ -217,24 +207,24 @@ export class ReportsService {
     command:
       | { transitionId: 'T-19' }
       | { transitionId: 'T-20'; comments: string }
-      | { transitionId: 'T-21' },
+      | { transitionId: 'T-21'; reviewChecklist: ReviewChecklist },
     meta: RequestMeta,
   ): Promise<ReportVersionView> {
-    if (command.transitionId === 'T-19') this.assertMaker(actor);
-    else this.assertChecker(actor);
+    this.assertLabUser(actor);
     return this.scope.run(actor, async (tx) => {
       const bookingId = await this.labVersionBooking(tx, actor, reportVersionId);
       const input: Record<string, unknown> = {
         version: { reportVersionId, expectedVersionLock: ifMatch },
       };
       if (command.transitionId === 'T-20') input.comments = command.comments;
+      if (command.transitionId === 'T-21') input.reviewChecklist = command.reviewChecklist;
       await this.engine.transition(tx, {
         bookingId,
         transitionId: command.transitionId,
         actor: {
           kind: 'USER',
           userId: actor.userId,
-          role: command.transitionId === 'T-19' ? 'LAB_MAKER' : 'LAB_CHECKER',
+          role: 'LAB_USER',
           ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
           ...(actor.orgId !== null && { orgId: actor.orgId }),
           labSiteIds: actor.siteIds,
@@ -246,16 +236,16 @@ export class ReportsService {
     });
   }
 
-  /** `getBookingReport`: the lab's Maker and Checker see every version, the customer released ones. */
+  /** `getBookingReport`: the lab sees every version, the customer released ones. */
   async view(actor: CurrentActor, bookingId: string): Promise<ReportViewBody> {
     return this.scope.run(actor, async (tx) => {
       const detail = await getBookingDetail(tx, actor, bookingId);
       if (detail.party === 'customer') {
         return toCustomerReportBody(await getBookingReport(tx, bookingId, { released: true }));
       }
-      if (!actor.roles.includes('LAB_MAKER') && !actor.roles.includes('LAB_CHECKER')) {
+      if (!actor.roles.includes('LAB_USER')) {
         throw new DomainError('FORBIDDEN', {
-          detail: "The report is read by the lab's Maker and Checker.",
+          detail: "The report is read by the lab's user.",
         });
       }
       const view = await getBookingReport(tx, bookingId, { released: false });

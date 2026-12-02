@@ -11,12 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  assertNotSameUser,
-  assertSiteInScope,
-  MembershipRepository,
-  TenantScope,
-} from '@labconnect/core';
+import { assertSiteInScope, MembershipRepository, TenantScope } from '@labconnect/core';
 import { AuthGuard } from '../../src/modules/identity/auth.guard.js';
 import { Authorised } from '../../src/modules/identity/authorised.decorator.js';
 import { CurrentActor } from '../../src/modules/identity/current-actor.js';
@@ -60,7 +55,7 @@ export class GuardProbeController {
 
   @Post('publish')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish' })
+  @Authorised({ permission: 'report.release' })
   publish(@CurrentActor() actor: CurrentActor): ActorSummary {
     return summary(actor);
   }
@@ -111,17 +106,6 @@ export class GuardProbeController {
   site(@CurrentActor() actor: CurrentActor, @Param('siteId') siteId: string): { siteId: string } {
     assertSiteInScope(actor, siteId);
     return { siteId };
-  }
-
-  @Post('approve')
-  @HttpCode(200)
-  @Authorised({ permission: 'receipt.approve' })
-  approve(
-    @CurrentActor() actor: CurrentActor,
-    @Body() body: { makerUserId: string },
-  ): { approvedBy: string } {
-    assertNotSameUser(actor, body.makerUserId);
-    return { approvedBy: actor.userId };
   }
 
   @Authorised({ permission: 'lab.search' })

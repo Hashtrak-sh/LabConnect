@@ -152,7 +152,6 @@ AUTH_JWT_PRIVATE_KEY='$jwt_key'
 AUTH_HASH_SECRET=$(hex 32)
 PAYMENT_PAYLOAD_ENCRYPTION_KEY=$(hex 32)
 PAYMENT_FAKE_WEBHOOK_SECRET=$(hex 32)
-QR_SIGNING_LOCAL_KEY=$(hex 32)
 
 # Garage, the object store of uploaded files (I5-SHR-01). The access key id is Garage's format:
 # GK and 24 hex digits.

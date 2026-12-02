@@ -273,7 +273,7 @@ LabSiteRef:
     name:
       type: string
 
-# --- Bookings, packages and reports ---
+# --- Bookings, samples and reports ---
 
 BookingNo:
   type: string
@@ -282,25 +282,12 @@ BookingNo:
   examples:
     - LC-0000-0000001
 
-QrPayload:
+ReportLookup:
   type: string
-  minLength: 1
-  maxLength: 200
-  description: >-
-    The text of a booking or package QR as decoded by the scanner: `LC1.B.<bookingNo>.<keyId>.<mac>`
-    or `LC1.P.<bookingNo>.<seq>-<total>.<labelVer>.<keyId>.<mac>` (QR_AND_VERIFICATION §1). The MAC
-    is checked server side with KMS `VerifyMac`; a client never verifies it.
+  pattern: ^[0-9A-Za-z/-]{4,40}$
+  description: The ULR printed on a report, or the 16-character code in its QR.
   examples:
-    - LC1.P.LC-0000-0000000.1-2.1.k0.NOT-A-REAL-MAC
-
-PackageShortCode:
-  type: string
-  pattern: ^[0-9A-HJKMNP-TV-Z]{6}$
-  description: >-
-    The 6-character short code printed on a package label (Crockford base32, upper case), for the
-    manual fallback when the QR is missing or unreadable (EC-26).
-  examples:
-    - 0A1B2C
+    - TC123426000000001F
 
 VerificationCode:
   type: string

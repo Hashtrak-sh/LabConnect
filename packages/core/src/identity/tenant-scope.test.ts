@@ -48,7 +48,7 @@ describe('dbContextFor', () => {
       orgId: 'org-c',
       userId: 'user-1',
     });
-    expect(dbContextFor(actor('LAB_CHECKER', 'org-l'))).toEqual({
+    expect(dbContextFor(actor('LAB_USER', 'org-l'))).toEqual({
       kind: 'tenant',
       orgId: 'org-l',
       userId: 'user-1',
@@ -77,7 +77,7 @@ describe('TenantScope refusals before any transaction opens', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it.each(['CUSTOMER_ADMIN', 'LAB_CHECKER', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'] as const)(
+  it.each(['CUSTOMER_ADMIN', 'LAB_USER', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'] as const)(
     'runOnBehalfOf: %s is 403 (OQ-53: PLATFORM_OPS only)',
     async (role) => {
       const { scope, transaction } = scopeWithSpy();

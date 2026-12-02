@@ -91,8 +91,8 @@ export async function rejectAction(
 }
 
 /**
- * `counterBooking` (T-04): another slot and/or more sample per line, and a message; never a
- * price (BR-017). The lines (id, unit, current quantity) travel in hidden fields from the page.
+ * `counterBooking` (T-04): another slot, a price and/or more sample per line, and a message;
+ * never a method. The lines (id, unit, current quantity) travel in hidden fields from the page.
  */
 export async function counterAction(
   _previous: DecisionState,
@@ -109,9 +109,13 @@ export async function counterAction(
   const quantities = Object.fromEntries(
     lines.map((line) => [line.lineId, field(form, `qty:${line.lineId}`)]),
   );
+  const prices = Object.fromEntries(
+    lines.map((line) => [line.lineId, field(form, `price:${line.lineId}`)]),
+  );
   const values: Record<string, string> = {
     slotId: field(form, 'slotId'),
     message: field(form, 'message'),
+    ...Object.fromEntries(Object.entries(prices).map(([id, price]) => [`price:${id}`, price])),
     ...Object.fromEntries(Object.entries(quantities).map(([id, qty]) => [`qty:${id}`, qty])),
   };
   const ready = await prepare(form);
@@ -120,7 +124,7 @@ export async function counterAction(
   if (slotId !== '' && !isUuid(slotId)) return refused('invalid', { values });
   const current = field(form, 'currentSlotId');
   const counter = readCounter(
-    { slotId, message: values.message ?? '', quantities },
+    { slotId, message: values.message ?? '', quantities, prices },
     lines,
     isUuid(current) ? current : null,
   );

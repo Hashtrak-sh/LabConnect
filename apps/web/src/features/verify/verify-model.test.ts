@@ -10,6 +10,7 @@ import {
 describe('verify model', () => {
   it('reads a code typed with spaces, dashes or lower case', () => {
     expect(readVerificationCode('7gq2 x9kd-4m1t rv8b')).toBe('7GQ2X9KD4M1TRV8B');
+    expect(readVerificationCode('tc 1234 26000000001 f')).toBe('TC123426000000001F');
     expect(readVerificationCode('7GQ2X9KD4M1TRV8')).toBeNull();
     expect(readVerificationCode('7GQ2X9KD4M1TRV8U')).toBeNull(); // U is not Crockford base32
   });

@@ -38,9 +38,9 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
       'Typeahead for the anonymous search (FR-DIS-01, contract security: []). Suggests only values on public scope lines and public lab sites, read as an anonymous visitor.',
   },
   {
-    route: 'GET /v1/public/verify/:verificationCode',
+    route: 'GET /v1/public/verify/:code',
     reason:
-      'Public report verification (FR-RPT-08, QR_AND_VERIFICATION §5, contract security: []). A released version verifies with its report numbers, lab site, accreditation, approving Checker and stamped hash only; any other code is NOT_FOUND. Every lookup writes verification_event with a daily-salted IP hash.',
+      'Public report verification (FR-RPT-08, QR_AND_VERIFICATION §5, contract security: []). A released version verifies with its report numbers, lab site, accreditation, signatory and stamped hash only; any other ULR or code is NOT_FOUND.',
   },
   {
     route: 'GET /v1/public/lab-sites/:siteId',

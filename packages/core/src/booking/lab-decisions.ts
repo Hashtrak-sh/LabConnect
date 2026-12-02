@@ -16,8 +16,8 @@ import type { EffectContext, TransitionContext } from './types.js';
 //   default effect schedules `COUNTER_RESPONSE_DUE`; this writes the `counter_offer` row.
 // - T-05 RejectBooking: the engine writes the reason; the hold is released here.
 // The hold is also released when the request expires undecided (T-06), the counter is declined or
-// expires (T-08), the payment window expires (T-10), the sample is not dropped (T-12), and on every
-// cancellation (T-25 to T-28), as the table says for each ("Hold released", "Slot released").
+// expires (T-08), the payment window expires (T-10), the sample is rejected at intake (T-15), and on every
+// cancellation (T-25 to T-27), as the table says for each ("Hold released", "Slot released").
 // A hold is changed only where it is still live (`released_at IS NULL`), and a count moves only when
 // that change happened, so no path can release or confirm the same place twice.
 
@@ -25,20 +25,12 @@ import type { EffectContext, TransitionContext } from './types.js';
 export interface CounterOfferInput {
   proposedSlotId?: string;
   perLineQuantity?: { lineId: string; sampleQty: number; unitCode: string }[];
+  /** A revised price per line, before tax (D-02). */
+  perLinePrice?: { lineId: string; unitPricePaise: number }[];
   message: string;
 }
 
-const RELEASE_ON = [
-  'T-05',
-  'T-06',
-  'T-08',
-  'T-10',
-  'T-12',
-  'T-25',
-  'T-26',
-  'T-27',
-  'T-28',
-] as const;
+const RELEASE_ON = ['T-05', 'T-06', 'T-08', 'T-10', 'T-15', 'T-25', 'T-26', 'T-27'] as const;
 
 function invalid(issues: CoreErrorIssue[]): BookingError {
   return new BookingError('VALIDATION_FAILED', {
@@ -172,11 +164,15 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
     async run(context) {
       const input = counterInput(context);
       const issues: CoreErrorIssue[] = [];
-      if (input.proposedSlotId === undefined && (input.perLineQuantity ?? []).length === 0) {
+      if (
+        input.proposedSlotId === undefined &&
+        (input.perLineQuantity ?? []).length === 0 &&
+        (input.perLinePrice ?? []).length === 0
+      ) {
         issues.push({
           path: 'proposedSlotId',
           code: 'REQUIRED',
-          message: 'Propose another slot, more sample, or both.',
+          message: 'Propose another slot, a revised price, more sample, or a mix.',
         });
       }
       if (input.proposedSlotId !== undefined) {
@@ -255,6 +251,33 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
           seen.add(quantity.lineId.toLowerCase());
         });
       }
+      const prices = input.perLinePrice ?? [];
+      if (prices.length > 0) {
+        const lines = await context.tx.bookingLine.findMany({
+          where: { bookingId: context.booking.id },
+          select: { id: true },
+        });
+        const known = new Set(lines.map((line) => line.id));
+        const seen = new Set<string>();
+        prices.forEach((price, index) => {
+          const path = `perLinePrice[${String(index)}]`;
+          const id = price.lineId.toLowerCase();
+          if (!known.has(id)) {
+            issues.push({
+              path: `${path}.lineId`,
+              code: 'INVALID_VALUE',
+              message: 'A line of this booking.',
+            });
+          } else if (seen.has(id)) {
+            issues.push({
+              path: `${path}.lineId`,
+              code: 'DUPLICATE',
+              message: 'A line may appear once.',
+            });
+          }
+          seen.add(id);
+        });
+      }
       if (issues.length > 0) throw invalid(issues);
     },
   });
@@ -264,7 +287,7 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
     async run(context) {
       const input = counterInput(context);
       const actor = context.command.actor;
-      if (actor.kind !== 'USER') throw new Error('A counter-offer is made by a lab Checker.');
+      if (actor.kind !== 'USER') throw new Error('A counter-offer is made by a lab user.');
       const minutes = await context.services.config.get(
         context.tx,
         BOOKING_CONFIG_KEYS.counterResponseMinutes,
@@ -291,6 +314,13 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
           proposedSlotId: input.proposedSlotId ?? null,
           proposedDropDate: slot?.slotDate ?? null,
           perLineQuantity: quantities.length === 0 ? Prisma.DbNull : quantities,
+          perLinePrice:
+            (input.perLinePrice ?? []).length === 0
+              ? Prisma.DbNull
+              : (input.perLinePrice ?? []).map((price) => ({
+                  lineId: price.lineId.toLowerCase(),
+                  unitPricePaise: price.unitPricePaise,
+                })),
           message: input.message,
           status: 'PENDING',
           expiresAt: addMinutes(context.now, minutes),

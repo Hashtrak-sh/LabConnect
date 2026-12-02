@@ -8,7 +8,7 @@ import { BookingsService, type LabInboxListBody } from './bookings.service.js';
 /**
  * `GET /v1/lab/inbox` (`getLabInbox`, `paths/lab-inbox.yaml`, FR-LAB-01): the bookings of the
  * caller's assigned sites that need the lab, most urgent first. The route needs
- * `lab_inbox.view`; the booking module then lets only a `LAB_MAKER` or `LAB_CHECKER` through, as
+ * `lab_inbox.view`; the booking module then lets only a `LAB_USER` or `LAB_USER` through, as
  * the contract says (403 for any other membership, including Ops, who have no lab sites).
  */
 @Controller('lab/inbox')

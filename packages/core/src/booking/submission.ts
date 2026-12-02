@@ -12,13 +12,14 @@ import { bookingAggregate } from './default-effects.js';
 import type { BookingEngine } from './engine.js';
 import { BookingError } from './errors.js';
 import { labSnapshotOf, type PricedBooking, priceBooking } from './pricing.js';
+import { type SampleInput, writeSamples } from './samples.js';
 import { addMinutes } from './status-columns.js';
 import type { BookingActor, WorkingHoursProvider } from './types.js';
 
 // Submitting and editing a booking (I3-CUS-01): T-01 `SubmitBooking` and T-02 `EditBooking`,
 // both through the booking engine, plus the two reads the booking steps make before submitting
 // (the estimate and the duplicate warning). What the engine does not own is written here, in the
-// same transaction: the priced lines and their snapshots (BR-020), the TRF version, the lab
+// same transaction: the priced lines and their snapshots (BR-020), the samples, the lab
 // snapshot, the slot's soft hold (BR-010, BR-011) and the lab decision timers (BR-012 to BR-014,
 // counted in the site's business hours: OQ-96, decided 2026-11-29).
 
@@ -38,12 +39,12 @@ export interface SubmissionDeps {
   now: Date;
 }
 
-/** The TRF as the API has validated it (`packages/validation`). */
-export interface TrfInput {
-  schemaVersion: string;
-  form: Prisma.InputJsonObject & { itemName: string; batchNo?: string };
+/** What the customer asks for besides the tests (C-01), as the API has validated it. */
+export interface RequestDetails {
+  samples: readonly SampleInput[];
   conformityRequired: boolean;
   decisionRule: string | null;
+  specialInstructions: string | null;
 }
 
 export interface SubmitBookingInput {
@@ -51,9 +52,8 @@ export interface SubmitBookingInput {
   customerSiteId?: string;
   slotId: string;
   preferredDropDate: string;
-  declaredPackageCount: number;
   scopeLineIds: string[];
-  trf: TrfInput;
+  request: RequestDetails;
 }
 
 export type CustomerActor = Extract<BookingActor, { kind: 'USER' }> & { orgId: string };
@@ -131,6 +131,13 @@ async function nextBookingNo(tx: Prisma.TransactionClient, now: Date): Promise<s
   const rows = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('booking_no_seq') AS n`;
   const yymm = istDateKey(now).slice(2, 7).replace('-', '');
   return `LC-${yymm}-${String(rows[0]?.n ?? 0n).padStart(7, '0')}`;
+}
+
+/** The booking's item and batch, as lists show them, are its first sample's. */
+function firstSample(request: RequestDetails): SampleInput {
+  const first = request.samples[0];
+  if (first === undefined) throw invalid('samples', 'At least one sample.');
+  return first;
 }
 
 /** An active site of the organisation, or 422. */
@@ -225,7 +232,7 @@ async function writeLines(
  * T-01: submits a REQUESTED booking for the actor's organisation, who becomes the owner. The
  * checks that need no lock come first (site, lines, slot, customer site); then the organisation's
  * open requests are counted under a per-organisation lock (BR-015); the engine inserts the
- * booking; the lines, TRF version 1 and the soft hold follow (the last place goes to the first to
+ * booking; the lines, the samples and the soft hold follow (the last place goes to the first to
  * commit, BR-011). Returns the new booking's id.
  */
 export async function submitBooking(
@@ -263,19 +270,24 @@ export async function submitBooking(
   const labSnapshot = await labSnapshotOf(tx, priced.labSiteId, firstLine.accreditationId);
   const id = uuidv7(deps.now.getTime());
   const keys = { id, customerOrgId: actor.orgId, labOrgId: priced.labOrgId };
+  const bookingNo = await nextBookingNo(tx, deps.now);
+  const first = firstSample(input.request);
   await deps.engine.submit(tx, {
     actor,
     booking: {
       id,
-      bookingNo: await nextBookingNo(tx, deps.now),
+      bookingNo,
       customerOrgId: actor.orgId,
       ...(input.customerSiteId === undefined ? {} : { customerSiteId: input.customerSiteId }),
       requesterUserId: actor.userId,
       labSiteId: priced.labSiteId,
       labOrgId: priced.labOrgId,
-      itemName: input.trf.form.itemName,
-      batchNo: input.trf.form.batchNo ?? null,
-      declaredPackageCount: input.declaredPackageCount,
+      itemName: first.itemName,
+      batchNo: first.batchNo,
+      declaredPackageCount: input.request.samples.length,
+      conformityRequired: input.request.conformityRequired,
+      decisionRule: input.request.decisionRule,
+      specialInstructions: input.request.specialInstructions,
       slotId: input.slotId,
       preferredDropDate: new Date(`${input.preferredDropDate}T00:00:00Z`),
       subtotalPaise: priced.subtotalPaise,
@@ -287,21 +299,7 @@ export async function submitBooking(
     },
   });
   await writeLines(tx, keys, priced);
-  await tx.trf.create({
-    data: {
-      id: uuidv7(),
-      bookingId: id,
-      customerOrgId: actor.orgId,
-      labOrgId: priced.labOrgId,
-      versionNo: 1,
-      schemaVersion: input.trf.schemaVersion,
-      form: input.trf.form,
-      conformityRequired: input.trf.conformityRequired,
-      decisionRule: input.trf.decisionRule,
-      submittedByUserId: actor.userId,
-      createdByUserId: actor.userId,
-    },
-  });
+  await writeSamples(tx, { ...keys, bookingNo }, input.request.samples, actor.userId);
   await holdPlace(tx, keys, input.slotId, clock.holdUntil, deps.now);
   await scheduleDecisionTimers(deps, tx, id, clock);
   return id;
@@ -311,16 +309,14 @@ export interface EditBookingInput {
   customerSiteId?: string | null;
   slotId?: string;
   preferredDropDate?: string;
-  declaredPackageCount?: number;
   scopeLineIds?: string[];
-  trf?: TrfInput;
+  request?: RequestDetails;
 }
 
 /**
  * T-02: edits a REQUESTED booking (FR-BKG-10, EC-11). The engine checks the state, the actor (owner
  * or Customer Admin) and `If-Match`. Then every line is re-priced at the prices in effect now
- * (BR-020) and the lines replaced, a new TRF version is written (the current form when none is
- * sent), the lab snapshot is taken again, the hold moves when the slot changes (both slots locked
+ * (BR-020) and the lines replaced, the samples are replaced when they are sent, the lab snapshot is taken again, the hold moves when the slot changes (both slots locked
  * in id order), and the lab decision clock restarts.
  */
 export async function editBooking(
@@ -376,31 +372,15 @@ export async function editBooking(
   await tx.bookingLine.deleteMany({ where: { bookingId } });
   await writeLines(tx, keys, priced);
 
-  const currentTrf = await tx.trf.findFirstOrThrow({
-    where: { bookingId, versionNo: booking.currentTrfVersion },
-  });
-  const trf: TrfInput = input.trf ?? {
-    schemaVersion: currentTrf.schemaVersion,
-    form: currentTrf.form as TrfInput['form'],
-    conformityRequired: currentTrf.conformityRequired,
-    decisionRule: currentTrf.decisionRule,
-  };
-  const versionNo = booking.currentTrfVersion + 1;
-  await tx.trf.create({
-    data: {
-      id: uuidv7(),
-      bookingId,
-      customerOrgId: booking.customerOrgId,
-      labOrgId: booking.labOrgId,
-      versionNo,
-      schemaVersion: trf.schemaVersion,
-      form: trf.form,
-      conformityRequired: trf.conformityRequired,
-      decisionRule: trf.decisionRule,
-      submittedByUserId: actor.userId,
-      createdByUserId: actor.userId,
-    },
-  });
+  const { request } = input;
+  if (request !== undefined) {
+    await writeSamples(
+      tx,
+      { ...keys, bookingNo: booking.bookingNo },
+      request.samples,
+      actor.userId,
+    );
+  }
 
   const clock = await decisionClock(deps, tx, booking.labSiteId);
   const firstLine = priced.lines[0];
@@ -409,18 +389,22 @@ export async function editBooking(
     where: { id: bookingId },
     data: {
       ...(input.customerSiteId === undefined ? {} : { customerSiteId: input.customerSiteId }),
-      ...(input.declaredPackageCount === undefined
+      ...(request === undefined
         ? {}
-        : { declaredPackageCount: input.declaredPackageCount }),
-      itemName: trf.form.itemName,
-      batchNo: trf.form.batchNo ?? null,
+        : {
+            itemName: firstSample(request).itemName,
+            batchNo: firstSample(request).batchNo,
+            declaredPackageCount: request.samples.length,
+            conformityRequired: request.conformityRequired,
+            decisionRule: request.decisionRule,
+            specialInstructions: request.specialInstructions,
+          }),
       slotId,
       preferredDropDate: new Date(`${dropDate}T00:00:00Z`),
       subtotalPaise: priced.subtotalPaise,
       gstPaise: priced.gstPaise,
       totalPaise: priced.totalPaise,
       labSnapshot: await labSnapshotOf(tx, booking.labSiteId, firstLine.accreditationId),
-      currentTrfVersion: versionNo,
       labDecisionDueAt: clock.due,
     },
   });

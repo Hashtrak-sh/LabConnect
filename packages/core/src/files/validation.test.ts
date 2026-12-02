@@ -83,7 +83,7 @@ describe('validateContent', () => {
   it('passes an image by magic bytes alone', () => {
     expect(
       validateContent({
-        purpose: 'RECEIPT_PHOTO',
+        purpose: 'INTAKE_PHOTO',
         declaredContentType: CONTENT_TYPES.jpeg,
         declaredSizeBytes: JPEG_BYTES.byteLength,
         bytes: JPEG_BYTES,

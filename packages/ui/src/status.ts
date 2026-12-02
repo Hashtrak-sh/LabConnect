@@ -21,7 +21,7 @@ export const BOOKING_STATUS_STYLES: Readonly<Record<BookingStatus, StatusStyle>>
   ACCEPTED: { tone: 'warning', icon: 'alert' },
   PAID: { tone: 'success', icon: 'check' },
   HANDOVER_SET: { tone: 'warning', icon: 'alert' },
-  SAMPLE_RECORDED: { tone: 'info', icon: 'clock' },
+  SHIPPED: { tone: 'info', icon: 'clock' },
   ON_HOLD: { tone: 'warning', icon: 'alert' },
   RECEIVED: { tone: 'info', icon: 'clock' },
   UNDER_TEST: { tone: 'info', icon: 'clock' },
@@ -32,7 +32,7 @@ export const BOOKING_STATUS_STYLES: Readonly<Record<BookingStatus, StatusStyle>>
   REJECTED: { tone: 'neutral', icon: 'x' },
   EXPIRED: { tone: 'neutral', icon: 'x' },
   EXPIRED_UNPAID: { tone: 'neutral', icon: 'x' },
-  NO_SHOW: { tone: 'neutral', icon: 'x' },
+  INTAKE_REJECTED: { tone: 'danger', icon: 'x' },
   CANCELLED: { tone: 'neutral', icon: 'x' },
 };
 

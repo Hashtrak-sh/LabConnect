@@ -5,13 +5,14 @@ import { Authorised } from '../identity/authorised.decorator.js';
 import { CurrentActor } from '../identity/current-actor.js';
 import { requireBookingId } from './bookings.dto.js';
 import { type BookingHandoverBody, HandoverService } from './handover.service.js';
-import type { LabelFormat } from './labels-pdf.js';
+import type { SlipFormat } from './slips-pdf.js';
 
 const FORMATS = new Set<string>(['A4', 'THERMAL_50x25']);
 
 /**
- * The handover of a paid booking (I4-CUS-01, `paths/bookings.yaml`): `getBookingHandover` and
- * `getBookingLabels`. Who: `handover.view` and `label.print` (ROLES_AND_PERMISSIONS §2); a
+ * The delivery of a paid booking (F-01, F-04, `paths/bookings.yaml`): `getBookingHandover` and
+ * `getBookingSlips`. Who: `handover.view`, and for the slips the parties that handle the sample
+ * (`dispatch.record`, `intake.record`, ROLES_AND_PERMISSIONS §2); a
  * requester only on their own booking, a lab member only at the booking's site.
  */
 @Controller('bookings')
@@ -30,9 +31,9 @@ export class HandoverController {
     return body;
   }
 
-  @Get(':id/labels.pdf')
-  @Authorised({ permission: 'label.print' })
-  async getBookingLabels(
+  @Get(':id/slips.pdf')
+  @Authorised({ anyPermission: ['dispatch.record', 'intake.record'] })
+  async getBookingSlips(
     @Param('id') id: string,
     @Query() query: Record<string, unknown>,
     @CurrentActor() actor: CurrentActor,
@@ -40,15 +41,15 @@ export class HandoverController {
   ): Promise<StreamableFile> {
     const bookingId = requireBookingId(id);
     const format = parseFormat(query);
-    const { bookingNo, pdf } = await this.handover.labels(actor, bookingId, format);
+    const { bookingNo, pdf } = await this.handover.slips(actor, bookingId, format);
     response.setHeader('Content-Type', 'application/pdf');
-    response.setHeader('Content-Disposition', `attachment; filename="labels-${bookingNo}.pdf"`);
+    response.setHeader('Content-Disposition', `attachment; filename="slips-${bookingNo}.pdf"`);
     response.setHeader('Cache-Control', 'no-store');
     return new StreamableFile(Buffer.from(pdf));
   }
 }
 
-function parseFormat(query: Record<string, unknown>): LabelFormat {
+function parseFormat(query: Record<string, unknown>): SlipFormat {
   const issues = Object.keys(query)
     .filter((field) => field !== 'format')
     .map((path) => ({ path, code: 'UNKNOWN_FIELD', message: 'This parameter is not allowed.' }));
@@ -62,5 +63,5 @@ function parseFormat(query: Record<string, unknown>): LabelFormat {
       errors: issues,
     });
   }
-  return format as LabelFormat;
+  return format as SlipFormat;
 }

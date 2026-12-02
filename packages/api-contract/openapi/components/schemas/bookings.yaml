@@ -42,7 +42,6 @@ BookingTransitionId:
     - T-25
     - T-26
     - T-27
-    - T-28
 
 BookingLineRef:
   type: object
@@ -66,66 +65,107 @@ BookingLineRefs:
   items:
     $ref: '#/BookingLineRef'
 
-BookingTrfInput:
+BookingSampleInput:
   type: object
-  description: >-
-    The test request form (FR-BKG-02). `form` is validated against the Zod schema of
-    `schemaVersion` in `packages/validation` (for example item, grade, batch, manufacturing date,
-    sample condition, special instructions, report name and address, GSTIN); the contract does
-    not repeat it. `form.itemName` and `form.batchNo` are copied to the booking for search and the
-    duplicate check.
+  description: One physical sample (C-01). Batch and hazard class are mandatory.
   required:
-    - schemaVersion
-    - form
-    - conformityRequired
+    - itemName
+    - batchNo
+    - quantityText
+    - hazardClass
   additionalProperties: false
   properties:
-    schemaVersion:
+    itemName:
       type: string
-      pattern: ^trf\.v[0-9]+$
-      examples:
-        - trf.v1
-    form:
-      type: object
-      additionalProperties: true
-    conformityRequired:
-      type: boolean
-      description: Whether a statement of conformity is required.
-    decisionRule:
+      minLength: 1
+      maxLength: 200
+    materialGrade:
       type:
         - string
         - 'null'
-      maxLength: 2000
-      description: The decision rule, when a statement of conformity is required.
+      maxLength: 100
+    batchNo:
+      type: string
+      minLength: 1
+      maxLength: 100
+    quantityText:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: Quantity as the customer writes it, for example "3 bars of 1 m".
+    container:
+      type:
+        - string
+        - 'null'
+      maxLength: 200
+    hazardClass:
+      $ref: './enums.yaml#/HazardClass'
+    retentionPreference:
+      description: Default `DISPOSE`.
+      $ref: './enums.yaml#/RetentionPreference'
 
-BookingTrf:
+BookingSample:
   type: object
-  description: The current version of the test request form. Each edit (T-02) adds a version.
+  description: A sample of the booking. `sampleRef` is printed on its slip.
   required:
-    - versionNo
-    - schemaVersion
-    - form
-    - conformityRequired
-    - decisionRule
-    - submittedAt
+    - id
+    - seqNo
+    - sampleRef
+    - itemName
+    - materialGrade
+    - batchNo
+    - quantityText
+    - container
+    - hazardClass
+    - retentionPreference
+    - labSampleId
+    - condition
+    - status
+    - receivedAt
   additionalProperties: false
   properties:
-    versionNo:
+    id:
+      $ref: './common.yaml#/Uuid'
+    seqNo:
       type: integer
       minimum: 1
-    schemaVersion:
+    sampleRef:
       type: string
-    form:
-      type: object
-      additionalProperties: true
-    conformityRequired:
-      type: boolean
-    decisionRule:
+      examples:
+        - LC-0000-0000001-S1
+    itemName:
+      type: string
+    materialGrade:
       type:
         - string
         - 'null'
-    submittedAt:
-      $ref: './common.yaml#/Timestamp'
+    batchNo:
+      type: string
+    quantityText:
+      type: string
+    container:
+      type:
+        - string
+        - 'null'
+    hazardClass:
+      $ref: './enums.yaml#/HazardClass'
+    retentionPreference:
+      $ref: './enums.yaml#/RetentionPreference'
+    labSampleId:
+      description: The lab's own id, assigned at intake (G-04).
+      type:
+        - string
+        - 'null'
+    condition:
+      type:
+        - string
+        - 'null'
+    status:
+      $ref: './enums.yaml#/SampleStatus'
+    receivedAt:
+      oneOf:
+        - $ref: './common.yaml#/Timestamp'
+        - type: 'null'
 
 BookingCreate:
   type: object
@@ -136,9 +176,9 @@ BookingCreate:
     - labSiteId
     - slotId
     - preferredDropDate
-    - declaredPackageCount
     - lines
-    - trf
+    - samples
+    - conformityRequired
   additionalProperties: false
   properties:
     labSiteId:
@@ -151,15 +191,28 @@ BookingCreate:
       $ref: './common.yaml#/Uuid'
     preferredDropDate:
       $ref: './common.yaml#/Date'
-    declaredPackageCount:
-      type: integer
-      minimum: 1
-      maximum: 50
-      description: Number of packages the customer will drop. One package QR is issued for each.
     lines:
       $ref: '#/BookingLineRefs'
-    trf:
-      $ref: '#/BookingTrfInput'
+    samples:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items:
+        $ref: '#/BookingSampleInput'
+    conformityRequired:
+      type: boolean
+      description: Whether a statement of conformity is required.
+    decisionRule:
+      type:
+        - string
+        - 'null'
+      maxLength: 2000
+      description: The decision rule, when a statement of conformity is required.
+    specialInstructions:
+      type:
+        - string
+        - 'null'
+      maxLength: 2000
     onBehalfOf:
       $ref: '#/BookingOnBehalfOf'
   examples:
@@ -167,17 +220,16 @@ BookingCreate:
       customerSiteId: 01930000-0000-7000-8000-000000000002
       slotId: 01930000-0000-7000-8000-000000000003
       preferredDropDate: '2026-12-03'
-      declaredPackageCount: 2
       lines:
         - scopeLineId: 01930000-0000-7000-8000-000000000004
         - scopeLineId: 01930000-0000-7000-8000-000000000005
-      trf:
-        schemaVersion: trf.v1
-        form:
-          itemName: Example TMT bar
+      samples:
+        - itemName: Example TMT bar
           batchNo: B-0000
-        conformityRequired: true
-        decisionRule: Simple acceptance
+          quantityText: 3 bars of 1 m
+          hazardClass: NONE
+      conformityRequired: true
+      decisionRule: Simple acceptance
 
 BookingOnBehalfOf:
   type: object
@@ -202,9 +254,8 @@ BookingUpdate:
   type: object
   description: >-
     Edits a `REQUESTED` booking (T-02, EC-11). Listed fields replace the current ones; `lines`
-    replaces the whole set. The lab site cannot change: cancel and rebook instead. Every edit
-    writes a new TRF version (the current form when `trf` is absent), re-snapshots every line
-    against the price list in effect now (BR-020) and restarts the lab decision SLA.
+    and `samples` replace the whole set (`samples` goes with `conformityRequired`). The lab site cannot change: cancel and rebook instead. Every edit
+    re-snapshots every line at the prices in effect now (BR-020) and restarts the lab decision SLA.
   minProperties: 1
   additionalProperties: false
   properties:
@@ -216,14 +267,28 @@ BookingUpdate:
       $ref: './common.yaml#/Uuid'
     preferredDropDate:
       $ref: './common.yaml#/Date'
-    declaredPackageCount:
-      type: integer
-      minimum: 1
-      maximum: 50
     lines:
       $ref: '#/BookingLineRefs'
-    trf:
-      $ref: '#/BookingTrfInput'
+    samples:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items:
+        $ref: '#/BookingSampleInput'
+    conformityRequired:
+      type: boolean
+      description: Whether a statement of conformity is required.
+    decisionRule:
+      type:
+        - string
+        - 'null'
+      maxLength: 2000
+      description: The decision rule, when a statement of conformity is required.
+    specialInstructions:
+      type:
+        - string
+        - 'null'
+      maxLength: 2000
 
 BookingLineSnapshot:
   type: object
@@ -583,12 +648,25 @@ BookingCounterLineQuantity:
       description: A UNIT node code; the line's snapshot unit.
       $ref: './common.yaml#/NodeCode'
 
+BookingCounterLinePrice:
+  type: object
+  description: A revised price for one line, before sample preparation and GST (D-02).
+  required:
+    - lineId
+    - unitPrice
+  additionalProperties: false
+  properties:
+    lineId:
+      $ref: './common.yaml#/Uuid'
+    unitPrice:
+      $ref: './common.yaml#/Money'
+
 BookingCounterCreate:
   type: object
   description: >-
-    A counter-offer (T-04): a different slot and/or more sample quantity, never a price or a
-    method (BR-017, CD-08). At least one of `proposedSlotId` and `perLineQuantity` is required
-    (422 `VALIDATION_FAILED` otherwise).
+    A counter-offer (T-04): a different slot, a revised price and/or more sample quantity, never a
+    method (D-02). At least one of `proposedSlotId`, `perLinePrice` and `perLineQuantity` is
+    required (422 `VALIDATION_FAILED` otherwise).
   required:
     - message
   additionalProperties: false
@@ -602,6 +680,12 @@ BookingCounterCreate:
       maxItems: 100
       items:
         $ref: '#/BookingCounterLineQuantity'
+    perLinePrice:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: '#/BookingCounterLinePrice'
     message:
       type: string
       minLength: 1
@@ -617,12 +701,13 @@ BookingCounterCreate:
 
 BookingCounterOffer:
   type: object
-  description: The latest counter-offer on the booking (`counter_offer`). It has no price, by design (CD-08).
+  description: The latest counter-offer on the booking (`counter_offer`).
   required:
     - id
     - status
     - proposedSlot
     - perLineQuantity
+    - perLinePrice
     - message
     - expiresAt
     - createdAt
@@ -641,6 +726,10 @@ BookingCounterOffer:
       type: array
       items:
         $ref: '#/BookingCounterLineQuantity'
+    perLinePrice:
+      type: array
+      items:
+        $ref: '#/BookingCounterLinePrice'
     message:
       type: string
     expiresAt:
@@ -649,49 +738,6 @@ BookingCounterOffer:
     createdAt:
       $ref: './common.yaml#/Timestamp'
     respondedAt:
-      oneOf:
-        - $ref: './common.yaml#/Timestamp'
-        - type: 'null'
-
-BookingHoldCase:
-  type: object
-  description: >-
-    The discrepancy the Checker confirmed (T-15) and the customer's decision (`hold_case`). The
-    customer decides within the window (BR-046); without a decision it is escalated to Ops and
-    never cancelled automatically (BR-047).
-  required:
-    - id
-    - status
-    - reason
-    - details
-    - dueAt
-    - decision
-    - decidedAt
-    - escalatedAt
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    status:
-      $ref: './enums.yaml#/HoldStatus'
-    reason:
-      description: A node of the HOLD_REASON taxonomy.
-      $ref: './common.yaml#/CodeName'
-    details:
-      type:
-        - string
-        - 'null'
-    dueAt:
-      $ref: './common.yaml#/Timestamp'
-    decision:
-      oneOf:
-        - $ref: './enums.yaml#/HoldDecision'
-        - type: 'null'
-    decidedAt:
-      oneOf:
-        - $ref: './common.yaml#/Timestamp'
-        - type: 'null'
-    escalatedAt:
       oneOf:
         - $ref: './common.yaml#/Timestamp'
         - type: 'null'
@@ -819,7 +865,7 @@ BookingRatingCreate:
   type: object
   description: >-
     The direction comes from the caller's side of the booking, never from the request: the
-    customer rates the lab, the lab's Checker rates the customer (privately).
+    customer rates the lab, the lab's user rates the customer (privately).
   required:
     - scoreOverall
   additionalProperties: false
@@ -857,9 +903,11 @@ BookingCommon:
     - batchNo
     - slot
     - preferredDropDate
-    - declaredPackageCount
     - lines
-    - trf
+    - samples
+    - conformityRequired
+    - decisionRule
+    - specialInstructions
     - attachments
     - subtotal
     - gst
@@ -876,7 +924,7 @@ BookingCommon:
     - deviationNoted
     - deviationNotes
     - counterOffer
-    - holdCase
+    - intake
     - cancellation
     - rejection
     - frozen
@@ -912,16 +960,24 @@ BookingCommon:
         - type: 'null'
     preferredDropDate:
       $ref: './common.yaml#/Date'
-    declaredPackageCount:
-      type: integer
-      minimum: 1
-      maximum: 50
     lines:
       type: array
       items:
         $ref: '#/BookingLine'
-    trf:
-      $ref: '#/BookingTrf'
+    samples:
+      type: array
+      items:
+        $ref: '#/BookingSample'
+    conformityRequired:
+      type: boolean
+    decisionRule:
+      type:
+        - string
+        - 'null'
+    specialInstructions:
+      type:
+        - string
+        - 'null'
     attachments:
       type: array
       items:
@@ -974,7 +1030,7 @@ BookingCommon:
         - type: 'null'
     deviationNoted:
       type: boolean
-      description: Set when the customer chose to proceed with a sample on hold (T-16, EC-33).
+      description: Set when the customer chose to proceed despite a deviation (T-16, EC-33).
     deviationNotes:
       type:
         - string
@@ -984,10 +1040,10 @@ BookingCommon:
       oneOf:
         - $ref: '#/BookingCounterOffer'
         - type: 'null'
-    holdCase:
-      description: The latest hold case, if the booking has been on hold.
+    intake:
+      description: The lab's latest intake, once the sample has arrived.
       oneOf:
-        - $ref: '#/BookingHoldCase'
+        - $ref: './custody.yaml#/Intake'
         - type: 'null'
     cancellation:
       oneOf:
@@ -1085,7 +1141,7 @@ BookingForLab:
   type: object
   description: >-
     A booking as a member of the lab organisation sees it (assigned sites only, RR-3). It carries
-    nothing about the customer beyond the organisation's display name and the TRF: no requester,
+    nothing about the customer beyond the organisation's display name and the samples: no requester,
     customer site, contact or finance data.
   allOf:
     - $ref: '#/BookingCommon'
@@ -1238,26 +1294,6 @@ BookingCancelRequest:
       type: string
       maxLength: 2000
 
-BookingHoldDecisionRequest:
-  type: object
-  description: >-
-    `PROCEED` (T-16), `REPLACE` (no state change; the lab then records the replacement or top-up,
-    T-17) or `CANCEL` (T-27, which needs `reasonCode`).
-  required:
-    - decision
-  additionalProperties: false
-  properties:
-    decision:
-      $ref: './enums.yaml#/HoldDecision'
-    reasonCode:
-      description: >-
-        Required for `CANCEL` and refused with any other decision (422 `VALIDATION_FAILED`). A
-        node code of the CANCELLATION_REASON taxonomy.
-      $ref: './common.yaml#/NodeCode'
-    notes:
-      type: string
-      maxLength: 2000
-
 BookingStartTestingRequest:
   type: object
   required:
@@ -1297,48 +1333,11 @@ BookingLineStatusChange:
       minLength: 1
       maxLength: 2000
 
-BookingHandoverPackage:
-  type: object
-  description: >-
-    A package label of the booking (current label versions only; voided labels are left out). The
-    QR payload carries ids and a signature only (QR_AND_VERIFICATION.md §1).
-  required:
-    - id
-    - seqNo
-    - totalPackages
-    - isTopUp
-    - shortCode
-    - labelVersion
-    - status
-    - qrPayload
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    seqNo:
-      type: integer
-      minimum: 1
-    totalPackages:
-      type: integer
-      minimum: 1
-    isTopUp:
-      type: boolean
-      description: A top-up package for a booking on hold (EC-34).
-    shortCode:
-      $ref: './common.yaml#/PackageShortCode'
-    labelVersion:
-      type: integer
-      minimum: 1
-    status:
-      $ref: './enums.yaml#/PackageStatus'
-    qrPayload:
-      $ref: './common.yaml#/QrPayload'
-
 BookingHandover:
   type: object
   description: >-
-    Self-drop instructions and the QR list (FR-LOG-02, FR-LOG-03, FR-LOG-04). Both parties see the
-    same handover. Self-drop only: there is no pickup or transport (CD-10).
+    Delivery instructions, the samples and how they were sent (F-01, F-03, F-04). Both parties see
+    the same handover. The customer delivers or uses their own courier: there is no pickup.
   required:
     - bookingId
     - bookingNo
@@ -1350,8 +1349,8 @@ BookingHandover:
     - slot
     - preferredDropDate
     - dropDeadlineAt
-    - bookingQrPayload
-    - packages
+    - samples
+    - dispatch
   additionalProperties: false
   properties:
     bookingId:
@@ -1382,16 +1381,17 @@ BookingHandover:
     preferredDropDate:
       $ref: './common.yaml#/Date'
     dropDeadlineAt:
-      description: End of the slot's day plus the lab's allowance (BR-040). No-show follows after the grace period (BR-041).
+      description: End of the slot's day plus the lab's allowance (BR-040). The arrival watch follows after the grace (F-06).
       $ref: './common.yaml#/Timestamp'
-    bookingQrPayload:
-      type: string
-      examples:
-        - LC1.B.LC-0000-0000001.k0.FAKEMAC
-    packages:
+    samples:
       type: array
       items:
-        $ref: '#/BookingHandoverPackage'
+        $ref: '#/BookingSample'
+    dispatch:
+      description: The latest dispatch, once the customer has recorded one.
+      oneOf:
+        - $ref: './custody.yaml#/Dispatch'
+        - type: 'null'
 
 BookingTimelineEntryKind:
   type: string
@@ -1403,9 +1403,8 @@ BookingTimelineEntry:
   type: object
   description: >-
     One status change or custody event. Redacted per party: `actorName` is given only for actors
-    of the caller's own organisation (OQ-29); `clockSkewFlag` only to the lab; scan rejections and
-    manual look-ups (`SCAN_REJECTED`, `MANUAL_LOOKUP`) only to the lab. Device ids, scan details
-    and photos are never part of the timeline.
+    of the caller's own organisation (OQ-29); `clockSkewFlag` only to the lab; `REPORT_BOUND` only to the
+    lab. Device ids, details and photos are never part of the timeline.
   required:
     - id
     - kind
@@ -1414,7 +1413,6 @@ BookingTimelineEntry:
     - fromStatus
     - toStatus
     - custodyEventType
-    - packageSeqNo
     - actorParty
     - actorRole
     - actorName
@@ -1448,12 +1446,6 @@ BookingTimelineEntry:
       oneOf:
         - $ref: './enums.yaml#/CustodyEventType'
         - type: 'null'
-    packageSeqNo:
-      description: For a custody event about one package.
-      type:
-        - integer
-        - 'null'
-      minimum: 1
     actorParty:
       $ref: './enums.yaml#/PartyType'
     actorRole:

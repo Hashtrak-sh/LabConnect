@@ -63,7 +63,7 @@ describe('tenant isolation on the booking routes', () => {
   it("GET /bookings/{id} with another lab's booking: 404, like an unknown id", async () => {
     await expectIsolated({
       route: 'GET /v1/bookings/:id',
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: bookingOfB,
       request: read(bookingOfB),
@@ -85,7 +85,7 @@ describe('tenant isolation on the booking routes', () => {
         ...(body !== undefined && { body }),
       });
     return {
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: bookingOfB,
       request: call(bookingOfB),
@@ -146,7 +146,7 @@ describe('tenant isolation on the booking routes', () => {
     const call = (id: string) => (client: Client) =>
       client.call('patch', `/v1/bookings/${id}`, {
         headers: { 'If-Match': '"0"' },
-        body: { declaredPackageCount: 2 },
+        body: { preferredDropDate: '2026-12-02' },
       });
     await expectIsolated({
       route: 'PATCH /v1/bookings/:id',
@@ -193,7 +193,7 @@ describe('tenant isolation on the booking routes', () => {
       expectOwn: [ownOfA, atSecondSite],
     });
     await expectListExcludes({
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       request: (client) => client.get('/v1/bookings?limit=100'),
       extract: (body) => (body as { data: { id: string }[] }).data.map((row) => row.id),

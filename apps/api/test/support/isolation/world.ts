@@ -134,7 +134,7 @@ export async function buildWorld(t: IdentityApp): Promise<World> {
     });
     const firstSite = labA.sites[0];
     if (!firstSite) throw new Error('the lab has no site');
-    const siteMakerMembership = await addMember(tx, siteMakerId, labA.organisationId, 'LAB_MAKER', [
+    const siteMakerMembership = await addMember(tx, siteMakerId, labA.organisationId, 'LAB_USER', [
       firstSite.id,
     ]);
     return {
@@ -194,8 +194,8 @@ export async function buildWorld(t: IdentityApp): Promise<World> {
       l.organisationId,
       await nameOf(l.organisationId),
       [
-        await person(l.makers[0] ?? '', 'LAB_MAKER', l.organisationId),
-        await person(l.checkers[0] ?? '', 'LAB_CHECKER', l.organisationId),
+        await person(l.users[0] ?? '', 'LAB_USER', l.organisationId),
+        await person(l.users[1] ?? '', 'LAB_USER', l.organisationId),
       ],
       l.sites.map((site) => site.id),
     );
@@ -220,7 +220,7 @@ export async function buildWorld(t: IdentityApp): Promise<World> {
   );
   const inA = await person(created.dualUser, 'CUSTOMER_REQUESTER', customerA.organisationId);
   const inB = await person(created.dualUser, 'CUSTOMER_REQUESTER', customerB.organisationId);
-  const siteMaker = await person(created.siteMakerId, 'LAB_MAKER', labA.organisationId);
+  const siteMaker = await person(created.siteMakerId, 'LAB_USER', labA.organisationId);
 
   const byRoleTenants = [customerA, labA, platform];
   return {

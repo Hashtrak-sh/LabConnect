@@ -55,7 +55,7 @@ describe('buildCurrentActor', () => {
   });
 
   it('carries the ids and the session facts, and is immutable', () => {
-    const actor = buildCurrentActor(session(), membership('LAB_MAKER'));
+    const actor = buildCurrentActor(session(), membership('LAB_USER'));
     expect(actor).toMatchObject({
       userId: 'user-1',
       sessionId: 'sid-1',
@@ -69,11 +69,11 @@ describe('buildCurrentActor', () => {
   it('keeps the lab sites of a lab member, once each; an empty list means no site', () => {
     const withSites = buildCurrentActor(
       session(),
-      membership('LAB_MAKER', { siteIds: ['site-a', 'site-b', 'site-a'] }),
+      membership('LAB_USER', { siteIds: ['site-a', 'site-b', 'site-a'] }),
     );
     expect(withSites.siteIds).toEqual(['site-a', 'site-b']);
     expect(withSites.allSites).toBe(false);
-    expect(buildCurrentActor(session(), membership('LAB_MAKER')).siteIds).toEqual([]);
+    expect(buildCurrentActor(session(), membership('LAB_USER')).siteIds).toEqual([]);
   });
 
   it('gives sites to nobody but a lab member, and "all sites" to platform staff only', () => {
@@ -92,13 +92,13 @@ describe('buildCurrentActor', () => {
     'refuses a membership of a %s organisation with 403',
     (orgStatus) => {
       expect(
-        codeOf(() => buildCurrentActor(session(), membership('LAB_MAKER', { orgStatus }))),
+        codeOf(() => buildCurrentActor(session(), membership('LAB_USER', { orgStatus }))),
       ).toBe('FORBIDDEN');
     },
   );
 
   it('refuses a membership with no role, and drops a role that does not fit the organisation type', () => {
-    expect(codeOf(() => buildCurrentActor(session(), membership('LAB_MAKER', { roles: [] })))).toBe(
+    expect(codeOf(() => buildCurrentActor(session(), membership('LAB_USER', { roles: [] })))).toBe(
       'FORBIDDEN',
     );
     // A platform role on a customer membership grants nothing (the database forbids it, RR-5).
@@ -106,7 +106,7 @@ describe('buildCurrentActor', () => {
       codeOf(() =>
         buildCurrentActor(
           session(),
-          membership('CUSTOMER_ADMIN', { roles: ['PLATFORM_ADMIN', 'LAB_CHECKER'] }),
+          membership('CUSTOMER_ADMIN', { roles: ['PLATFORM_ADMIN', 'LAB_USER'] }),
         ),
       ),
     ).toBe('FORBIDDEN');

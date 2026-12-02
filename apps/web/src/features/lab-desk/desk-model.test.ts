@@ -11,7 +11,7 @@ import {
 } from './desk-model';
 
 const item = (dropDeadlineAt: string | null): InboxItem =>
-  ({ booking: { dropDeadlineAt }, pendingApproval: null, viewerWasMaker: false }) as InboxItem;
+  ({ booking: { dropDeadlineAt }, reportToSign: false }) as InboxItem;
 
 const userWith = (roles: AccessUser['memberships'][number]['roles'] | null): AccessUser => ({
   id: 'u',
@@ -36,8 +36,8 @@ describe('lab desk model', () => {
   });
 
   it('lands lab members on /lab, Ops on /admin/claims, everyone else on /', () => {
-    expect(landingPath(userWith(['LAB_MAKER']))).toBe('/lab');
-    expect(landingPath(userWith(['LAB_CHECKER']))).toBe('/lab');
+    expect(landingPath(userWith(['LAB_USER']))).toBe('/lab');
+    expect(landingPath(userWith(['LAB_USER']))).toBe('/lab');
     expect(landingPath(userWith(['PLATFORM_OPS']))).toBe('/admin/claims');
     expect(landingPath(userWith(['CUSTOMER_ADMIN']))).toBe('/');
     expect(landingPath(userWith(null))).toBe('/');
@@ -75,6 +75,19 @@ describe('lab desk model', () => {
         proposedSlotId: 's2',
         perLineQuantity: [{ lineId: 'l1', sampleQty: 40, unitCode: 'G' }],
         message: 'More please',
+      },
+    });
+    expect(
+      readCounter(
+        { slotId: '', message: 'x', quantities: {}, prices: { l1: '1800.50' } },
+        lines,
+        's1',
+      ),
+    ).toEqual({
+      ok: true,
+      body: {
+        perLinePrice: [{ lineId: 'l1', unitPrice: { amountPaise: 180_050, currency: 'INR' } }],
+        message: 'x',
       },
     });
     // The current slot and no quantity: nothing to propose.

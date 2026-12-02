@@ -45,11 +45,13 @@ model ReportVersion {
   stampedFileId String? @map("stamped_file_id") @db.Uuid
   stampedSha256 Bytes? @map("stamped_sha256")
   boundPackageId String? @map("bound_package_id") @db.Uuid
+  boundSampleId String? @map("bound_sample_id") @db.Uuid
+  reviewChecklist Json? @map("review_checklist")
   bindEventId String? @map("bind_event_id") @db.Uuid
   amendmentReason String? @map("amendment_reason")
-  makerUserId String @map("maker_user_id") @db.Uuid
+  preparedByUserId String @map("prepared_by_user_id") @db.Uuid
   submittedAt DateTime? @map("submitted_at") @db.Timestamptz(6)
-  checkerUserId String? @map("checker_user_id") @db.Uuid
+  signedByUserId String? @map("signed_by_user_id") @db.Uuid
   checkerMfaAt DateTime? @map("checker_mfa_at") @db.Timestamptz(6)
   decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
   reviewComments String? @map("review_comments")
@@ -65,8 +67,8 @@ model ReportVersion {
   originalFile FileObject? @relation("report_version_original_file_id", fields: [originalFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stampedFile FileObject? @relation("report_version_stamped_file_id", fields: [stampedFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   bindEvent CustodyEvent? @relation("report_version_bind_event_id", fields: [bindEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  makerUser AppUser @relation("report_version_maker_user_id", fields: [makerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  checkerUser AppUser? @relation("report_version_checker_user_id", fields: [checkerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  preparedByUser AppUser @relation("report_version_prepared_by_user_id", fields: [preparedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  signedByUser AppUser? @relation("report_version_signed_by_user_id", fields: [signedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   signingKey QrSigningKey? @relation("report_version_signing_key_id", fields: [signingKeyId], references: [keyId], onDelete: Restrict, onUpdate: Restrict)
   supersededByVersion ReportVersion? @relation("report_version_superseded_by_version_id", fields: [supersededByVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("report_version_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -79,6 +81,7 @@ model ReportVersion {
   reportShareLinks ReportShareLink[] @relation("report_share_link_report_version_id_customer_org_id_lab_org_id")
   reportAccessLogs ReportAccessLog[] @relation("report_access_log_report_version_id_customer_org_id_lab_org_id")
   breakGlassGrants BreakGlassGrant[] @relation("break_glass_grant_report_version_id_customer_org_id_lab_org_id")
+  boundSample Sample? @relation("report_version_bound_sample_id_booking_id", fields: [boundSampleId, bookingId], references: [id, bookingId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([reportId, versionNo])
   @@unique([id, bookingId])

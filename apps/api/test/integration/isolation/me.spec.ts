@@ -43,7 +43,7 @@ describe('tenant isolation on /v1/me', () => {
   });
 
   it("GET /me with X-Active-Membership of another tenant's user: 404", async () => {
-    const victim = w.labB.user('LAB_CHECKER').membershipId;
+    const victim = w.labB.user('LAB_USER').membershipId;
     await expectIsolated({
       route: 'GET /v1/me',
       as: admin,

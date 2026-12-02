@@ -2,8 +2,9 @@ import type { components } from '@labconnect/api-contract';
 import type {
   BookingDetail,
   BookingSlotView,
-  BookingHoldCaseView,
+  BookingSampleView,
   BookingRatingView,
+  IntakeView,
   LabSiteContactView,
 } from '@labconnect/core';
 import { CURRENCY, paiseToJson } from '@labconnect/shared';
@@ -47,21 +48,39 @@ function ratingBody(rating: BookingRatingView | null): Schemas['BookingRating'] 
   };
 }
 
-function holdCaseBody(hold: BookingHoldCaseView | null): Schemas['BookingHoldCase'] | null {
-  if (hold === null) return null;
+export function toSampleBody(sample: BookingSampleView): Schemas['BookingSample'] {
+  return { ...sample, receivedAt: isoOrNull(sample.receivedAt) };
+}
+
+export function toIntakeBody(intake: IntakeView): Schemas['Intake'] {
+  // Field by field: who received it (`receivedByUserId`) is the lab's own record.
   return {
-    id: hold.id,
-    status: hold.status,
-    reason: hold.reason,
-    details: hold.details,
-    dueAt: hold.dueAt.toISOString(),
-    decision: hold.decision,
-    decidedAt: isoOrNull(hold.decidedAt),
-    escalatedAt: isoOrNull(hold.escalatedAt),
+    id: intake.id,
+    bookingId: intake.bookingId,
+    versionNo: intake.versionNo,
+    slipRefSeen: intake.slipRefSeen,
+    observedBatchNo: intake.observedBatchNo,
+    actualSampleCount: intake.actualSampleCount,
+    sealIntact: intake.sealIntact,
+    quantitySufficient: intake.quantitySufficient,
+    containerCorrect: intake.containerCorrect,
+    labelLegible: intake.labelLegible,
+    conditionOk: intake.conditionOk,
+    temperatureReading: intake.temperatureReading,
+    outcome: intake.outcome,
+    reason: intake.reason,
+    deviationNotes: intake.deviationNotes,
+    consentDecision: intake.consentDecision,
+    photoFileIds: intake.photoFileIds,
+    receivedAt: intake.receivedAt.toISOString(),
+    consentDueAt: isoOrNull(intake.consentDueAt),
+    consentAt: isoOrNull(intake.consentAt),
+    escalatedAt: isoOrNull(intake.escalatedAt),
+    createdAt: intake.createdAt.toISOString(),
   };
 }
 
-function commonBody(detail: BookingDetail, hold: BookingHoldCaseView | null): BookingCommonBody {
+function commonBody(detail: BookingDetail, intake: IntakeView | null): BookingCommonBody {
   const b = detail.common;
   return {
     id: b.id,
@@ -75,7 +94,6 @@ function commonBody(detail: BookingDetail, hold: BookingHoldCaseView | null): Bo
     batchNo: b.batchNo,
     slot: b.slot === null ? null : toPublicSlotBody(b.slot),
     preferredDropDate: isoDate(b.preferredDropDate),
-    declaredPackageCount: b.declaredPackageCount,
     lines: b.lines.map((line) => ({
       id: line.id,
       lineNo: line.lineNo,
@@ -90,7 +108,10 @@ function commonBody(detail: BookingDetail, hold: BookingHoldCaseView | null): Bo
       status: line.status,
       cancelledReason: line.cancelledReason,
     })),
-    trf: { ...b.trf, submittedAt: b.trf.submittedAt.toISOString() },
+    samples: b.samples.map(toSampleBody),
+    conformityRequired: b.conformityRequired,
+    decisionRule: b.decisionRule,
+    specialInstructions: b.specialInstructions,
     // Attachments come with `createBookingAttachmentUploadUrl`, which is not built yet.
     attachments: [],
     subtotal: money(b.subtotalPaise),
@@ -118,12 +139,16 @@ function commonBody(detail: BookingDetail, hold: BookingHoldCaseView | null): Bo
                 ? null
                 : toPublicSlotBody(b.counterOffer.proposedSlot),
             perLineQuantity: b.counterOffer.perLineQuantity,
+            perLinePrice: b.counterOffer.perLinePrice.map((price) => ({
+              lineId: price.lineId,
+              unitPrice: { amountPaise: price.unitPricePaise, currency: CURRENCY },
+            })),
             message: b.counterOffer.message,
             expiresAt: b.counterOffer.expiresAt.toISOString(),
             createdAt: b.counterOffer.createdAt.toISOString(),
             respondedAt: isoOrNull(b.counterOffer.respondedAt),
           },
-    holdCase: holdCaseBody(hold),
+    intake: intake === null ? null : toIntakeBody(intake),
     cancellation: b.cancellation,
     rejection: b.rejection,
     frozen: b.frozen === null ? null : { ...b.frozen, frozenAt: b.frozen.frozenAt.toISOString() },
@@ -144,12 +169,12 @@ function commonBody(detail: BookingDetail, hold: BookingHoldCaseView | null): Bo
 export function toBookingViewBody(
   detail: BookingDetail,
   extra: {
-    holdCase: BookingHoldCaseView | null;
+    intake: IntakeView | null;
     ownRating: BookingRatingView | null;
     labContact: LabSiteContactView | null;
   },
 ): BookingViewBody {
-  const common = commonBody(detail, extra.holdCase);
+  const common = commonBody(detail, extra.intake);
   if (detail.customer !== null) {
     return {
       ...common,

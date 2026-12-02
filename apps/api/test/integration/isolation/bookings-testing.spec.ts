@@ -52,7 +52,7 @@ describe('tenant isolation on the testing routes', () => {
       });
     await expectIsolated({
       route: 'POST /v1/bookings/:id/start-testing',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: receivedOfB,
       request: call(receivedOfB),
@@ -69,7 +69,7 @@ describe('tenant isolation on the testing routes', () => {
       });
     await expectIsolated({
       route: 'PATCH /v1/bookings/:id/expected-report-date',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: testingOfB,
       request: call(testingOfB),
@@ -92,7 +92,7 @@ describe('tenant isolation on the testing routes', () => {
       });
     await expectIsolated({
       route: 'POST /v1/bookings/:id/lines/:lineId/status',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: [testingOfB, lineOfB],
       request: call(testingOfB),

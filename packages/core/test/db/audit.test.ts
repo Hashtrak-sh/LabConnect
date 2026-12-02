@@ -17,7 +17,7 @@ describe('AuditService and the audit_log grants', () => {
     const entityId = uuid();
     const { id } = await withDbContext(api(), { kind: 'tenant', orgId, userId }, (tx) =>
       audit.record(tx, {
-        actor: { userId, orgId, membershipId: uuid(), role: 'LAB_CHECKER' },
+        actor: { userId, orgId, membershipId: uuid(), role: 'LAB_USER' },
         action: AUDIT_ACTIONS.BOOKING_TRANSITION,
         entityType: 'booking',
         entityId,
@@ -38,7 +38,7 @@ describe('AuditService and the audit_log grants', () => {
     expect(rows.rows[0]).toMatchObject({
       actor_user_id: userId,
       actor_org_id: orgId,
-      actor_role: 'LAB_CHECKER',
+      actor_role: 'LAB_USER',
       action: 'booking.transition',
       entity_type: 'booking',
       entity_id: entityId,

@@ -71,7 +71,7 @@ export type GrantLabMembershipResult =
 /**
  * Gives a user an active membership of a lab organisation with exactly one lab role, assigned to
  * the given sites of that organisation (ROLES_AND_PERMISSIONS RR-2, RR-3, RR-5). Used when Ops
- * approves a lab claim (the first `LAB_CHECKER`); the caller decides who may call it and audits
+ * approves a lab claim (the first `LAB_USER`); the caller decides who may call it and audits
  * the change. It refuses, and writes nothing, when:
  * - the user is not `ACTIVE` (`USER_NOT_ACTIVE`) or is platform staff (`USER_IS_PLATFORM_STAFF`);
  * - the user already holds a lab role anywhere (`HOLDS_LAB_ROLE`): a role not revoked on a
@@ -90,7 +90,7 @@ export async function grantLabMembership(
   input: {
     userId: string;
     organisationId: string;
-    role: 'LAB_MAKER' | 'LAB_CHECKER';
+    role: 'LAB_USER';
     siteIds: readonly string[];
     grantedByUserId: string;
     now: Date;
@@ -106,7 +106,7 @@ export async function grantLabMembership(
   const labRole = await tx.membershipRole.findFirst({
     where: {
       revokedAt: null,
-      role: { in: ['LAB_MAKER', 'LAB_CHECKER'] },
+      role: 'LAB_USER',
       membership: { userId: input.userId, status: { not: 'DEACTIVATED' } },
     },
     select: { id: true },

@@ -19,7 +19,6 @@ export interface TimelineEntry {
   fromStatus: BookingStatus | null;
   toStatus: BookingStatus | null;
   custodyEventType: string | null;
-  packageSeqNo: number | null;
   actorParty: TimelineParty;
   actorRole: RoleCode | null;
   actorName: string | null;
@@ -59,7 +58,6 @@ export async function listBookingStatusEntries(
     fromStatus: row.from_status,
     toStatus: row.to_status,
     custodyEventType: null,
-    packageSeqNo: null,
     actorParty: row.actor_party,
     actorRole: row.actor_role,
     actorName: row.actor_party === viewer ? row.actor_name : null,

@@ -13,9 +13,9 @@ import {
   isBookingStatus,
   isTerminalStatus,
   isTransitionId,
-  PACKAGE_STATE_MACHINE,
+  SAMPLE_STATE_MACHINE,
   PAYMENT_ORDER_STATE_MACHINE,
-  RECEIPT_RECORD_STATE_MACHINE,
+  INTAKE_STATE_MACHINE,
   REPORT_VERSION_STATE_MACHINE,
   type SubStateMachine,
   TERMINAL_BOOKING_STATUSES,
@@ -27,7 +27,7 @@ describe('booking transitions', () => {
   it('list every TransitionId exactly once, in order', () => {
     expect(BOOKING_TRANSITIONS.map((t) => t.id)).toEqual(TRANSITION_IDS);
     expect(TRANSITION_IDS).toEqual(
-      Array.from({ length: 28 }, (_, i) => `T-${String(i + 1).padStart(2, '0')}`),
+      Array.from({ length: 27 }, (_, i) => `T-${String(i + 1).padStart(2, '0')}`),
     );
   });
 
@@ -51,7 +51,7 @@ describe('booking transitions', () => {
       expect(transitionsFrom(status), status).toEqual([]);
     }
     expect([...TERMINAL_BOOKING_STATUSES].sort()).toEqual(
-      ['CANCELLED', 'COMPLETED', 'EXPIRED', 'EXPIRED_UNPAID', 'NO_SHOW', 'REJECTED'].sort(),
+      ['CANCELLED', 'COMPLETED', 'EXPIRED', 'EXPIRED_UNPAID', 'INTAKE_REJECTED', 'REJECTED'].sort(),
     );
   });
 
@@ -85,14 +85,14 @@ describe('booking transitions', () => {
     }
   });
 
-  it('flatten to 33 rows, one per (transition, from-state)', () => {
-    expect(BOOKING_TRANSITION_ROWS).toHaveLength(33);
+  it('flatten to 35 rows, one per (transition, from-state)', () => {
+    expect(BOOKING_TRANSITION_ROWS).toHaveLength(35);
     expect(BOOKING_TRANSITION_ROWS[0]).toEqual({
       transitionId: 'T-01',
       fromStatus: null,
       toStatus: 'REQUESTED',
     });
-    expect(BOOKING_TRANSITION_ROWS.filter((r) => r.transitionId === 'T-27')).toHaveLength(4);
+    expect(BOOKING_TRANSITION_ROWS.filter((r) => r.transitionId === 'T-27')).toHaveLength(3);
   });
 });
 
@@ -111,13 +111,13 @@ describe('canTransition', () => {
         }
       }
     }
-    expect(allowed).toBe(33);
+    expect(allowed).toBe(35);
   });
 
   it('separates transitions that share an edge by id', () => {
-    expect(canTransition('T-27', 'SAMPLE_RECORDED', 'CANCELLED')).toBe(true);
-    expect(canTransition('T-28', 'SAMPLE_RECORDED', 'CANCELLED')).toBe(true);
-    expect(canTransition('T-28', 'ON_HOLD', 'CANCELLED')).toBe(false);
+    expect(canTransition('T-26', 'SHIPPED', 'CANCELLED')).toBe(true);
+    expect(canTransition('T-27', 'ON_HOLD', 'CANCELLED')).toBe(true);
+    expect(canTransition('T-26', 'ON_HOLD', 'CANCELLED')).toBe(false);
     expect(canTransition('T-25', 'HANDOVER_SET', 'CANCELLED')).toBe(false);
   });
 });
@@ -147,7 +147,7 @@ describe('lookups and guards', () => {
     expect(isBookingStatus('PAID')).toBe(true);
     expect(isBookingStatus('IN_TRANSIT')).toBe(false);
     expect(isBookingStatus(1)).toBe(false);
-    expect(isTransitionId('T-28')).toBe(true);
+    expect(isTransitionId('T-27')).toBe(true);
     expect(isTransitionId('T-29')).toBe(false);
     expect(isTransitionId(null)).toBe(false);
   });
@@ -156,8 +156,8 @@ describe('lookups and guards', () => {
 describe('sub-state machines', () => {
   const machines: Record<string, SubStateMachine<string>> = {
     paymentOrder: PAYMENT_ORDER_STATE_MACHINE,
-    package: PACKAGE_STATE_MACHINE,
-    receiptRecord: RECEIPT_RECORD_STATE_MACHINE,
+    sample: SAMPLE_STATE_MACHINE,
+    intake: INTAKE_STATE_MACHINE,
     reportVersion: REPORT_VERSION_STATE_MACHINE,
     bookingLine: BOOKING_LINE_STATE_MACHINE,
   };

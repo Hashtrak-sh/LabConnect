@@ -72,7 +72,7 @@ describe('ROLES_AND_PERMISSIONS.md', () => {
       ...ROLE_CODES.map((role) => describeGrant(PERMISSION_MATRIX[code][role])),
     ]);
     expect(implemented).toEqual(documented);
-    expect(documented).toHaveLength(31);
+    expect(documented).toHaveLength(28);
   });
 
   it('§2: every condition points at a numbered note, and every note has a condition', () => {
@@ -81,7 +81,7 @@ describe('ROLES_AND_PERMISSIONS.md', () => {
       .filter((note) => note !== undefined)
       .map(Number);
     expect(notes).toEqual(Array.from({ length: notes.length }, (_, i) => i + 1));
-    expect(notes.length).toBeGreaterThanOrEqual(11);
+    expect(notes.length).toBe(8);
     const referenced = new Set(Object.values(PERMISSION_CONDITIONS).map((c) => c.note));
     expect([...referenced].sort((a, b) => a - b)).toEqual(notes);
   });

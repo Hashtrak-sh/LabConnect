@@ -332,16 +332,6 @@ describe('one-server kit: the worker and its queues (I4-SHR-01)', () => {
     }
   });
 
-  it('requires the QR key and gives the same one to the API and the worker', () => {
-    expect(lib).toMatch(/for key in [^;]*\bQR_SIGNING_LOCAL_KEY\b[^;]*; do/);
-    expect(makeEnv).toMatch(/^QR_SIGNING_LOCAL_KEY=/m);
-    // The signer refuses a key under 32 characters; the kit refuses it before anything starts.
-    expect(lib).toContain('[[ ${#value} -ge 32 ]] || die "QR_SIGNING_LOCAL_KEY is too short');
-    for (const name of ['api', 'worker']) {
-      expect(service(name), name).toContain('QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}');
-    }
-  });
-
   it('waits for the worker and the queues, and the demo reset empties the queues with the database', () => {
     expect(lib).toMatch(/for svc in [^;]*\belasticmq\b[^;]*\bworker\b[^;]*; do/);
     const reset = scripts.find((s) => s.name === 'reset-demo.sh')?.text ?? '';

@@ -20,7 +20,7 @@ import {
   slotLabel,
   statusLabel,
 } from '@/features/lab-desk/desk-view';
-import { HoldDecisionForm } from '@/features/receipt/ReceiptForms';
+import { ConsentForm } from '@/features/intake/IntakeForms';
 import { type CustomerReportView, loadReport, loadTimeline } from '@/features/report/report-data';
 import { CustomerReport, Timeline } from '@/features/report/report-view';
 import { t } from '@/lib/i18n';
@@ -90,8 +90,8 @@ export default async function BookingPage({
   if (single(query.submitted) === '1') banner = t('book.submitted');
   else if (single(query.edited) === '1') banner = t('book.edited');
   else if (single(query.withdrawn) === '1') banner = t('book.withdrawn');
-  else if (single(query.hold) === 'proceed') banner = t('receipt.holdProceeded');
-  else if (single(query.hold) === 'replace') banner = t('receipt.holdReplacing');
+  else if (single(query.hold) === 'proceed') banner = t('intake.holdProceeded');
+  else if (single(query.hold) === 'replace') banner = t('intake.holdReplacing');
 
   let state: React.ReactNode;
   switch (booking.status) {
@@ -127,44 +127,37 @@ export default async function BookingPage({
       );
       break;
     case 'ON_HOLD': {
-      const hold = booking.holdCase;
-      const open = hold !== null && hold.decision === null;
-      state =
-        hold !== null && hold.decision === 'REPLACE' ? (
-          <Alert tone="info">
-            <p>{t('receipt.holdReplaceWaiting')}</p>
-            {booker && <Link href={`${self}/handover`}>{t('receipt.printNewLabel')}</Link>}
-          </Alert>
-        ) : (
-          <Card className="flex flex-col gap-3 p-4">
-            <h2 className="text-lg font-semibold">{t('receipt.holdHeading')}</h2>
-            {hold !== null && (
-              <>
-                <Alert tone="warning">
-                  {t('receipt.holdDecideBy', { time: formatDateTime(hold.dueAt) })}
-                </Alert>
-                <p>
-                  {t('receipt.holdFound', {
-                    reason: [hold.reason.name, hold.details].filter(Boolean).join(' · '),
-                  })}
-                </p>
-              </>
-            )}
-            {open && booker && (
-              <HoldDecisionForm
-                text={messages.receipt}
-                bookingId={booking.id}
-                etag={etag}
-                initialKey={randomUUID()}
-                reloadHref={self}
-              />
-            )}
-          </Card>
-        );
+      const { intake } = booking;
+      state = (
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-lg font-semibold">{t('intake.holdHeading')}</h2>
+          {intake !== null && (
+            <>
+              <Alert tone="warning">
+                {t('intake.holdDecideBy', { time: deadline(intake.consentDueAt) })}
+              </Alert>
+              <p>
+                {t('intake.holdFound', {
+                  reason: [intake.reason?.name, intake.deviationNotes].filter(Boolean).join(' · '),
+                })}
+              </p>
+            </>
+          )}
+          {booker && (
+            <ConsentForm
+              text={messages.intake}
+              bookingId={booking.id}
+              etag={etag}
+              initialKey={randomUUID()}
+              reloadHref={self}
+            />
+          )}
+        </Card>
+      );
       break;
     }
     case 'HANDOVER_SET':
-    case 'SAMPLE_RECORDED':
+    case 'SHIPPED':
       state = (
         <Alert tone={booking.status === 'HANDOVER_SET' ? 'warning' : 'info'}>
           {booking.status === 'HANDOVER_SET' && (
@@ -176,21 +169,22 @@ export default async function BookingPage({
         </Alert>
       );
       break;
+    case 'INTAKE_REJECTED':
+      state = (
+        <Alert tone="danger">
+          {t('intake.holdFound', {
+            reason: [booking.intake?.reason?.name, booking.intake?.deviationNotes]
+              .filter(Boolean)
+              .join(' · '),
+          })}
+        </Alert>
+      );
+      break;
     case 'EXPIRED_UNPAID':
       state = (
         <Alert tone="info">
           <p className="font-semibold">{t('pay.expiredUnpaidTitle')}</p>
           <p>{t('pay.expiredUnpaidText', { time: deadline(booking.paymentDueAt) })}</p>
-          <Link href={`/book/${booking.labSite.id}`}>{t('pay.bookAgain')}</Link>
-        </Alert>
-      );
-      break;
-    case 'NO_SHOW':
-      state = (
-        <Alert tone="danger">
-          <p className="font-semibold">{t('pay.noShowTitle')}</p>
-          <p>{t('pay.noShowText', { time: deadline(booking.dropDeadlineAt) })}</p>
-          <p>{t('pay.supportNote')}</p>
           <Link href={`/book/${booking.labSite.id}`}>{t('pay.bookAgain')}</Link>
         </Alert>
       );
@@ -235,12 +229,20 @@ export default async function BookingPage({
         cancelHref={self}
         itemName={booking.itemName}
         batchNo={booking.batchNo ?? ''}
-        packages={booking.declaredPackageCount}
-        trfJson={JSON.stringify({
-          schemaVersion: booking.trf.schemaVersion,
-          form: booking.trf.form,
-          conformityRequired: booking.trf.conformityRequired,
-          decisionRule: booking.trf.decisionRule,
+        samples={booking.samples.length}
+        requestJson={JSON.stringify({
+          samples: booking.samples.map((sample) => ({
+            itemName: sample.itemName,
+            materialGrade: sample.materialGrade,
+            batchNo: sample.batchNo,
+            quantityText: sample.quantityText,
+            container: sample.container,
+            hazardClass: sample.hazardClass,
+            retentionPreference: sample.retentionPreference,
+          })),
+          conformityRequired: booking.conformityRequired,
+          decisionRule: booking.decisionRule,
+          specialInstructions: booking.specialInstructions,
         })}
       />
     );
@@ -329,7 +331,7 @@ export default async function BookingPage({
           </div>
           <div>
             <dt className="text-sm text-text-muted">{t('book.packagesFact')}</dt>
-            <dd>{booking.declaredPackageCount}</dd>
+            <dd>{booking.samples.length}</dd>
           </div>
         </dl>
       </Card>

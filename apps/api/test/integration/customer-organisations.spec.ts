@@ -94,7 +94,6 @@ describe('customer sign-up: POST /v1/customer/organisations', () => {
     const rows = await t.owner(async (tx) => ({
       organisation: await tx.organisation.findUniqueOrThrow({ where: { id: organisationId } }),
       privates: await tx.organisationPrivate.count({ where: { organisationId } }),
-      settings: await tx.customerSettings.count({ where: { organisationId } }),
       audit: await tx.auditLog.findMany({
         where: { entityId: organisationId },
         select: { action: true },
@@ -113,7 +112,6 @@ describe('customer sign-up: POST /v1/customer/organisations', () => {
       },
     });
     expect(rows.privates).toBe(1);
-    expect(rows.settings).toBe(1);
     expect(rows.audit).toEqual([{ action: 'organisation.create' }]);
   });
 

@@ -3,7 +3,6 @@ import { withDbContext } from '@labconnect/database';
 import {
   AesGcmSecretCipher,
   FakePaymentGateway,
-  LocalHmacQrSigner,
   PaymentService,
   registerHandoverRules,
   registerDefaultBookingEffects,
@@ -20,7 +19,6 @@ import { type BookingHarness, type Caller, NOW, useBookingHarness } from './book
 
 export const FAKE_SECRET = 'fake-test-secret-0123456789';
 export const HOUR = 3_600_000;
-export const QR_TEST_KEY = 'qr-test-signing-key-0123456789abcdef';
 
 type Rows<T> = Promise<T[]>;
 
@@ -44,7 +42,6 @@ export interface TransactionView {
 /** What the payments tests add to the booking harness. */
 export interface PaymentsExtras {
   gateway: FakePaymentGateway;
-  qrSigner: LocalHmacQrSigner;
   cipher: AesGcmSecretCipher;
   service: PaymentService;
   engine: () => BookingEngine;
@@ -85,11 +82,9 @@ export function usePaymentsHarness(): PaymentsHarness {
   const gateway = new FakePaymentGateway({ clock: h.clock, secret: FAKE_SECRET });
   const cipherKey = randomBytes(32);
   const cipher = new AesGcmSecretCipher(cipherKey);
-  const qrSigner = new LocalHmacQrSigner({ QR_SIGNING_LOCAL_KEY: QR_TEST_KEY });
   const registry = () =>
     registerHandoverRules(
       registerPaymentBookingGuards(registerDefaultBookingEffects(new TransitionRegistry())),
-      { signer: qrSigner },
     );
   const engine = () => h.engine(registry());
   const service = new PaymentService({
@@ -200,7 +195,6 @@ export function usePaymentsHarness(): PaymentsHarness {
   return {
     ...h,
     gateway,
-    qrSigner,
     cipher,
     service,
     engine,

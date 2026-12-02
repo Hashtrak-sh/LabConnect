@@ -3,32 +3,43 @@ import { type ConformityResult, type Prisma, uuidv7 } from '@labconnect/database
 import type { BookingStatus, TransitionId } from '@labconnect/shared';
 import { bookingAggregate } from '../booking/default-effects.js';
 import { BookingError } from '../booking/errors.js';
-import { differentFromMakerGuard } from '../booking/guards.js';
 import type { TransitionRegistry } from '../booking/registry.js';
 import { addMinutes } from '../booking/status-columns.js';
 import type { EffectContext, TransitionContext } from '../booking/types.js';
-import { type QrMacSigner, activeQrKey, crockfordBase32 } from '../custody/qr.js';
-import { parseQrPayload, verifyQrSignature } from '../custody/qr-verify.js';
-import { APPROVAL_SLA_DAYS_KEY } from '../custody/receipts.js';
+import { activeReportKey, crockfordBase32 } from '../custody/qr.js';
 import { AUDIT_ACTIONS, type AuditActor, type AuditService } from '../platform/audit.js';
 import type { Clock } from '../platform/clock.js';
 import { configParsers } from '../platform/config-parameters.js';
 
 /**
- * Reports (I5-LAB-04, FILES_AND_REPORTS.md section 3, BOOKING_STATE_MACHINE.md T-19 to T-21):
+ * Reports (FILES_AND_REPORTS.md section 3, BOOKING_STATE_MACHINE.md T-19 to T-21):
  *
- * - `createReportVersion` (no transition): the Maker's DRAFT, bound to a RECEIVED package of the
- *   booking by its QR (BR-063, a `REPORT_BOUND` custody event), with the uploaded original.
- * - T-19 `SubmitReport` (the version's Maker): IN_REVIEW with a verification code and the
- *   signing key; the worker's stamp job then makes the stamped copy (ADR-014).
- * - T-20 `ReturnReport` (Checker ≠ Maker): RETURNED with the comments; a new DRAFT follows.
- * - T-21 `PublishReport` (Checker ≠ Maker, step-up checked by the route): RELEASED, once the
- *   stamped copy exists; a previously released version is SUPERSEDED.
+ * - `createReportVersion` (no transition): a DRAFT with the uploaded original, bound to a received
+ *   sample. The lab user picks the lab sample id and confirms the booking number and batch they
+ *   see (H-03); a mismatch is refused, so a result cannot land on another sample.
+ * - T-19 `SubmitReport`: IN_REVIEW with a verification code and the report key; the worker's stamp
+ *   job then makes the stamped copy (ADR-014). The ULR must be there by now (H-04).
+ * - T-20 `ReopenReport`: RETURNED with the reason; a new DRAFT follows.
+ * - T-21 `ReleaseReport`: the signatory's review checklist is complete and the stamped copy exists;
+ *   the version is RELEASED and a previously released one is SUPERSEDED.
  *
- * Not built yet (TASK_TRACKER, "Still to do after the journey"): amendments (a version after a
- * release), share links and break-glass. A version is created only while the booking is
- * UNDER_TEST, so an amendment is refused by the state check.
+ * One lab user prepares, reviews and signs (specification of 30 November). The electronic
+ * signature itself (H-05) waits for a provider: until then the signatory is recorded, not signed.
+ *
+ * Not built yet: amendments (a version after a release), share links and break-glass. A version is
+ * created only while the booking is UNDER_TEST, so an amendment is refused by the state check.
  */
+
+export const APPROVAL_SLA_DAYS_KEY = 'lab.approval_sla_business_days';
+
+/** What the signatory confirms before a report is released (H-05). Every item must be true. */
+export const REVIEW_CHECKLIST_ITEMS = [
+  'resultsMatchWorksheet',
+  'methodAndRangeInScope',
+  'sampleIdentityConfirmed',
+  'nablSymbolAndUlrPresent',
+] as const;
+export type ReviewChecklist = Record<(typeof REVIEW_CHECKLIST_ITEMS)[number], boolean>;
 
 export interface ParameterResultInput {
   bookingLineId: string;
@@ -40,14 +51,15 @@ export interface ReportVersionCreateInput {
   reportNo?: string;
   ulrNo?: string | null;
   issueDate: string;
-  bindPackagePayload: string;
+  sampleId: string;
+  confirmedBookingNo: string;
+  confirmedBatchNo: string;
   parameterResults?: readonly ParameterResultInput[];
   amendmentReason?: string;
 }
 
 export interface ReportDeps {
   clock: Clock;
-  signer: QrMacSigner;
   audit: AuditService;
 }
 
@@ -68,6 +80,7 @@ export function newVerificationCode(): string {
 
 interface LockedBooking {
   id: string;
+  booking_no: string;
   status: BookingStatus;
   frozen_at: Date | null;
   customer_org_id: string;
@@ -76,7 +89,7 @@ interface LockedBooking {
 }
 
 /**
- * `createReportVersion`. Call it after the API has shown that the actor is a Maker of the
+ * `createReportVersion`. Call it after the API has shown that the actor is a lab user of the
  * booking's site (`getBookingDetail` as the lab). Returns the new version's id.
  */
 export async function createReportVersion(
@@ -92,7 +105,7 @@ export async function createReportVersion(
   const { body } = input;
   const now = deps.clock.now();
   const rows = await tx.$queryRaw<LockedBooking[]>`
-    SELECT id::text AS id, status::text AS status, frozen_at,
+    SELECT id::text AS id, booking_no, status::text AS status, frozen_at,
            customer_org_id::text AS customer_org_id, lab_org_id::text AS lab_org_id,
            lab_site_id::text AS lab_site_id
       FROM booking WHERE id = ${input.bookingId}::uuid FOR UPDATE`;
@@ -149,7 +162,7 @@ export async function createReportVersion(
   }
 
   const file = await checkOriginal(tx, booking, body.fileId);
-  const pkg = await checkBindPackage(tx, deps, booking.id, body.bindPackagePayload, now);
+  const sampleId = await checkSample(tx, booking, body);
   const results = await checkParameters(tx, booking.id, body.parameterResults ?? []);
 
   const actorUserId = input.actor.userId;
@@ -192,12 +205,12 @@ export async function createReportVersion(
   const bindEventId = uuidv7(now.getTime());
   await tx.$executeRaw`
     INSERT INTO custody_event
-      (id, booking_id, customer_org_id, lab_org_id, package_id, event_type, actor_user_id,
+      (id, booking_id, customer_org_id, lab_org_id, event_type, actor_user_id,
        actor_role, lab_site_id, server_received_at, details, created_by_user_id)
     VALUES (${bindEventId}::uuid, ${booking.id}::uuid, ${booking.customer_org_id}::uuid,
-            ${booking.lab_org_id}::uuid, ${pkg.id}::uuid, 'REPORT_BOUND', ${actorUserId}::uuid,
-            'LAB_MAKER', ${booking.lab_site_id}::uuid, ${now},
-            ${JSON.stringify({ reportVersionId: versionId })}::jsonb, ${actorUserId}::uuid)`;
+            ${booking.lab_org_id}::uuid, 'REPORT_BOUND', ${actorUserId}::uuid,
+            'LAB_USER', ${booking.lab_site_id}::uuid, ${now},
+            ${JSON.stringify({ reportVersionId: versionId, sampleId })}::jsonb, ${actorUserId}::uuid)`;
   await tx.reportVersion.create({
     data: {
       id: versionId,
@@ -208,9 +221,9 @@ export async function createReportVersion(
       issueDate: new Date(`${body.issueDate}T00:00:00Z`),
       originalFileId: file.id,
       originalSha256: file.sha256,
-      boundPackageId: pkg.id,
+      boundSampleId: sampleId,
       bindEventId,
-      makerUserId: actorUserId,
+      preparedByUserId: actorUserId,
       createdByUserId: actorUserId,
     },
   });
@@ -282,44 +295,27 @@ async function checkOriginal(tx: Prisma.TransactionClient, booking: LockedBookin
   return { id: row.id, sha256: row.sha256 };
 }
 
-interface PackageRow {
-  id: string;
-  booking_id: string;
-  status: string;
-}
-
-/** BR-063: the QR is genuine and names a RECEIVED package of this booking. */
-async function checkBindPackage(
+/** H-03: a received sample of this booking, with the booking number and batch the lab user confirmed. */
+async function checkSample(
   tx: Prisma.TransactionClient,
-  deps: Pick<ReportDeps, 'signer'>,
-  bookingId: string,
-  payload: string,
-  now: Date,
-): Promise<PackageRow> {
-  const parsed = parseQrPayload(payload);
-  if (parsed === null || parsed.kind !== 'PACKAGE') {
-    throw invalid('bindPackagePayload', 'The QR of a package label.');
+  booking: LockedBooking,
+  body: ReportVersionCreateInput,
+): Promise<string> {
+  const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const sample = await tx.sample.findFirst({
+    where: { id: body.sampleId, bookingId: booking.id },
+    select: { id: true, batchNo: true, status: true },
+  });
+  if (sample === null || (sample.status !== 'RECEIVED' && sample.status !== 'IN_TEST')) {
+    throw invalid('sampleId', 'A received sample of this booking.');
   }
-  if (!(await verifyQrSignature(tx, deps.signer, parsed, now))) {
-    throw new BookingError('QR_INVALID_SIGNATURE', { detail: 'This QR code is not genuine.' });
+  if (!same(body.confirmedBookingNo, booking.booking_no)) {
+    throw invalid('confirmedBookingNo', 'Not the number of this booking.');
   }
-  const rows = await tx.$queryRaw<PackageRow[]>`
-    SELECT id::text AS id, booking_id::text AS booking_id, status::text AS status
-      FROM package WHERE qr_payload = ${payload.trim()}`;
-  const pkg = rows[0];
-  if (pkg === undefined || pkg.booking_id !== bookingId) {
-    throw invalid('bindPackagePayload', 'A received package of this booking.');
+  if (!same(body.confirmedBatchNo, sample.batchNo)) {
+    throw invalid('confirmedBatchNo', 'Not the batch of this sample.');
   }
-  if (pkg.status === 'VOIDED') {
-    throw new BookingError('PACKAGE_VOIDED', {
-      detail: 'This label was replaced by a newer one.',
-      meta: { packageId: pkg.id },
-    });
-  }
-  if (pkg.status !== 'RECEIVED') {
-    throw invalid('bindPackagePayload', 'A received package of this booking.');
-  }
-  return pkg;
+  return sample.id;
 }
 
 /** BR-061: each result names a different active line of the booking. */
@@ -362,11 +358,10 @@ interface VersionRow {
   booking_id: string;
   report_id: string;
   status: string;
-  maker_user_id: string;
   lock_version: number;
   is_amendment: boolean;
   original_file_id: string | null;
-  bound_package_id: string | null;
+  bound_sample_id: string | null;
   stamped_file_id: string | null;
 }
 
@@ -386,9 +381,9 @@ async function versionOf(context: TransitionContext): Promise<VersionRow> {
   const { reportVersionId, expectedVersionLock } = commandOf(context);
   const rows = await context.tx.$queryRaw<VersionRow[]>`
     SELECT id::text AS id, booking_id::text AS booking_id, report_id::text AS report_id,
-           status::text AS status, maker_user_id::text AS maker_user_id, lock_version,
+           status::text AS status, lock_version,
            is_amendment, original_file_id::text AS original_file_id,
-           bound_package_id::text AS bound_package_id, stamped_file_id::text AS stamped_file_id
+           bound_sample_id::text AS bound_sample_id, stamped_file_id::text AS stamped_file_id
       FROM report_version WHERE id = ${reportVersionId}::uuid FOR UPDATE`;
   const version = rows[0];
   if (version === undefined || version.booking_id !== context.booking.id) {
@@ -408,18 +403,15 @@ async function versionOf(context: TransitionContext): Promise<VersionRow> {
   return version;
 }
 
-/** T-19's guards: the Maker submits their own draft, and its references still hold. */
+/** T-19's guards: the draft's numbers are complete and its references still hold. */
 async function checkSubmission(context: TransitionContext): Promise<void> {
   const version = await versionOf(context);
-  const actor = context.command.actor;
-  if (actor.kind !== 'USER' || actor.userId !== version.maker_user_id) {
-    throw new BookingError('FORBIDDEN', { detail: "Only the version's Maker submits it." });
-  }
   const report = await context.tx.report.findUniqueOrThrow({
     where: { id: version.report_id },
-    select: { reportNo: true },
+    select: { reportNo: true, ulrNo: true },
   });
   if (report.reportNo === null) throw invalid('reportNo', "The lab's report number.");
+  if (report.ulrNo === null) throw invalid('ulrNo', 'The ULR of the report (H-04).');
   const file =
     version.original_file_id === null
       ? null
@@ -430,15 +422,8 @@ async function checkSubmission(context: TransitionContext): Promise<void> {
   if (file?.scanStatus !== 'CLEAN') {
     throw new BookingError('FILE_NOT_CLEAN', { detail: 'The report file is not available.' });
   }
-  const pkg =
-    version.bound_package_id === null
-      ? null
-      : await context.tx.package.findUnique({
-          where: { id: version.bound_package_id },
-          select: { status: true },
-        });
-  if (pkg?.status !== 'RECEIVED') {
-    throw invalid('bindPackagePayload', 'The bound package is no longer a received package.');
+  if (version.bound_sample_id === null) {
+    throw invalid('sampleId', 'A received sample of this booking.');
   }
   const cancelled = await context.tx.$queryRaw<{ id: string }[]>`
     SELECT l.id::text AS id
@@ -455,7 +440,7 @@ async function checkSubmission(context: TransitionContext): Promise<void> {
 async function submitVersion(context: EffectContext): Promise<void> {
   const { tx, now, updated: booking } = context;
   const { reportVersionId } = commandOf(context);
-  const key = await activeQrKey(tx, 'REPORT');
+  const key = await activeReportKey(tx);
   await tx.reportVersion.update({
     where: { id: reportVersionId },
     data: {
@@ -467,7 +452,7 @@ async function submitVersion(context: EffectContext): Promise<void> {
       lockVersion: { increment: 1 },
     },
   });
-  // The Checker's approval SLA, as for a receipt (BR-048). Plain days until the lab calendar.
+  // The signatory's SLA (BR-048). Plain days until the lab calendar.
   const days = await context.services.config.get(
     tx,
     APPROVAL_SLA_DAYS_KEY,
@@ -480,21 +465,21 @@ async function submitVersion(context: EffectContext): Promise<void> {
   });
 }
 
-async function returnVersion(context: EffectContext): Promise<void> {
+async function reopenVersion(context: EffectContext): Promise<void> {
   const { tx, now, command } = context;
   const { reportVersionId } = commandOf(context);
-  if (command.actor.kind !== 'USER') throw new Error('A report is returned by a Checker.');
+  if (command.actor.kind !== 'USER') throw new Error('A report is reopened by a lab user.');
   // The comments are the lab's internal review: they go to the version only, never to the
   // status history, which the customer reads in the timeline.
   const comments = command.input?.comments as string | undefined;
   if (comments === undefined || comments.trim() === '') {
-    throw invalid('comments', 'Why the report goes back to the Maker.');
+    throw invalid('comments', 'Why the report is reopened.');
   }
   await tx.reportVersion.update({
     where: { id: reportVersionId },
     data: {
       status: 'RETURNED',
-      checkerUserId: command.actor.userId,
+      signedByUserId: command.actor.userId,
       decidedAt: now,
       reviewComments: comments.trim(),
       updatedAt: now,
@@ -503,11 +488,21 @@ async function returnVersion(context: EffectContext): Promise<void> {
   });
 }
 
-async function publishVersion(context: EffectContext): Promise<void> {
+/** H-05: every item of the review checklist is confirmed. */
+function checklistOf(context: TransitionContext): ReviewChecklist {
+  const given = context.command.input?.reviewChecklist as Partial<ReviewChecklist> | undefined;
+  for (const item of REVIEW_CHECKLIST_ITEMS) {
+    if (given?.[item] !== true)
+      throw invalid(`reviewChecklist.${item}`, 'Confirm this before release.');
+  }
+  return given as ReviewChecklist;
+}
+
+async function releaseVersion(context: EffectContext): Promise<void> {
   const { tx, now, command } = context;
   const { reportVersionId } = commandOf(context);
   const actor = command.actor;
-  if (actor.kind !== 'USER') throw new Error('A report is published by a Checker.');
+  if (actor.kind !== 'USER') throw new Error('A report is released by a lab user.');
   const version = await tx.reportVersion.findUniqueOrThrow({
     where: { id: reportVersionId },
     select: { reportId: true },
@@ -532,7 +527,8 @@ async function publishVersion(context: EffectContext): Promise<void> {
     where: { id: reportVersionId },
     data: {
       status: 'RELEASED',
-      checkerUserId: actor.userId,
+      signedByUserId: actor.userId,
+      reviewChecklist: checklistOf(context),
       decidedAt: now,
       releasedAt: now,
       updatedAt: now,
@@ -554,7 +550,7 @@ async function publishVersion(context: EffectContext): Promise<void> {
       role: actor.role,
       ...(actor.membershipId === undefined ? {} : { membershipId: actor.membershipId }),
     },
-    action: AUDIT_ACTIONS.REPORT_PUBLISH,
+    action: AUDIT_ACTIONS.REPORT_RELEASE,
     entityType: 'report_version',
     entityId: reportVersionId,
     before: { status: 'IN_REVIEW', supersedes: previous?.id ?? null },
@@ -576,13 +572,12 @@ export function registerReportRules(registry: TransitionRegistry): TransitionReg
       await versionOf(context);
     },
   });
-  registry.addGuard(
-    decide,
-    differentFromMakerGuard('reports.checker-not-maker', async (context) => {
-      const version = await versionOf(context);
-      return version.maker_user_id;
-    }),
-  );
+  registry.addGuard('T-21', {
+    name: 'reports.review-complete',
+    run(context) {
+      checklistOf(context);
+    },
+  });
   registry.addGuard('T-21', {
     name: 'reports.stamped-copy-ready',
     async run(context) {
@@ -595,7 +590,7 @@ export function registerReportRules(registry: TransitionRegistry): TransitionReg
       }
     },
   });
-  registry.addEffect('T-20', { name: 'reports.return-version', run: returnVersion });
-  registry.addEffect('T-21', { name: 'reports.publish-version', run: publishVersion });
+  registry.addEffect('T-20', { name: 'reports.reopen-version', run: reopenVersion });
+  registry.addEffect('T-21', { name: 'reports.release-version', run: releaseVersion });
   return registry;
 }

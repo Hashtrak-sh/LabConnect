@@ -14,7 +14,7 @@ export const BOOKING_STATUSES = [
   'ACCEPTED',
   'PAID',
   'HANDOVER_SET',
-  'SAMPLE_RECORDED',
+  'SHIPPED',
   'ON_HOLD',
   'RECEIVED',
   'UNDER_TEST',
@@ -25,7 +25,7 @@ export const BOOKING_STATUSES = [
   'REJECTED',
   'EXPIRED',
   'EXPIRED_UNPAID',
-  'NO_SHOW',
+  'INTAKE_REJECTED',
   'CANCELLED',
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
@@ -39,7 +39,7 @@ export const BOOKING_STATUS_CATEGORIES: Readonly<Record<BookingStatus, BookingSt
   ACCEPTED: 'active',
   PAID: 'transient',
   HANDOVER_SET: 'active',
-  SAMPLE_RECORDED: 'active',
+  SHIPPED: 'active',
   ON_HOLD: 'active',
   RECEIVED: 'active',
   UNDER_TEST: 'active',
@@ -50,7 +50,7 @@ export const BOOKING_STATUS_CATEGORIES: Readonly<Record<BookingStatus, BookingSt
   REJECTED: 'terminal',
   EXPIRED: 'terminal',
   EXPIRED_UNPAID: 'terminal',
-  NO_SHOW: 'terminal',
+  INTAKE_REJECTED: 'terminal',
   CANCELLED: 'terminal',
 };
 
@@ -80,27 +80,26 @@ export const BOOKING_COMMANDS = [
   'ConfirmPayment',
   'ExpirePayment',
   'IssueHandover',
-  'MarkNoShow',
-  'SubmitReceipt',
-  'ApproveReceipt',
-  'ConfirmDiscrepancy',
+  'RecordDispatch',
+  'AcceptIntake',
+  'HoldIntake',
+  'RejectIntake',
   'CustomerProceed',
-  'SubmitReplacementReceipt',
+  'CustomerReplace',
   'StartTesting',
   'SubmitReport',
-  'ReturnReport',
-  'PublishReport',
+  'ReopenReport',
+  'ReleaseReport',
   'RaiseDispute',
   'CompleteBooking',
   'ResolveDispute',
   'CancelBooking',
-  'RejectSample',
 ] as const;
 export type BookingCommand = (typeof BOOKING_COMMANDS)[number];
 
 /**
  * Qualifiers that §3 writes next to a role:
- * `OWN` "C-Req (own)", `OF_SITE` "L-Checker of the site", `ON_BEHALF` "(Ops on behalf)".
+ * `OWN` "C-Req (own)", `OF_SITE` "L-User of the site", `ON_BEHALF` "(Ops on behalf)".
  */
 export type RoleActorQualifier = 'OWN' | 'OF_SITE' | 'ON_BEHALF';
 
@@ -149,7 +148,6 @@ export const TRANSITION_IDS = [
   'T-25',
   'T-26',
   'T-27',
-  'T-28',
 ] as const;
 export type TransitionId = (typeof TRANSITION_IDS)[number];
 
@@ -174,8 +172,8 @@ const role = (code: RoleCode, qualifier?: RoleActorQualifier): TransitionActor =
 const OWNER: TransitionActor = { kind: 'OWNER' };
 const SYSTEM: TransitionActor = { kind: 'SYSTEM' };
 const C_ADMIN = role('CUSTOMER_ADMIN');
-const L_CHECKER = role('LAB_CHECKER');
-const L_MAKER = role('LAB_MAKER');
+const L_USER = role('LAB_USER');
+const L_USER_OF_SITE = role('LAB_USER', 'OF_SITE');
 const OPS = role('PLATFORM_OPS');
 const SYSTEM_EC_01: TransitionActor = { kind: 'SYSTEM', source: 'EC-01' };
 
@@ -206,15 +204,15 @@ export const BOOKING_TRANSITIONS: readonly BookingTransition[] = [
     id: 'T-03',
     from: ['REQUESTED'],
     to: 'ACCEPTED',
-    commands: single('AcceptBooking', role('LAB_CHECKER', 'OF_SITE')),
+    commands: single('AcceptBooking', L_USER_OF_SITE),
   },
   {
     id: 'T-04',
     from: ['REQUESTED'],
     to: 'COUNTERED',
-    commands: single('CounterBooking', L_CHECKER),
+    commands: single('CounterBooking', L_USER),
   },
-  { id: 'T-05', from: ['REQUESTED'], to: 'REJECTED', commands: single('RejectBooking', L_CHECKER) },
+  { id: 'T-05', from: ['REQUESTED'], to: 'REJECTED', commands: single('RejectBooking', L_USER) },
   { id: 'T-06', from: ['REQUESTED'], to: 'EXPIRED', commands: single('ExpireDecision', SYSTEM) },
   {
     id: 'T-07',
@@ -244,24 +242,29 @@ export const BOOKING_TRANSITIONS: readonly BookingTransition[] = [
     commands: single('ExpirePayment', SYSTEM),
   },
   { id: 'T-11', from: ['PAID'], to: 'HANDOVER_SET', commands: single('IssueHandover', SYSTEM) },
-  { id: 'T-12', from: ['HANDOVER_SET'], to: 'NO_SHOW', commands: single('MarkNoShow', SYSTEM) },
+  {
+    id: 'T-12',
+    from: ['HANDOVER_SET'],
+    to: 'SHIPPED',
+    commands: single('RecordDispatch', OWNER, C_ADMIN),
+  },
   {
     id: 'T-13',
-    from: ['HANDOVER_SET'],
-    to: 'SAMPLE_RECORDED',
-    commands: single('SubmitReceipt', role('LAB_MAKER', 'OF_SITE')),
+    from: ['HANDOVER_SET', 'SHIPPED'],
+    to: 'RECEIVED',
+    commands: single('AcceptIntake', L_USER_OF_SITE),
   },
   {
     id: 'T-14',
-    from: ['SAMPLE_RECORDED'],
-    to: 'RECEIVED',
-    commands: single('ApproveReceipt', L_CHECKER),
+    from: ['HANDOVER_SET', 'SHIPPED'],
+    to: 'ON_HOLD',
+    commands: single('HoldIntake', L_USER_OF_SITE),
   },
   {
     id: 'T-15',
-    from: ['SAMPLE_RECORDED'],
-    to: 'ON_HOLD',
-    commands: single('ConfirmDiscrepancy', L_CHECKER),
+    from: ['HANDOVER_SET', 'SHIPPED'],
+    to: 'INTAKE_REJECTED',
+    commands: single('RejectIntake', L_USER_OF_SITE),
   },
   {
     id: 'T-16',
@@ -272,32 +275,32 @@ export const BOOKING_TRANSITIONS: readonly BookingTransition[] = [
   {
     id: 'T-17',
     from: ['ON_HOLD'],
-    to: 'SAMPLE_RECORDED',
-    commands: single('SubmitReplacementReceipt', L_MAKER),
+    to: 'HANDOVER_SET',
+    commands: single('CustomerReplace', OWNER, C_ADMIN),
   },
   {
     id: 'T-18',
     from: ['RECEIVED'],
     to: 'UNDER_TEST',
-    commands: single('StartTesting', L_MAKER),
+    commands: single('StartTesting', L_USER),
   },
   {
     id: 'T-19',
     from: ['UNDER_TEST'],
     to: 'REPORT_IN_REVIEW',
-    commands: single('SubmitReport', L_MAKER),
+    commands: single('SubmitReport', L_USER),
   },
   {
     id: 'T-20',
     from: ['REPORT_IN_REVIEW'],
     to: 'UNDER_TEST',
-    commands: single('ReturnReport', L_CHECKER),
+    commands: single('ReopenReport', L_USER),
   },
   {
     id: 'T-21',
     from: ['REPORT_IN_REVIEW'],
     to: 'REPORT_RELEASED',
-    commands: single('PublishReport', L_CHECKER),
+    commands: single('ReleaseReport', L_USER),
   },
   {
     id: 'T-22',
@@ -308,7 +311,7 @@ export const BOOKING_TRANSITIONS: readonly BookingTransition[] = [
       C_ADMIN,
       role('CUSTOMER_REQUESTER', 'OWN'),
       role('CUSTOMER_FINANCE'),
-      L_CHECKER,
+      L_USER,
     ),
   },
   {
@@ -331,21 +334,15 @@ export const BOOKING_TRANSITIONS: readonly BookingTransition[] = [
   },
   {
     id: 'T-26',
-    from: ['HANDOVER_SET'],
+    from: ['HANDOVER_SET', 'SHIPPED'],
     to: 'CANCELLED',
-    commands: single('CancelBooking', OWNER, C_ADMIN, L_CHECKER, OPS, SYSTEM_EC_01),
+    commands: single('CancelBooking', OWNER, C_ADMIN, L_USER, OPS, SYSTEM_EC_01),
   },
   {
     id: 'T-27',
-    from: ['SAMPLE_RECORDED', 'ON_HOLD', 'RECEIVED', 'UNDER_TEST'],
+    from: ['ON_HOLD', 'RECEIVED', 'UNDER_TEST'],
     to: 'CANCELLED',
-    commands: single('CancelBooking', OWNER, C_ADMIN, L_CHECKER, OPS, SYSTEM_EC_01),
-  },
-  {
-    id: 'T-28',
-    from: ['SAMPLE_RECORDED'],
-    to: 'CANCELLED',
-    commands: single('RejectSample', L_CHECKER),
+    commands: single('CancelBooking', OWNER, C_ADMIN, L_USER, OPS, SYSTEM_EC_01),
   },
 ];
 
@@ -377,7 +374,7 @@ export function canTransition(
   return from === null ? transition.from.length === 0 : transition.from.includes(from);
 }
 
-/** One row per (transition, from-state), like the `booking_transition` table: 33 rows. */
+/** One row per (transition, from-state), like the `booking_transition` table: 35 rows. */
 export interface BookingTransitionRow {
   readonly transitionId: TransitionId;
   readonly fromStatus: BookingStatus | null;
@@ -397,7 +394,7 @@ export const BOOKING_TRANSITION_ROWS: readonly BookingTransitionRow[] = BOOKING_
 
 // ---------------------------------------------------------------------------------------------
 // Sub-state machines (§4). Only the ones §4 states unambiguously are here: payment order,
-// package, receipt record, report version and booking line. The dispute and payout lines of §4
+// sample, intake, report version and booking line. The dispute and payout lines of §4
 // are left out until they are settled (see the P2-07 report). Each edge is exactly one arrow of
 // §4; nothing is inferred.
 
@@ -438,30 +435,53 @@ export const PAYMENT_ORDER_STATE_MACHINE: SubStateMachine<PaymentOrderStatus> = 
   ],
 };
 
-/** Equal to the Prisma enum `PackageStatus`. A reprint voids the label and issues a new one. */
-export type PackageStatus = 'ISSUED' | 'RECEIVED' | 'MISSING' | 'VOIDED';
+/** Equal to the Prisma enum `SampleStatus`. */
+export type SampleStatus =
+  'EXPECTED' | 'RECEIVED' | 'MISSING' | 'IN_TEST' | 'RETURNED' | 'DISPOSED';
 
-export const PACKAGE_STATE_MACHINE: SubStateMachine<PackageStatus> = {
-  states: ['ISSUED', 'RECEIVED', 'MISSING', 'VOIDED'],
+export const SAMPLE_STATE_MACHINE: SubStateMachine<SampleStatus> = {
+  states: ['EXPECTED', 'RECEIVED', 'MISSING', 'IN_TEST', 'RETURNED', 'DISPOSED'],
   transitions: [
-    ['ISSUED', 'RECEIVED'],
-    ['ISSUED', 'MISSING'],
-    ['ISSUED', 'VOIDED'],
+    ['EXPECTED', 'RECEIVED'],
+    ['EXPECTED', 'MISSING'],
+    ['RECEIVED', 'IN_TEST'],
+    ['RECEIVED', 'RETURNED'],
+    ['RECEIVED', 'DISPOSED'],
+    ['IN_TEST', 'RETURNED'],
+    ['IN_TEST', 'DISPOSED'],
   ],
 };
 
 /**
- * `SUBMITTED` is not a database value: a submitted receipt record has `decision` NULL, and the
- * other three states equal the Prisma enum `ReceiptDecision`.
+ * `RECORDED` is not a database value: it is the moment the lab records the intake. The others equal
+ * the Prisma enum `IntakeOutcome`; every change after `AWAITING_CONSENT` is the customer's answer.
  */
-export type ReceiptRecordStatus = 'SUBMITTED' | 'APPROVED' | 'HOLD_CONFIRMED' | 'REJECTED_UNFIT';
+export type IntakeOutcome =
+  | 'RECORDED'
+  | 'ACCEPTED'
+  | 'AWAITING_CONSENT'
+  | 'ACCEPTED_WITH_DEVIATION'
+  | 'REPLACEMENT_REQUESTED'
+  | 'REJECTED'
+  | 'CANCELLED';
 
-export const RECEIPT_RECORD_STATE_MACHINE: SubStateMachine<ReceiptRecordStatus> = {
-  states: ['SUBMITTED', 'APPROVED', 'HOLD_CONFIRMED', 'REJECTED_UNFIT'],
+export const INTAKE_STATE_MACHINE: SubStateMachine<IntakeOutcome> = {
+  states: [
+    'RECORDED',
+    'ACCEPTED',
+    'AWAITING_CONSENT',
+    'ACCEPTED_WITH_DEVIATION',
+    'REPLACEMENT_REQUESTED',
+    'REJECTED',
+    'CANCELLED',
+  ],
   transitions: [
-    ['SUBMITTED', 'APPROVED'],
-    ['SUBMITTED', 'HOLD_CONFIRMED'],
-    ['SUBMITTED', 'REJECTED_UNFIT'],
+    ['RECORDED', 'ACCEPTED'],
+    ['RECORDED', 'AWAITING_CONSENT'],
+    ['RECORDED', 'REJECTED'],
+    ['AWAITING_CONSENT', 'ACCEPTED_WITH_DEVIATION'],
+    ['AWAITING_CONSENT', 'REPLACEMENT_REQUESTED'],
+    ['AWAITING_CONSENT', 'CANCELLED'],
   ],
 };
 

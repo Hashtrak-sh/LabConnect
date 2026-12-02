@@ -62,7 +62,7 @@ VerifiedReport:
     approvedBy:
       type: object
       description: >-
-        The Checker who approved the version: name and designation (FR-RPT-08). Data-minimisation
+        The lab user who approved the version: name and designation (FR-RPT-08). Data-minimisation
         review pending (OQ-15).
       required:
         - name

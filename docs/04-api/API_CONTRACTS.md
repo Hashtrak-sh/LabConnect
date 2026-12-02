@@ -24,7 +24,7 @@
 | GET | `/public/lab-sites/{siteId}/slots?from=&to=&discipline=` | Available slots | BKG-04 |
 | POST | `/public/leads` | "Request a lab" or no-result lead | DIS-07 |
 | GET | `/public/taxonomies/{code}/nodes?parent=` | Filter values | DIS-03 |
-| GET | `/public/verify/{verificationCode}` | Verification result (limited metadata, hash) | RPT-08 |
+| GET | `/public/verify/{code}` | Verification result (limited metadata, hash) | RPT-08 |
 | GET | `/public/share/{token}` | Resolve a share link → short-lived download URL | RPT-10 |
 
 ## 3. Customer org (`/v1/customer`)
@@ -43,23 +43,22 @@
 | POST | `/bookings/duplicate-check` | C-* | (none) | BKG-09 |
 | POST | `/bookings` | C-Admin, C-Req, Ops | T-01 | BKG-01..06 |
 | GET | `/bookings?scope=customer\|lab&status=&cursor=` | party | List (scoped by active org) | — |
-| GET | `/bookings/{id}` | party | Detail (lines, TRF, status, timeline) | RPT-04 |
+| GET | `/bookings/{id}` | party | Detail (lines, samples, status, timeline) | RPT-04 |
 | PATCH | `/bookings/{id}` | owner, C-Admin | T-02 | BKG-10 |
 | POST | `/bookings/{id}/attachments/upload-url` | owner | Pre-signed upload | BKG-08 |
-| POST | `/bookings/{id}/accept` | L-Checker | T-03 | LAB-02 |
-| POST | `/bookings/{id}/reject` | L-Checker | T-05 | LAB-02 |
-| POST | `/bookings/{id}/counter` | L-Checker | T-04 | LAB-02 |
+| POST | `/bookings/{id}/accept` | L-User | T-03 | LAB-02 |
+| POST | `/bookings/{id}/reject` | L-User | T-05 | LAB-02 |
+| POST | `/bookings/{id}/counter` | L-User | T-04 | LAB-02 |
 | POST | `/bookings/{id}/counter/accept` · `/counter/decline` | owner, C-Admin | T-07 / T-08 | LAB-03 |
 | POST | `/bookings/{id}/cancel` | per matrix | T-25/26/27 | BKG-07 |
-| GET | `/bookings/{id}/handover` | party | Instructions, deadline, QR list | LOG-02/04 |
-| GET | `/bookings/{id}/labels.pdf?format=A4\|THERMAL_50x25` | owner, L-Maker, L-Checker | Labels (logged) | LOG-04/09 |
-| POST | `/bookings/{id}/hold/decision` | owner, C-Admin | T-16 or REPLACE/CANCEL | RPT-03 |
-| POST | `/bookings/{id}/start-testing` | L-Maker | T-18 | RPT-04 |
-| PATCH | `/bookings/{id}/expected-report-date` | L-Maker | (none) ETA plus reason | RPT-04 |
-| POST | `/bookings/{id}/lines/{lineId}/status` | L-Maker | Line status (for partial cancellation) | EC-19 |
+| GET | `/bookings/{id}/handover` | party | Instructions, deadline, samples, dispatch | LOG-02/04 |
+| GET | `/bookings/{id}/slips.pdf?format=A4\|THERMAL_50x25` | owner, C-Admin, L-User | Sample slips (logged) | F-01 |
+| POST | `/bookings/{id}/start-testing` | L-User | T-18 | RPT-04 |
+| PATCH | `/bookings/{id}/expected-report-date` | L-User | (none) ETA plus reason | RPT-04 |
+| POST | `/bookings/{id}/lines/{lineId}/status` | L-User | Line status (for partial cancellation) | EC-19 |
 | GET | `/bookings/{id}/timeline` | party | Status history + custody (redacted per party) | LOG-08 |
 | GET | `/bookings/{id}/custody-trail.pdf` | owner, C-Admin | Download the custody trail | RPT-11 |
-| POST | `/bookings/{id}/rating` | owner / L-Checker | Rating | SUP-01 |
+| POST | `/bookings/{id}/rating` | owner / L-User | Rating | SUP-01 |
 
 ### 4.1 `POST /v1/bookings` (example)
 ```json
@@ -69,10 +68,9 @@
   "customerSiteId": "0193…",
   "slotId": "0193…",
   "preferredDropDate": "2026-12-03",
-  "declaredPackageCount": 2,
   "lines": [ { "scopeLineId": "0193…" }, { "scopeLineId": "0193…" } ],
-  "trf": { "schemaVersion": "trf.v1", "form": { "itemName": "TMT Bar Fe500D", "batchNo": "B-2311", "...": "..." },
-           "conformityRequired": true, "decisionRule": "Simple acceptance" }
+  "samples": [ { "itemName": "TMT Bar Fe500D", "batchNo": "B-2311", "quantityText": "3 bars of 1 m", "hazardClass": "NONE" } ],
+  "conformityRequired": true, "decisionRule": "Simple acceptance"
 }
 // 201 Response
 { "id": "0193…", "bookingNo": "LC-2611-0004821", "status": "REQUESTED",
@@ -84,9 +82,10 @@ Errors: `SITE_NOT_BOOKABLE`, `SCOPE_LINE_NOT_BOOKABLE`, `SLOT_UNAVAILABLE`, `OPE
 ### 4.2 `POST /v1/bookings/{id}/counter`
 ```json
 { "proposedSlotId": "0193…", "perLineQuantity": [ { "lineId": "…", "sampleQty": 3, "unitCode": "PCS" } ],
+  "perLinePrice": [ { "lineId": "…", "unitPrice": { "amountPaise": 180000, "currency": "INR" } } ],
   "message": "Need 3 bars for bend test" }
 ```
-Any `price*` or `method*` field gives `422 COUNTER_FIELD_NOT_ALLOWED` (CD-08).
+Any `method*` field gives `422 COUNTER_FIELD_NOT_ALLOWED`.
 
 ## 5. Payments
 | Method | Path | Who | Purpose | FR |
@@ -106,53 +105,39 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | POST | `/lab/claims` | auth | Start a claim (`{certificateNo}`) → OTP to the NABL email | DAT-07 |
 | GET | `/lab/claims` · `/lab/claims/{id}` | auth | My claims, newest first, and one of them with its `ETag`: the status as it is now (expired after 24 hours), and for a rejection the reason. Another user's claim is `404`. (OQ-49, OQ-209) | DAT-07 |
 | POST | `/lab/claims/{id}/verify-otp` · `/lab/claims/{id}/manual/upload-url` · `/lab/claims/{id}/manual` | auth | Verify, or upload a letterhead | DAT-07 |
-| GET | `/lab/onboarding` | L-Checker | Checklist and bookability reasons | ONB-04 |
-| POST | `/lab/kyc-documents/upload-url` · POST `/lab/kyc-documents` | L-Checker | KYC | ONB-04 |
-| POST | `/lab/bank-accounts` | L-Checker (step-up) | Add bank details (masked in responses) | ONB-04 |
-| GET/POST/PATCH | GET `/lab/users` · PATCH `/lab/users/{id}` · GET/POST `/lab/invitations` · PATCH `/lab/invitations/{id}` | L-Checker | Makers and Checkers, site assignment; revoke an invitation | ONB-06 |
-| GET/PATCH | `/lab/sites/{siteId}` | L-Checker | Instructions, contact, max jobs | LAB-06 |
-| PUT | `/lab/sites/{siteId}/receiving-hours` | L-Checker | Hours | LAB-06 |
-| GET/POST/DELETE | GET/POST `/lab/sites/{siteId}/closures` · DELETE `/lab/sites/{siteId}/closures/{closureId}` | L-Checker | Closures (cancels slots) | EC-13 |
-| GET/PUT | `/lab/sites/{siteId}/slot-templates` | L-Checker | Capacity templates | LAB-06 |
-| GET/PATCH | GET `/lab/sites/{siteId}/slots` · PATCH `/lab/sites/{siteId}/slots/{slotId}` | L-Checker | Adjust or close generated slots | LAB-06 |
-| GET/PUT | `/lab/sites/{siteId}/retention-rules` | L-Checker | Retention | ONB-07 |
-| GET/PATCH | GET `/lab/sites/{siteId}/scope-lines` · PATCH `/lab/sites/{siteId}/scope-lines/{id}/availability` | L-Checker | Temporarily unavailable | LAB-07 |
-| PUT | `/lab/sites/{siteId}/scope-lines/{id}/price` | L-Checker | Set the price, sample requirements and turnaround of a test | ONB-05 |
-| POST | `/lab/sites/{siteId}/proposals` | L-Checker | Pin or scope correction proposal → change set | EC-04 |
-| GET | `/lab/inbox?status=` | L-Maker, L-Checker | Requests, pending approvals, expected drops | LAB-01 |
+| GET | `/lab/onboarding` | L-User | Checklist and bookability reasons | ONB-04 |
+| POST | `/lab/kyc-documents/upload-url` · POST `/lab/kyc-documents` | L-User | KYC | ONB-04 |
+| POST | `/lab/bank-accounts` | L-User (step-up) | Add bank details (masked in responses) | ONB-04 |
+| GET/POST/PATCH | GET `/lab/users` · PATCH `/lab/users/{id}` · GET/POST `/lab/invitations` · PATCH `/lab/invitations/{id}` | L-User | Makers and Checkers, site assignment; revoke an invitation | ONB-06 |
+| GET/PATCH | `/lab/sites/{siteId}` | L-User | Instructions, contact, max jobs | LAB-06 |
+| PUT | `/lab/sites/{siteId}/receiving-hours` | L-User | Hours | LAB-06 |
+| GET/POST/DELETE | GET/POST `/lab/sites/{siteId}/closures` · DELETE `/lab/sites/{siteId}/closures/{closureId}` | L-User | Closures (cancels slots) | EC-13 |
+| GET/PUT | `/lab/sites/{siteId}/slot-templates` | L-User | Capacity templates | LAB-06 |
+| GET/PATCH | GET `/lab/sites/{siteId}/slots` · PATCH `/lab/sites/{siteId}/slots/{slotId}` | L-User | Adjust or close generated slots | LAB-06 |
+| GET/PUT | `/lab/sites/{siteId}/retention-rules` | L-User | Retention | ONB-07 |
+| GET/PATCH | GET `/lab/sites/{siteId}/scope-lines` · PATCH `/lab/sites/{siteId}/scope-lines/{id}/availability` | L-User | Temporarily unavailable | LAB-07 |
+| PUT | `/lab/sites/{siteId}/scope-lines/{id}/price` | L-User | Set the price, sample requirements and turnaround of a test | ONB-05 |
+| POST | `/lab/sites/{siteId}/proposals` | L-User | Pin or scope correction proposal → change set | EC-04 |
+| GET | `/lab/inbox?status=` | L-User | Requests, pending approvals, expected drops | LAB-01 |
 
-## 7. Custody and receipt
+## 7. Dispatch and intake
 | Method | Path | Who | Transition | FR |
 |---|---|---|---|---|
-| POST | `/custody/scan` | L-Maker | (none) Validate a QR or short code. Writes a custody event. Returns booking, TRF and expected count. | LOG-06, RPT-01 |
-| POST | `/custody/scan-batch` | L-Maker | (none) Offline queue sync (`clientSeq`, `clientRecordedAt`) | EC-50 |
-| POST | `/bookings/{id}/receipts/photos/upload-url` | L-Maker | Photo upload | RPT-02 |
-| GET | `/bookings/{id}/receipts` | L-Maker, L-Checker | (none) The receipt records, newest version first, for the Checker to decide | RPT-03 |
-| POST | `/bookings/{id}/receipts` | L-Maker | T-13 / T-17 | RPT-02 |
-| POST | `/receipts/{id}/approve` | L-Checker | T-14 (`labSampleId`) | RPT-03 |
-| POST | `/receipts/{id}/confirm-discrepancy` | L-Checker | T-15 | RPT-03 |
-| POST | `/receipts/{id}/reject-unfit` | L-Checker | T-28 (CANCELLED, handling fee) | EC-35 |
-| POST | `/packages/{id}/reprint-requests` · `/reprint-requests/{id}/approve` | L-Maker / L-Checker | (none) Void and reissue | EC-26 |
-
-### 7.1 `POST /v1/custody/scan`
-```json
-// Request
-{ "payload": "LC1.P.…", "siteId": "0193…", "deviceId": "d-7f3…", "clientRecordedAt": "…", "clientSeq": 412 }
-// 200
-{ "result": "ACCEPTED", "booking": { "id": "…", "bookingNo": "…", "status": "HANDOVER_SET" },
-  "package": { "seqNo": 1, "total": 2, "status": "ISSUED" },
-  "trf": { …summary… }, "expectedPackageCount": 2, "scannedPackages": [1] }
-// 422 QR_WRONG_SITE → meta.intendedSite { name, addressLine, city }
-```
+| POST | `/bookings/{id}/dispatch` | owner, C-Admin | T-12 for a courier; (none) for in person or a correction | F-02, F-03 |
+| POST | `/bookings/{id}/dispatch/photo/upload-url` | owner, C-Admin | (none) Photo upload | F-03 |
+| POST | `/bookings/{id}/intake/photos/upload-url` | L-User | (none) Photo upload | G-02 |
+| GET | `/bookings/{id}/intakes` | L-User, owner, C-Admin | (none) The intakes, newest first | G-01 |
+| POST | `/bookings/{id}/intake` | L-User | T-13 / T-14 / T-15 | G-01..G-04 |
+| POST | `/bookings/{id}/intake/consent` | owner, C-Admin | T-16 / T-17 / T-27 | G-03 |
 
 ## 8. Reports
 | Method | Path | Who | Transition | FR |
 |---|---|---|---|---|
-| POST | `/bookings/{id}/report-versions/upload-url` | L-Maker | (none) Pre-signed PUT to quarantine | RPT-05 |
-| POST | `/bookings/{id}/report-versions` | L-Maker | (none) Create DRAFT: fileId, reportNo, ULR, issueDate, bindPackagePayload, parameter results, amendmentReason? | RPT-05/06/09 |
-| POST | `/report-versions/{id}/submit` | L-Maker | T-19 (or amendment review) | RPT-06 |
-| POST | `/report-versions/{id}/return` | L-Checker | T-20 | RPT-07 |
-| POST | `/report-versions/{id}/publish` | L-Checker + step-up | T-21 (or amendment release) | RPT-07/08 |
+| POST | `/bookings/{id}/report-versions/upload-url` | L-User | (none) Pre-signed PUT to quarantine | RPT-05 |
+| POST | `/bookings/{id}/report-versions` | L-User | (none) Create DRAFT: fileId, reportNo, ULR, issueDate, sample and its confirmed numbers, parameter results, amendmentReason? | RPT-05/06/09 |
+| POST | `/report-versions/{id}/submit` | L-User | T-19 (or amendment review) | RPT-06 |
+| POST | `/report-versions/{id}/reopen` | L-User | T-20 | RPT-07 |
+| POST | `/report-versions/{id}/release` | L-User | T-21 (or amendment release) | RPT-07/08 |
 | GET | `/bookings/{id}/report` | party | Versions + status | RPT-10 |
 | POST | `/report-versions/{id}/download-url` | permitted | 15-min signed URL (logged) | RPT-10 |
 | POST/DELETE | `/report-versions/{id}/share-links[/{linkId}]` | C-Admin, owner, C-Fin | Create or revoke | RPT-10 |
@@ -160,7 +145,7 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 ## 9. Disputes
 | Method | Path | Who | Purpose | FR |
 |---|---|---|---|---|
-| POST | `/bookings/{id}/disputes` | C-Admin, C-Req(own), C-Fin, L-Checker | T-22 | SUP-02 |
+| POST | `/bookings/{id}/disputes` | C-Admin, C-Req(own), C-Fin, L-User | T-22 | SUP-02 |
 | GET | `/disputes/{id}` | parties, Ops | Detail | SUP-02 |
 | POST | `/disputes/{id}/messages` · `/evidence/upload-url` · `/evidence` | parties | Communication and evidence | SUP-02 |
 | POST | `/disputes/{id}/withdraw` | raiser | Withdraw | SUP-02 |

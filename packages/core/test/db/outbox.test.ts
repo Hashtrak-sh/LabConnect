@@ -23,7 +23,7 @@ describe('outbox and relay', () => {
       outbox.enqueue(tx, {
         type,
         aggregate: { type: 'booking', id: aggregateId },
-        actor: { userId: uuid(), role: 'LAB_CHECKER' },
+        actor: { userId: uuid(), role: 'LAB_USER' },
         data,
       }),
     );

@@ -1,13 +1,11 @@
-import { type Prisma, uuidv7 } from '@labconnect/database';
-import type { Clock } from '../platform/clock.js';
+import type { Prisma } from '@labconnect/database';
 
 /**
- * Public report verification (`verifyReport`, the page `/v/<code>`, QR_AND_VERIFICATION.md §5,
+ * Public report verification (`verifyReport`, the page `/v/<ULR or code>`, QR_AND_VERIFICATION.md §5,
  * FR-RPT-08). Only a RELEASED or SUPERSEDED version verifies as genuine; any other code, also one
  * of a version in review, is "Not found" (FILES_AND_REPORTS §3). The answer carries the report's
- * numbers, the lab site, the accreditation, the approving Checker and the stamped copy's hash,
- * never the customer, the item, the results or a file. Every lookup writes `verification_event`
- * with the visitor's hashed IP.
+ * numbers, the lab site, the accreditation, the signatory and the stamped copy's hash,
+ * never the customer, the item, the results or a file. Lookups are not logged.
  *
  * It reads across organisations (any lab's report), so the caller runs it in the system context.
  * `REVOKED` is never given: revocation is not built.
@@ -47,16 +45,15 @@ interface Row {
   site_name: string;
   city: string | null;
   certificate_no: string | null;
-  checker_name: string | null;
-  checker_designation: string | null;
+  signatory_name: string | null;
+  signatory_designation: string | null;
   next_version_no: number | null;
   next_released_at: Date | null;
 }
 
 export async function verifyReportCode(
   tx: Prisma.TransactionClient,
-  deps: { clock: Clock },
-  input: { verificationCode: string; ipHash: Uint8Array; userAgentFamily: string | null },
+  input: { code: string },
 ): Promise<VerificationView> {
   const rows = await tx.$queryRaw<Row[]>`
     SELECT v.version_no, v.status::text AS status, v.issue_date, v.stamped_sha256,
@@ -72,19 +69,21 @@ export async function verifyReportCode(
                WHERE l.booking_id = b.id
                ORDER BY l.line_no LIMIT 1)
            ) AS certificate_no,
-           u.full_name AS checker_name, u.designation AS checker_designation,
+           u.full_name AS signatory_name, u.designation AS signatory_designation,
            n.version_no AS next_version_no, n.released_at AS next_released_at
       FROM report_version v
       JOIN report r ON r.id = v.report_id
       JOIN lab_site s ON s.id = r.lab_site_id
       JOIN booking b ON b.id = v.booking_id
-      LEFT JOIN app_user u ON u.id = v.checker_user_id
+      LEFT JOIN app_user u ON u.id = v.signed_by_user_id
       LEFT JOIN report_version n ON n.id = v.superseded_by_version_id
-     WHERE v.verification_code = ${input.verificationCode}
-       AND v.status IN ('RELEASED', 'SUPERSEDED')`;
+     WHERE (v.verification_code = ${input.code} OR r.ulr_no = ${input.code})
+       AND v.status IN ('RELEASED', 'SUPERSEDED')
+     -- A ULR names every released version of its report: the latest one answers.
+     ORDER BY v.version_no DESC LIMIT 1`;
   const row = rows[0];
   let view: VerificationView;
-  if (row === undefined || row.certificate_no === null || row.checker_name === null) {
+  if (row === undefined || row.certificate_no === null || row.signatory_name === null) {
     view = { result: 'NOT_FOUND', report: null };
   } else {
     const issueDate = row.issue_date.toISOString().slice(0, 10);
@@ -101,7 +100,7 @@ export async function verifyReportCode(
           certificateNo: row.certificate_no,
           status: await accreditationStatusOn(tx, row.site_id, row.certificate_no, issueDate),
         },
-        approvedBy: { name: row.checker_name, designation: row.checker_designation },
+        approvedBy: { name: row.signatory_name, designation: row.signatory_designation },
         supersededBy:
           row.status === 'SUPERSEDED' &&
           row.next_version_no !== null &&
@@ -111,17 +110,6 @@ export async function verifyReportCode(
       },
     };
   }
-  const now = deps.clock.now();
-  await tx.verificationEvent.create({
-    data: {
-      id: uuidv7(now.getTime()),
-      verificationCode: input.verificationCode,
-      result: view.result,
-      ipHash: Buffer.from(input.ipHash),
-      userAgentFamily: input.userAgentFamily,
-      occurredAt: now,
-    },
-  });
   return view;
 }
 
@@ -147,20 +135,4 @@ async function accreditationStatusOn(
   const to = row.valid_to.toISOString().slice(0, 10);
   if (issueDate < from || issueDate > to) return 'EXPIRED';
   return row.status;
-}
-
-/** A browser family for `verification_event.user_agent_family` (at most 40 characters, no version). */
-export function userAgentFamily(userAgent: string | undefined): string | null {
-  if (userAgent === undefined || userAgent === '') return null;
-  const families: [RegExp, string][] = [
-    [/Edg\//, 'Edge'],
-    [/OPR\/|Opera/, 'Opera'],
-    [/SamsungBrowser/, 'Samsung Internet'],
-    [/Chrome\//, 'Chrome'],
-    [/Firefox\//, 'Firefox'],
-    [/Safari\//, 'Safari'],
-    [/curl\//i, 'curl'],
-  ];
-  for (const [pattern, name] of families) if (pattern.test(userAgent)) return name;
-  return 'Other';
 }

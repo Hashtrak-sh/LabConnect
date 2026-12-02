@@ -32,8 +32,8 @@ const persona = (userId: string, role: RoleCode, extra: Partial<Persona> = {}): 
 
 /** Tokens are persona names. Everything else about identity is the real core code. */
 const PERSONAS: Record<string, Persona> = {
-  maker: persona('maker', 'LAB_MAKER'),
-  'checker-fresh': persona('checker-fresh', 'LAB_CHECKER'),
+  maker: persona('maker', 'LAB_USER'),
+  'checker-fresh': persona('checker-fresh', 'LAB_USER'),
   customer: persona('customer', 'CUSTOMER_ADMIN'),
   ops: persona('ops', 'PLATFORM_OPS'),
   nobody: { userId: 'nobody', memberships: [] },
@@ -155,7 +155,7 @@ describe('guards over HTTP', () => {
 
   describe('permission (PermissionGuard)', () => {
     it('403 FORBIDDEN as problem+json when the role lacks the permission', async () => {
-      const response = await http().get('/v1/guard-probe/decide', as('maker'));
+      const response = await http().get('/v1/guard-probe/decide', as('customer'));
       expect(response.status).toBe(403);
       expectProblemResponse(response);
       expect(response.body).toMatchObject({ code: 'FORBIDDEN', status: 403 });
@@ -168,15 +168,9 @@ describe('guards over HTTP', () => {
         userId: 'checker-fresh',
         orgId: 'org-of-checker-fresh',
         orgType: 'LAB',
-        roles: ['LAB_CHECKER'],
+        roles: ['LAB_USER'],
         isPlatform: false,
       });
-    });
-
-    it('refuses other roles, customers included', async () => {
-      for (const token of ['customer', 'maker']) {
-        expect((await http().get('/v1/guard-probe/decide', as(token))).status, token).toBe(403);
-      }
     });
 
     it('is a role-level check: a CONDITIONAL grant (Ops on booking.decide, note 4) passes here and is the service to refuse', async () => {
@@ -260,20 +254,6 @@ describe('guards over HTTP', () => {
       expect(outside.status).toBe(404);
       expect(outside.body).toMatchObject({ code: 'NOT_FOUND' });
       expect((await http().get('/v1/guard-probe/sites/site-1', as('maker'))).status).toBe(200);
-    });
-
-    it('403 SELF_APPROVAL_FORBIDDEN when the Checker approves their own record', async () => {
-      const self = await http().post('/v1/guard-probe/approve', {
-        ...as('checker-fresh'),
-        body: { makerUserId: 'checker-fresh' },
-      });
-      expect(self.status).toBe(403);
-      expect(self.body).toMatchObject({ code: 'SELF_APPROVAL_FORBIDDEN' });
-      const other = await http().post('/v1/guard-probe/approve', {
-        ...as('checker-fresh'),
-        body: { makerUserId: 'maker' },
-      });
-      expect(other.status).toBe(200);
     });
   });
 });

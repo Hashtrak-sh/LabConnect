@@ -82,8 +82,8 @@ describe('tenant isolation on the customer site routes', () => {
 
   it('refuses a lab or platform membership with 403, even with a permission that names sites', async () => {
     for (const client of [
-      clientOf(w.labA.user('LAB_MAKER')),
-      clientOf(w.labA.user('LAB_CHECKER')),
+      clientOf(w.labA.user('LAB_USER')),
+      clientOf(w.labA.user('LAB_USER')),
       clientOf(w.platform.user('PLATFORM_OPS')),
     ]) {
       const list = await client.get('/v1/customer/sites');
@@ -92,8 +92,8 @@ describe('tenant isolation on the customer site routes', () => {
       expect(one.status, `${client.user.role} get`).toBe(403);
       expectNoLeak(one, w.customerB);
     }
-    // LAB_CHECKER holds org_user.manage (for lab users): still no customer site.
-    const checker = clientOf(w.labA.user('LAB_CHECKER'));
+    // LAB_USER holds org_user.manage (for lab users): still no customer site.
+    const checker = clientOf(w.labA.user('LAB_USER'));
     const created = await checker.post('/v1/customer/sites', {
       body: {
         name: 'Not mine',

@@ -44,7 +44,7 @@ describe('bookings: the customer answers a counter-offer', () => {
   };
   const owner = () => w.customerA.user('CUSTOMER_REQUESTER');
   const admin = () => w.customerA.user('CUSTOMER_ADMIN');
-  const checker = () => w.labA.user('LAB_CHECKER');
+  const checker = () => w.labA.user('LAB_USER');
 
   const lockOf = async (bookingId: string) =>
     (

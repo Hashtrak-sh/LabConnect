@@ -48,7 +48,7 @@ describe('tenant isolation on the report routes', () => {
           ...keys,
           reportId,
           versionNo: 1,
-          makerUserId: w.labB.user('LAB_MAKER').id,
+          preparedByUserId: w.labB.user('LAB_USER').id,
         },
       });
     });
@@ -66,7 +66,7 @@ describe('tenant isolation on the report routes', () => {
 
   it("GET /bookings/{id}/timeline of another lab's and another customer's booking: 404", async () => {
     const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/timeline`);
-    for (const user of [w.labA.user('LAB_MAKER'), w.customerA.user('CUSTOMER_ADMIN')]) {
+    for (const user of [w.labA.user('LAB_USER'), w.customerA.user('CUSTOMER_ADMIN')]) {
       await expectIsolated({
         route: 'GET /v1/bookings/:id/timeline',
         as: clientOf(user),
@@ -80,7 +80,7 @@ describe('tenant isolation on the report routes', () => {
 
   it("GET /bookings/{id}/report of another lab's and another customer's booking: 404", async () => {
     const call = (id: string) => (client: Client) => client.get(`/v1/bookings/${id}/report`);
-    for (const user of [w.labA.user('LAB_CHECKER'), w.customerA.user('CUSTOMER_ADMIN')]) {
+    for (const user of [w.labA.user('LAB_USER'), w.customerA.user('CUSTOMER_ADMIN')]) {
       await expectIsolated({
         route: 'GET /v1/bookings/:id/report',
         as: clientOf(user),
@@ -99,7 +99,7 @@ describe('tenant isolation on the report routes', () => {
       });
     await expectIsolated({
       route: 'POST /v1/bookings/:id/report-versions/upload-url',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: testingOfB,
       request: call(testingOfB),
@@ -114,12 +114,14 @@ describe('tenant isolation on the report routes', () => {
           fileId: randomUUID(),
           reportNo: 'R-PROBE',
           issueDate: '2026-11-25',
-          bindPackagePayload: 'LC1.P.LC-2611-0000001.1-1.1.p1.AAAAAAAAAAAAAAAAAAAAAAAAAA',
+          sampleId: randomUUID(),
+          confirmedBookingNo: 'LC-2611-0000001',
+          confirmedBatchNo: 'B-1',
         },
       });
     await expectIsolated({
       route: 'POST /v1/bookings/:id/report-versions',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: testingOfB,
       request: call(testingOfB),
@@ -138,7 +140,7 @@ describe('tenant isolation on the report routes', () => {
       });
     await expectIsolated({
       route: 'POST /v1/report-versions/:id/submit',
-      as: clientOf(w.labA.user('LAB_MAKER')),
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: versionOfB,
       request: call(versionOfB),
@@ -147,15 +149,15 @@ describe('tenant isolation on the report routes', () => {
     expect(await versionStatus()).toBe('DRAFT');
   });
 
-  it("POST /report-versions/{id}/return of another lab's version: 404, unchanged", async () => {
+  it("POST /report-versions/{id}/reopen of another lab's version: 404, unchanged", async () => {
     const call = (id: string) => (client: Client) =>
-      client.post(`/v1/report-versions/${id}/return`, {
+      client.post(`/v1/report-versions/${id}/reopen`, {
         headers: { 'If-Match': '"0"' },
         body: { comments: 'Probe.' },
       });
     await expectIsolated({
-      route: 'POST /v1/report-versions/:id/return',
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      route: 'POST /v1/report-versions/:id/reopen',
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: versionOfB,
       request: call(versionOfB),
@@ -164,14 +166,22 @@ describe('tenant isolation on the report routes', () => {
     expect(await versionStatus()).toBe('DRAFT');
   });
 
-  it("POST /report-versions/{id}/publish of another lab's version: 404, unchanged", async () => {
+  it("POST /report-versions/{id}/release of another lab's version: 404, unchanged", async () => {
     const call = (id: string) => (client: Client) =>
-      client.post(`/v1/report-versions/${id}/publish`, {
+      client.post(`/v1/report-versions/${id}/release`, {
         headers: { 'If-Match': '"0"' },
+        body: {
+          reviewChecklist: {
+            resultsMatchWorksheet: true,
+            methodAndRangeInScope: true,
+            sampleIdentityConfirmed: true,
+            nablSymbolAndUlrPresent: true,
+          },
+        },
       });
     await expectIsolated({
-      route: 'POST /v1/report-versions/:id/publish',
-      as: clientOf(w.labA.user('LAB_CHECKER')),
+      route: 'POST /v1/report-versions/:id/release',
+      as: clientOf(w.labA.user('LAB_USER')),
       resourceOf: w.labB,
       resourceId: versionOfB,
       request: call(versionOfB),
@@ -183,7 +193,7 @@ describe('tenant isolation on the report routes', () => {
   it("POST /report-versions/{id}/download-url of another lab's version: 404", async () => {
     const call = (id: string) => (client: Client) =>
       client.post(`/v1/report-versions/${id}/download-url`);
-    for (const user of [w.labA.user('LAB_MAKER'), w.customerA.user('CUSTOMER_ADMIN')]) {
+    for (const user of [w.labA.user('LAB_USER'), w.customerA.user('CUSTOMER_ADMIN')]) {
       await expectIsolated({
         route: 'POST /v1/report-versions/:id/download-url',
         as: clientOf(user),

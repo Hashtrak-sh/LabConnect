@@ -46,11 +46,9 @@ describe('factories', () => {
     expect([...BOOKING_STATES].sort()).toEqual(Object.keys(BookingStatus).sort());
   });
 
-  it('builds an onboarded lab with a different Maker and Checker on every site', () => {
+  it('builds an onboarded lab with two users on every site', () => {
     expect(lab.sites).toHaveLength(2);
-    expect(lab.makers).toHaveLength(1);
-    expect(lab.checkers).toHaveLength(1);
-    expect(lab.makers[0]).not.toBe(lab.checkers[0]);
+    expect(new Set(lab.users).size).toBe(2);
     for (const site of lab.sites) {
       expect(site.slotIds.length).toBeGreaterThan(0);
       expect(site.scopeLines.every((line) => line.pricePaise !== undefined)).toBe(true);
@@ -62,7 +60,7 @@ describe('factories', () => {
     async (state) => {
       const booking = await prisma().$transaction(
         (tx) =>
-          bookingInState(tx, state, { reference, customer, lab, lineCount: 2, packageCount: 2 }),
+          bookingInState(tx, state, { reference, customer, lab, lineCount: 2, sampleCount: 2 }),
         PATIENT,
       );
       expect(booking.status).toBe(state);
@@ -102,20 +100,22 @@ describe('factories', () => {
   it('leaves behind the rows each stage needs', async () => {
     const count = async (state: BookingStatus): Promise<Record<string, number>> => {
       const booking = await prisma().$transaction(
-        (tx) => bookingInState(tx, state, { reference, customer, lab, packageCount: 2 }),
+        (tx) => bookingInState(tx, state, { reference, customer, lab, sampleCount: 2 }),
         PATIENT,
       );
       const where = { bookingId: booking.id };
       return {
         captured: await prisma().paymentOrder.count({ where: { ...where, status: 'CAPTURED' } }),
-        packagesIssued: await prisma().package.count({ where: { ...where, status: 'ISSUED' } }),
-        packagesReceived: await prisma().package.count({ where: { ...where, status: 'RECEIVED' } }),
-        receipts: await prisma().receiptRecord.count({ where }),
-        openHolds: await prisma().holdCase.count({ where: { ...where, status: 'OPEN' } }),
+        dispatches: await prisma().dispatch.count({ where }),
+        samplesReceived: await prisma().sample.count({ where: { ...where, status: 'RECEIVED' } }),
+        intakes: await prisma().intake.count({ where }),
+        openDeviations: await prisma().intake.count({
+          where: { ...where, outcome: 'AWAITING_CONSENT' },
+        }),
         released: await prisma().reportVersion.count({ where: { ...where, status: 'RELEASED' } }),
         inReview: await prisma().reportVersion.count({ where: { ...where, status: 'IN_REVIEW' } }),
         disputes: await prisma().dispute.count({ where }),
-        payoutHolds: await prisma().payoutHold.count({ where }),
+        flags: await prisma().bookingFlag.count({ where }),
         liveSlotHolds: await prisma().slotHold.count({ where: { ...where, releasedAt: null } }),
         pendingCounters: await prisma().counterOffer.count({
           where: { ...where, status: 'PENDING' },
@@ -124,14 +124,14 @@ describe('factories', () => {
     };
     const none = {
       captured: 0,
-      packagesIssued: 0,
-      packagesReceived: 0,
-      receipts: 0,
-      openHolds: 0,
+      dispatches: 0,
+      samplesReceived: 0,
+      intakes: 0,
+      openDeviations: 0,
       released: 0,
       inReview: 0,
       disputes: 0,
-      payoutHolds: 0,
+      flags: 0,
       liveSlotHolds: 1,
       pendingCounters: 0,
     };
@@ -139,21 +139,21 @@ describe('factories', () => {
     expect(await count('COUNTERED')).toEqual({ ...none, pendingCounters: 1 });
     expect(await count('REJECTED')).toEqual({ ...none, liveSlotHolds: 0 });
     expect(await count('PAID')).toEqual({ ...none, captured: 1 });
-    expect(await count('HANDOVER_SET')).toEqual({ ...none, captured: 1, packagesIssued: 2 });
-    expect(await count('NO_SHOW')).toEqual({
+    expect(await count('HANDOVER_SET')).toEqual({ ...none, captured: 1 });
+    expect(await count('SHIPPED')).toEqual({ ...none, captured: 1, dispatches: 1 });
+    expect(await count('INTAKE_REJECTED')).toEqual({
       ...none,
       captured: 1,
-      packagesIssued: 2,
+      intakes: 1,
       liveSlotHolds: 0,
     });
     expect(await count('ON_HOLD')).toEqual({
       ...none,
       captured: 1,
-      packagesIssued: 2,
-      receipts: 1,
-      openHolds: 1,
+      intakes: 1,
+      openDeviations: 1,
     });
-    const received = { ...none, captured: 1, packagesReceived: 2, receipts: 1 };
+    const received = { ...none, captured: 1, samplesReceived: 2, intakes: 1 };
     expect(await count('RECEIVED')).toEqual(received);
     expect(await count('REPORT_IN_REVIEW')).toEqual({ ...received, inReview: 1 });
     expect(await count('REPORT_RELEASED')).toEqual({ ...received, released: 1 });
@@ -161,7 +161,7 @@ describe('factories', () => {
       ...received,
       released: 1,
       disputes: 1,
-      payoutHolds: 1,
+      flags: 1,
     });
   });
 
@@ -185,19 +185,18 @@ describe('factories', () => {
     );
   });
 
-  it('keeps Maker and Checker apart on the receipt and on the report', async () => {
+  it('records who received the sample, who prepared the report and who signed it', async () => {
     const booking = await prisma().$transaction(
       (tx) => bookingInState(tx, 'REPORT_RELEASED', { reference, customer, lab }),
       PATIENT,
     );
-    const receipt = await prisma().receiptRecord.findFirstOrThrow({
-      where: { bookingId: booking.id },
-    });
+    const intake = await prisma().intake.findFirstOrThrow({ where: { bookingId: booking.id } });
     const version = await prisma().reportVersion.findFirstOrThrow({
       where: { bookingId: booking.id },
     });
-    expect(receipt.checkerUserId).not.toBe(receipt.makerUserId);
-    expect(version.checkerUserId).not.toBe(version.makerUserId);
+    expect(lab.users).toContain(intake.receivedByUserId);
+    expect(lab.users).toContain(version.preparedByUserId);
+    expect(lab.users).toContain(version.signedByUserId);
   });
 
   it('rounds GST half up, in whole paise', () => {

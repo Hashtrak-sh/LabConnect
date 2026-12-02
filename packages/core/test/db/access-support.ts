@@ -78,7 +78,7 @@ export function useAccess() {
         tx,
         siteMakerUser,
         lab.organisationId,
-        'LAB_MAKER',
+        'LAB_USER',
         [first],
       );
       const need = (value: string | undefined): string => {
@@ -98,8 +98,8 @@ export function useAccess() {
         lab: {
           organisationId: lab.organisationId,
           siteIds: [first, second] as [string, string],
-          maker: need(lab.makers[0]),
-          checker: need(lab.checkers[0]),
+          maker: need(lab.users[0]),
+          checker: need(lab.users[1]),
         },
         siteMaker: { userId: siteMakerUser, membershipId: siteMakerMembership },
         platform: {

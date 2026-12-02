@@ -14,9 +14,8 @@ import {
 
 // `bookingInState` builds a booking and walks it to a state along the transitions of
 // docs/02-architecture/BOOKING_STATE_MACHINE.md, writing the rows each transition
-// leaves behind: status history, slot hold, counter-offer, payment and its ledger
-// journal, packages and custody events, receipt, hold case, report and its version,
-// dispute and payout hold.
+// leaves behind: status history, samples, slot hold, counter-offer, payment and its ledger
+// journal, dispatch, intake and custody events, report and its version, dispute and payout hold.
 //
 // It does NOT write what belongs to other parts of the application: audit log, outbox
 // events, timers, notifications, refunds, financial documents and payouts.
@@ -34,7 +33,7 @@ export interface BookingOptions {
   /** How many of the site's scope lines to book. Default 1. */
   lineCount?: number;
   /** Default 1. */
-  packageCount?: number;
+  sampleCount?: number;
   /** A slot of the site, or null for none. Default: its earliest slot with room. */
   slotId?: string | null;
   /** Default: a random number in the format LC-YYMM-NNNNNNN. */
@@ -55,9 +54,9 @@ export interface BookingFixture {
   /** Filled as the booking passes the state that creates them. */
   slotId?: string;
   paymentOrderId?: string;
-  packageIds: string[];
-  receiptRecordId?: string;
-  holdCaseId?: string;
+  sampleIds: string[];
+  dispatchId?: string;
+  intakeId?: string;
   reportId?: string;
   reportVersionId?: string;
   disputeId?: string;
@@ -73,8 +72,7 @@ interface Walk {
   options: BookingOptions;
   booking: BookingFixture;
   keys: { bookingId: string; customerOrgId: string; labOrgId: string };
-  maker: string;
-  checker: string;
+  labUser: string;
   customerUser: string;
   now: Date;
 }
@@ -129,7 +127,7 @@ async function releaseSlot(walk: Walk): Promise<void> {
 async function custodyEvent(
   walk: Walk,
   eventType: Prisma.CustodyEventUncheckedCreateInput['eventType'],
-  values: { packageId?: string; actorUserId?: string; actorRole?: RoleCode } = {},
+  values: { actorUserId?: string; actorRole?: RoleCode } = {},
 ): Promise<string> {
   const id = uuidv7();
   await walk.tx.custodyEvent.create({
@@ -138,7 +136,6 @@ async function custodyEvent(
       ...walk.keys,
       eventType,
       labSiteId: walk.booking.labSiteId,
-      packageId: values.packageId ?? null,
       actorUserId: values.actorUserId ?? null,
       actorRole: values.actorRole ?? null,
     },
@@ -174,6 +171,14 @@ async function file(
   return id;
 }
 
+/** Every item of the signatory's review checklist, confirmed. */
+const DEMO_REVIEW_CHECKLIST = {
+  resultsMatchWorksheet: true,
+  methodAndRangeInScope: true,
+  sampleIdentityConfirmed: true,
+  nablSymbolAndUlrPresent: true,
+};
+
 // ---------------------------------------------------------------- steps
 
 const accept: Step = async (walk) => {
@@ -194,8 +199,8 @@ const accept: Step = async (walk) => {
     walk,
     'T-03',
     'ACCEPTED',
-    { party: 'LAB', userId: walk.checker, role: 'LAB_CHECKER' },
-    { paymentDueAt: new Date(now.getTime() + 24 * 3_600_000) },
+    { party: 'LAB', userId: walk.labUser, role: 'LAB_USER' },
+    { paymentDueAt: new Date(now.getTime() + 48 * 3_600_000) },
   );
 };
 
@@ -208,13 +213,13 @@ const counter: Step = async (walk) => {
       proposedDropDate: addDays(istDate(now), 3),
       message: 'DEMO: the requested day is full. Please drop the sample one day later.',
       expiresAt: new Date(now.getTime() + 24 * 3_600_000),
-      proposedByUserId: walk.checker,
+      proposedByUserId: walk.labUser,
     },
   });
   await transition(walk, 'T-04', 'COUNTERED', {
     party: 'LAB',
-    userId: walk.checker,
-    role: 'LAB_CHECKER',
+    userId: walk.labUser,
+    role: 'LAB_USER',
   });
 };
 
@@ -224,7 +229,7 @@ const reject: Step = async (walk) => {
     walk,
     'T-05',
     'REJECTED',
-    { party: 'LAB', userId: walk.checker, role: 'LAB_CHECKER' },
+    { party: 'LAB', userId: walk.labUser, role: 'LAB_USER' },
     {
       rejectionReasonNodeId: walk.options.reference.node('REJECTION_REASON', 'NO_CAPACITY'),
       rejectionNotes: 'DEMO: no capacity this week.',
@@ -340,26 +345,7 @@ const pay: Step = async (walk) => {
 };
 
 const issueHandover: Step = async (walk) => {
-  const { tx, booking, keys, options } = walk;
-  const total = options.packageCount ?? 1;
-  const keyId = options.reference.keys.PACKAGE;
-  for (let seqNo = 1; seqNo <= total; seqNo++) {
-    const id = uuidv7();
-    await tx.package.create({
-      data: {
-        id,
-        ...keys,
-        seqNo,
-        totalPackages: total,
-        shortCode: randomBytes(3).toString('hex').toUpperCase(),
-        // The MAC is a placeholder: real payloads are signed by KMS (QR_AND_VERIFICATION.md).
-        qrPayload: `LC1.P.${booking.bookingNo}.${String(seqNo)}-${String(total)}.1.${keyId}.DEMO-NOT-SIGNED`,
-        signingKeyId: keyId,
-      },
-    });
-    await custodyEvent(walk, 'QR_ISSUED', { packageId: id });
-    booking.packageIds.push(id);
-  }
+  const { tx, booking } = walk;
   const booked = await tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
   await transition(
     walk,
@@ -371,130 +357,107 @@ const issueHandover: Step = async (walk) => {
   );
 };
 
-const noShow: Step = async (walk) => {
-  await releaseSlot(walk);
-  await transition(walk, 'T-12', 'NO_SHOW', { party: 'SYSTEM' });
+/** T-12: the customer's own courier. */
+const ship: Step = async (walk) => {
+  const { tx, booking, keys, now } = walk;
+  const id = uuidv7();
+  await tx.dispatch.create({
+    data: {
+      id,
+      ...keys,
+      versionNo: 1,
+      mode: 'COURIER',
+      courierName: 'DEMO Courier',
+      awbNo: 'DEMO-AWB-1',
+      dispatchedAt: now,
+      expectedArrival: addDays(istDate(now), 2),
+      confirmedSampleCount: booking.sampleIds.length,
+      confirmedBatchNo: 'DEMO-BATCH-1',
+      recordedByUserId: walk.customerUser,
+    },
+  });
+  await custodyEvent(walk, 'DISPATCHED', {
+    actorUserId: walk.customerUser,
+    actorRole: 'CUSTOMER_ADMIN',
+  });
+  booking.dispatchId = id;
+  await transition(walk, 'T-12', 'SHIPPED', {
+    party: 'CUSTOMER',
+    userId: walk.customerUser,
+    role: 'CUSTOMER_ADMIN',
+  });
 };
 
-/** T-13. With `discrepancy`, the Maker records too little sample, which leads to a hold. */
-const submitReceipt =
-  (discrepancy: boolean): Step =>
+type IntakeKind = 'ACCEPTED' | 'AWAITING_CONSENT' | 'REJECTED';
+
+/** T-13, T-14 or T-15. Too little sample leads to a hold; a broken seal to a rejection. */
+const recordIntake =
+  (outcome: IntakeKind): Step =>
   async (walk) => {
     const { tx, booking, keys, options, now } = walk;
-    const maker = { actorUserId: walk.maker, actorRole: 'LAB_MAKER' as const };
-    const receiptId = uuidv7();
-    const scans: { packageId: string; eventId: string }[] = [];
-    for (const packageId of booking.packageIds) {
-      scans.push({
-        packageId,
-        eventId: await custodyEvent(walk, 'SCAN_ACCEPTED', { packageId, ...maker }),
-      });
-    }
-    await tx.receiptRecord.create({
+    const id = uuidv7();
+    const notes = 'DEMO: the quantity is less than the tests need.';
+    await tx.intake.create({
       data: {
-        id: receiptId,
+        id,
         ...keys,
         versionNo: 1,
         receivedAt: now,
-        declaredPackageCount: booking.packageIds.length,
-        actualPackageCount: booking.packageIds.length,
-        conditionNodeId: options.reference.node('SAMPLE_CONDITION', 'INTACT'),
-        itemMatches: true,
-        batchMatches: true,
-        quantitySufficient: !discrepancy,
-        sealIntact: true,
-        discrepancyFlag: discrepancy,
-        discrepancyNotes: discrepancy ? 'DEMO: the quantity is less than the tests need.' : null,
-        makerUserId: walk.maker,
-        submittedAt: now,
+        receivedByUserId: walk.labUser,
+        slipRefSeen: `${booking.bookingNo}-S1`,
+        observedBatchNo: 'DEMO-BATCH-1',
+        actualSampleCount: booking.sampleIds.length,
+        sealIntact: outcome !== 'REJECTED',
+        quantitySufficient: outcome === 'ACCEPTED',
+        containerCorrect: true,
+        labelLegible: true,
+        conditionOk: outcome !== 'REJECTED',
+        outcome,
+        reasonNodeId:
+          outcome === 'ACCEPTED'
+            ? null
+            : options.reference.node('HOLD_REASON', 'INSUFFICIENT_QUANTITY'),
+        deviationNotes: outcome === 'ACCEPTED' ? null : notes,
+        consentDueAt:
+          outcome === 'AWAITING_CONSENT' ? new Date(now.getTime() + 24 * 3_600_000) : null,
       },
     });
-    await tx.receiptPackage.createMany({
-      data: scans.map((scan) => ({
-        id: uuidv7(),
-        ...keys,
-        receiptRecordId: receiptId,
-        packageId: scan.packageId,
-        scannedAt: now,
-        scanEventId: scan.eventId,
-      })),
-    });
-    await custodyEvent(walk, 'RECEIPT_SUBMITTED', maker);
-    booking.receiptRecordId = receiptId;
-    await transition(walk, 'T-13', 'SAMPLE_RECORDED', {
-      party: 'LAB',
-      userId: walk.maker,
-      role: 'LAB_MAKER',
-    });
+    booking.intakeId = id;
+    const actor = { actorUserId: walk.labUser, actorRole: 'LAB_USER' as const };
+    const party = { party: 'LAB' as const, userId: walk.labUser, role: 'LAB_USER' as const };
+    if (outcome === 'ACCEPTED') {
+      for (const [index, sampleId] of booking.sampleIds.entries()) {
+        const labSampleId = `DEMO-S-${booking.bookingNo.slice(-7)}-${String(index + 1)}`;
+        await tx.sample.update({
+          where: { id: sampleId },
+          data: { status: 'RECEIVED', receivedAt: now, labSampleId },
+        });
+        await tx.sampleLabId.create({
+          data: {
+            id: uuidv7(),
+            ...keys,
+            sampleId,
+            versionNo: 1,
+            labSampleId,
+            assignedByUserId: walk.labUser,
+          },
+        });
+      }
+      await custodyEvent(walk, 'INTAKE_ACCEPTED', actor);
+      await transition(walk, 'T-13', 'RECEIVED', party, {
+        retainUntil: addDays(istDate(now), 30),
+      });
+      return;
+    }
+    if (outcome === 'AWAITING_CONSENT') {
+      await custodyEvent(walk, 'INTAKE_ON_HOLD', actor);
+      await transition(walk, 'T-14', 'ON_HOLD', party, {}, 'INSUFFICIENT_QUANTITY');
+      return;
+    }
+    await releaseSlot(walk);
+    await custodyEvent(walk, 'INTAKE_REJECTED', actor);
+    await transition(walk, 'T-15', 'INTAKE_REJECTED', party, {}, 'INSUFFICIENT_QUANTITY');
   };
-
-const labSampleId = (walk: Walk): string => `DEMO-S-${walk.booking.bookingNo.slice(-7)}`;
-
-const approveReceipt: Step = async (walk) => {
-  const { tx, booking, now } = walk;
-  const sampleId = labSampleId(walk);
-  await tx.receiptRecord.update({
-    where: { id: booking.receiptRecordId ?? '' },
-    data: {
-      decision: 'APPROVED',
-      checkerUserId: walk.checker,
-      decidedAt: now,
-      labSampleId: sampleId,
-    },
-  });
-  await tx.package.updateMany({
-    where: { bookingId: booking.id, status: 'ISSUED' },
-    data: { status: 'RECEIVED', receivedAt: now, labSampleId: sampleId },
-  });
-  await custodyEvent(walk, 'RECEIPT_APPROVED', {
-    actorUserId: walk.checker,
-    actorRole: 'LAB_CHECKER',
-  });
-  await transition(
-    walk,
-    'T-14',
-    'RECEIVED',
-    { party: 'LAB', userId: walk.checker, role: 'LAB_CHECKER' },
-    { retainUntil: addDays(istDate(now), 30) },
-  );
-};
-
-const confirmDiscrepancy: Step = async (walk) => {
-  const { tx, booking, keys, options, now } = walk;
-  await tx.receiptRecord.update({
-    where: { id: booking.receiptRecordId ?? '' },
-    data: {
-      decision: 'HOLD_CONFIRMED',
-      checkerUserId: walk.checker,
-      decidedAt: now,
-      labSampleId: labSampleId(walk),
-    },
-  });
-  const holdCaseId = uuidv7();
-  await tx.holdCase.create({
-    data: {
-      id: holdCaseId,
-      ...keys,
-      receiptRecordId: booking.receiptRecordId ?? '',
-      reasonNodeId: options.reference.node('HOLD_REASON', 'INSUFFICIENT_QUANTITY'),
-      details: 'DEMO: the quantity is less than the tests need.',
-      dueAt: new Date(now.getTime() + 24 * 3_600_000),
-    },
-  });
-  await custodyEvent(walk, 'RECEIPT_ON_HOLD', {
-    actorUserId: walk.checker,
-    actorRole: 'LAB_CHECKER',
-  });
-  booking.holdCaseId = holdCaseId;
-  await transition(
-    walk,
-    'T-15',
-    'ON_HOLD',
-    { party: 'LAB', userId: walk.checker, role: 'LAB_CHECKER' },
-    {},
-    'INSUFFICIENT_QUANTITY',
-  );
-};
 
 const startTesting: Step = async (walk) => {
   const { tx, booking, now } = walk;
@@ -506,15 +469,15 @@ const startTesting: Step = async (walk) => {
     walk,
     'T-18',
     'UNDER_TEST',
-    { party: 'LAB', userId: walk.maker, role: 'LAB_MAKER' },
+    { party: 'LAB', userId: walk.labUser, role: 'LAB_USER' },
     { expectedReportDate: addDays(istDate(now), 5) },
   );
 };
 
 const submitReport: Step = async (walk) => {
   const { tx, booking, keys, options, now } = walk;
-  const packageId = booking.packageIds[0];
-  if (!packageId) throw new Error('unreachable: a booking under test has a package');
+  const sampleId = booking.sampleIds[0];
+  if (!sampleId) throw new Error('unreachable: a booking under test has a sample');
   const reportId = uuidv7();
   await tx.report.create({
     data: {
@@ -525,11 +488,10 @@ const submitReport: Step = async (walk) => {
       ulrNo: `DEMO-ULR-${booking.bookingNo}`,
     },
   });
-  const originalFileId = await file(walk, 'REPORT_ORIGINAL', walk.maker);
+  const originalFileId = await file(walk, 'REPORT_ORIGINAL', walk.labUser);
   const bindEventId = await custodyEvent(walk, 'REPORT_BOUND', {
-    packageId,
-    actorUserId: walk.maker,
-    actorRole: 'LAB_MAKER',
+    actorUserId: walk.labUser,
+    actorRole: 'LAB_USER',
   });
   const versionId = uuidv7();
   await tx.reportVersion.create({
@@ -542,9 +504,9 @@ const submitReport: Step = async (walk) => {
       issueDate: istDate(now),
       originalFileId,
       originalSha256: randomBytes(32),
-      boundPackageId: packageId,
+      boundSampleId: sampleId,
       bindEventId,
-      makerUserId: walk.maker,
+      preparedByUserId: walk.labUser,
       submittedAt: now,
       verificationCode: randomBytes(8).toString('hex').toUpperCase(),
       signingKeyId: options.reference.keys.REPORT,
@@ -564,8 +526,8 @@ const submitReport: Step = async (walk) => {
   booking.reportVersionId = versionId;
   await transition(walk, 'T-19', 'REPORT_IN_REVIEW', {
     party: 'LAB',
-    userId: walk.maker,
-    role: 'LAB_MAKER',
+    userId: walk.labUser,
+    role: 'LAB_USER',
   });
 };
 
@@ -576,7 +538,8 @@ const publishReport: Step = async (walk) => {
     where: { id: booking.reportVersionId ?? '' },
     data: {
       status: 'RELEASED',
-      checkerUserId: walk.checker,
+      signedByUserId: walk.labUser,
+      reviewChecklist: DEMO_REVIEW_CHECKLIST,
       decidedAt: now,
       releasedAt: now,
       stampedFileId,
@@ -591,8 +554,8 @@ const publishReport: Step = async (walk) => {
     walk,
     'T-21',
     'REPORT_RELEASED',
-    { party: 'LAB', userId: walk.checker, role: 'LAB_CHECKER' },
-    { reportReleasedAt: now, disputeWindowEndsAt: new Date(now.getTime() + 72 * 3_600_000) },
+    { party: 'LAB', userId: walk.labUser, role: 'LAB_USER' },
+    { reportReleasedAt: now, disputeWindowEndsAt: new Date(now.getTime() + 15 * 24 * 3_600_000) },
   );
 };
 
@@ -611,8 +574,8 @@ const raiseDispute: Step = async (walk) => {
       labResponseDueAt: new Date(now.getTime() + 48 * 3_600_000),
     },
   });
-  await tx.payoutHold.create({
-    data: { id: uuidv7(), ...keys, reasonType: 'DISPUTE', disputeId },
+  await tx.bookingFlag.create({
+    data: { id: uuidv7(), ...keys, flagType: 'PAYOUT_HOLD', disputeId, placedAt: now },
   });
   booking.disputeId = disputeId;
   await transition(walk, 'T-22', 'DISPUTED', {
@@ -627,7 +590,7 @@ const complete: Step = async (walk) => {
 };
 
 const toHandover: Step[] = [accept, pay, issueHandover];
-const toReceived: Step[] = [...toHandover, submitReceipt(false), approveReceipt];
+const toReceived: Step[] = [...toHandover, recordIntake('ACCEPTED')];
 const toReleased: Step[] = [...toReceived, startTesting, submitReport, publishReport];
 
 /** The steps after T-01 that lead to each state. One route per state; others exist. */
@@ -641,9 +604,9 @@ const ROUTES: Record<BookingStatus, Step[]> = {
   EXPIRED_UNPAID: [accept, expirePayment],
   PAID: [accept, pay],
   HANDOVER_SET: toHandover,
-  NO_SHOW: [...toHandover, noShow],
-  SAMPLE_RECORDED: [...toHandover, submitReceipt(false)],
-  ON_HOLD: [...toHandover, submitReceipt(true), confirmDiscrepancy],
+  SHIPPED: [...toHandover, ship],
+  ON_HOLD: [...toHandover, recordIntake('AWAITING_CONSENT')],
+  INTAKE_REJECTED: [...toHandover, recordIntake('REJECTED')],
   RECEIVED: toReceived,
   UNDER_TEST: [...toReceived, startTesting],
   REPORT_IN_REVIEW: [...toReceived, startTesting, submitReport],
@@ -681,10 +644,9 @@ export async function bookingInState(
 ): Promise<BookingFixture> {
   const { customer, lab } = options;
   const site = options.site ?? lab.sites[0];
-  const maker = lab.makers[0];
-  const checker = lab.checkers[0];
-  if (!site || !maker || !checker) {
-    throw new Error('bookingInState needs an onboarded lab (priced tests, Maker and Checker).');
+  const labUser = lab.users[0];
+  if (!site || !labUser) {
+    throw new Error('bookingInState needs an onboarded lab (priced tests and a lab user).');
   }
   const now = options.now ?? new Date();
   const lines = site.scopeLines.slice(0, options.lineCount ?? 1);
@@ -728,7 +690,7 @@ export async function bookingInState(
       status: 'REQUESTED',
       itemName: options.itemName ?? 'DEMO sample',
       batchNo: 'DEMO-BATCH-1',
-      declaredPackageCount: options.packageCount ?? 1,
+      declaredPackageCount: options.sampleCount ?? 1,
       slotId,
       preferredDropDate: slot ? slot.slotDate : addDays(istDate(now), 2),
       subtotalPaise,
@@ -764,16 +726,18 @@ export async function bookingInState(
       lineTotalPaise: row.total,
     })),
   });
-  await tx.trf.create({
-    data: {
-      id: uuidv7(),
+  const sampleIds = Array.from({ length: options.sampleCount ?? 1 }, () => uuidv7());
+  await tx.sample.createMany({
+    data: sampleIds.map((sampleId, index) => ({
+      id: sampleId,
       ...keys,
-      versionNo: 1,
-      schemaVersion: 'trf.v1',
-      form: { itemName: options.itemName ?? 'DEMO sample', batchNo: 'DEMO-BATCH-1' },
-      conformityRequired: false,
-      submittedByUserId: requester,
-    },
+      seqNo: index + 1,
+      sampleRef: `${bookingNo}-S${String(index + 1)}`,
+      itemName: options.itemName ?? 'DEMO sample',
+      batchNo: 'DEMO-BATCH-1',
+      quantityText: '1 unit',
+      hazardClass: 'NONE' as const,
+    })),
   });
   await tx.bookingStatusHistory.create({
     data: {
@@ -810,7 +774,7 @@ export async function bookingInState(
     labSiteId: site.id,
     totalPaise,
     lineIds,
-    packageIds: [],
+    sampleIds,
     ...(slotId ? { slotId } : {}),
   };
   const walk: Walk = {
@@ -818,8 +782,7 @@ export async function bookingInState(
     options,
     booking,
     keys,
-    maker,
-    checker,
+    labUser,
     customerUser: customer.admin,
     now,
   };

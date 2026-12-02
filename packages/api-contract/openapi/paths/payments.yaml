@@ -88,7 +88,7 @@ booking-payments:
 
 
       Who: the booking's customer organisation (`CUSTOMER_ADMIN`, `CUSTOMER_FINANCE`, and
-      `CUSTOMER_REQUESTER` for their own bookings), the lab's `LAB_CHECKER` at the booking's site,
+      `CUSTOMER_REQUESTER` for their own bookings), the lab's `LAB_USER` at the booking's site,
       and `PLATFORM_OPS` and `PLATFORM_FINANCE`. The list holds no personal or gateway data.
     parameters:
       - name: id
@@ -262,7 +262,7 @@ booking-financial-documents:
 
 
       Who: the `View invoices / receipts` row of ROLES_AND_PERMISSIONS §2: `CUSTOMER_ADMIN`,
-      `CUSTOMER_FINANCE`, `LAB_CHECKER` at the booking's site, `PLATFORM_OPS`, `PLATFORM_FINANCE`.
+      `CUSTOMER_FINANCE`, `LAB_USER` at the booking's site, `PLATFORM_OPS`, `PLATFORM_FINANCE`.
     parameters:
       - name: id
         in: path
@@ -291,7 +291,7 @@ booking-financial-documents:
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
           `FORBIDDEN`: the role may not view financial documents (for example
-          `CUSTOMER_REQUESTER` or `LAB_MAKER`).
+          `CUSTOMER_REQUESTER` or `LAB_USER`).
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no such booking in the caller's scope."

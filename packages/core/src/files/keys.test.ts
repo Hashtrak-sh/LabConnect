@@ -25,7 +25,7 @@ describe('object keys', () => {
   it('contain only the prefix, an upper-case enum value and a UUID (no names, no personal data)', () => {
     for (const key of [
       quarantineKey(config, 'DISPUTE_EVIDENCE', id),
-      cleanKey(config, 'RECEIPT_PHOTO', id),
+      cleanKey(config, 'INTAKE_PHOTO', id),
     ]) {
       expect(key).toMatch(/^[a-z]+\/[A-Z_]+\/[0-9a-f-]{36}$/);
     }

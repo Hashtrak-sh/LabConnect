@@ -40,11 +40,11 @@ const allowed = (
 ) => authorizeActor(findTransition(id), actor, caller, parties);
 
 describe('authorizeActor', () => {
-  it('lets the lab checker of the site accept, but not a maker or a checker of another lab', () => {
-    const lab = tenant('lab-org', 'checker-user');
-    expect(allowed('T-03', user('LAB_CHECKER', 'checker-user'), lab).allowed).toBe(true);
-    expect(allowed('T-03', user('LAB_MAKER', 'checker-user'), lab).allowed).toBe(false);
-    expect(allowed('T-03', user('LAB_CHECKER', 'x'), tenant('other-lab', 'x'))).toEqual({
+  it('lets the lab user of the site accept, but not a customer or a user of another lab', () => {
+    const lab = tenant('lab-org', 'lab-user');
+    expect(allowed('T-03', user('LAB_USER', 'lab-user'), lab).allowed).toBe(true);
+    expect(allowed('T-03', user('CUSTOMER_ADMIN', 'lab-user'), lab).allowed).toBe(false);
+    expect(allowed('T-03', user('LAB_USER', 'x'), tenant('other-lab', 'x'))).toEqual({
       allowed: false,
       reason: 'NOT_A_PARTY',
     });
@@ -52,13 +52,13 @@ describe('authorizeActor', () => {
 
   it('applies the site limit only when the membership has one', () => {
     const lab = tenant('lab-org', 'c');
-    expect(allowed('T-03', user('LAB_CHECKER', 'c', { labSiteIds: ['site-1'] }), lab).allowed).toBe(
+    expect(allowed('T-03', user('LAB_USER', 'c', { labSiteIds: ['site-1'] }), lab).allowed).toBe(
       true,
     );
-    expect(allowed('T-03', user('LAB_CHECKER', 'c', { labSiteIds: ['site-2'] }), lab).allowed).toBe(
+    expect(allowed('T-03', user('LAB_USER', 'c', { labSiteIds: ['site-2'] }), lab).allowed).toBe(
       false,
     );
-    expect(allowed('T-03', user('LAB_CHECKER', 'c', { labSiteIds: [] }), lab).allowed).toBe(false);
+    expect(allowed('T-03', user('LAB_USER', 'c', { labSiteIds: [] }), lab).allowed).toBe(false);
   });
 
   it('"owner" is the requester of the booking, whatever customer role they hold', () => {
@@ -95,7 +95,7 @@ describe('authorizeActor', () => {
     expect(
       allowed('T-22', user('CUSTOMER_FINANCE', 'fin'), tenant('cust-org', 'fin')).allowed,
     ).toBe(true);
-    expect(allowed('T-22', user('LAB_CHECKER', 'c'), tenant('lab-org', 'c')).allowed).toBe(true);
+    expect(allowed('T-22', user('LAB_USER', 'c'), tenant('lab-org', 'c')).allowed).toBe(true);
   });
 
   it('a system actor needs the system context and, for T-09 and T-25 to T-27, the named source', () => {
@@ -121,15 +121,14 @@ describe('authorizeActor', () => {
   });
 
   it('the stated user and organisation must be the context', () => {
-    expect(allowed('T-03', user('LAB_CHECKER', 'other-user'), tenant('lab-org', 'c')).allowed).toBe(
+    expect(allowed('T-03', user('LAB_USER', 'other-user'), tenant('lab-org', 'c')).allowed).toBe(
       false,
     );
     expect(
-      allowed('T-03', user('LAB_CHECKER', 'c', { orgId: 'lab-org' }), tenant('lab-org', 'c'))
-        .allowed,
+      allowed('T-03', user('LAB_USER', 'c', { orgId: 'lab-org' }), tenant('lab-org', 'c')).allowed,
     ).toBe(true);
     expect(
-      allowed('T-03', user('LAB_CHECKER', 'c', { orgId: 'cust-org' }), tenant('lab-org', 'c')),
+      allowed('T-03', user('LAB_USER', 'c', { orgId: 'cust-org' }), tenant('lab-org', 'c')),
     ).toEqual({
       allowed: false,
       reason: 'ORG_CONTEXT_MISMATCH',

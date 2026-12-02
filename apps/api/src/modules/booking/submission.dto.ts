@@ -1,10 +1,14 @@
-import type { EditBookingInput, SubmitBookingInput, TrfInput } from '@labconnect/core';
-import { validateTrfForm } from '@labconnect/validation';
+import type {
+  EditBookingInput,
+  RequestDetails,
+  SampleInput,
+  SubmitBookingInput,
+} from '@labconnect/core';
 import { DomainError, type ProblemIssue } from '../../common/domain-error.js';
 
 // Bodies of the booking writes and pre-checks (`paths/bookings.yaml`: estimate, duplicate-check,
-// createBooking, updateBooking), checked by hand against the contract. The TRF form is checked
-// with its schema version from `packages/validation` (trf.v1). No field names an organisation.
+// createBooking, updateBooking), checked by hand against the contract. No field names an
+// organisation.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -87,19 +91,6 @@ function text(body: Body, field: string, max: number, issues: ProblemIssue[]): s
   return undefined;
 }
 
-function packageCount(body: Body, issues: ProblemIssue[], required = true): number | undefined {
-  const value = body.declaredPackageCount;
-  if (value === undefined && !required) return undefined;
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 50)
-    return value;
-  issues.push({
-    path: 'declaredPackageCount',
-    code: value === undefined ? 'REQUIRED' : 'INVALID_VALUE',
-    message: 'A whole number from 1 to 50.',
-  });
-  return undefined;
-}
-
 /** `BookingLineRefs`: 1 to 100 `{ scopeLineId }`, each once. */
 function lines(body: Body, issues: ProblemIssue[], required = true): string[] | undefined {
   const value = body.lines;
@@ -137,67 +128,106 @@ function lines(body: Body, issues: ProblemIssue[], required = true): string[] | 
   return ids;
 }
 
-/** `BookingTrfInput`, with `form` checked against its schema version. */
-function trf(body: Body, issues: ProblemIssue[], required = true): TrfInput | undefined {
-  const value = body.trf;
-  if (value === undefined && !required) return undefined;
+const HAZARDS = new Set<string>(['NONE', 'FLAMMABLE', 'CORROSIVE', 'TOXIC', 'OTHER']);
+const RETENTIONS = new Set<string>(['RETURN', 'RETAIN', 'DISPOSE']);
+const SAMPLE_FIELDS = [
+  'itemName',
+  'materialGrade',
+  'batchNo',
+  'quantityText',
+  'container',
+  'hazardClass',
+  'retentionPreference',
+];
+const REQUEST_FIELDS = ['samples', 'conformityRequired', 'decisionRule', 'specialInstructions'];
+
+/** An optional text that may be `null` or blank: both mean none. */
+function optionalText(
+  body: Body,
+  field: string,
+  max: number,
+  issues: ProblemIssue[],
+): string | null {
+  const value = body[field];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length > max) {
+    issues.push({
+      path: field,
+      code: 'INVALID_VALUE',
+      message: `At most ${String(max)} characters.`,
+    });
+    return null;
+  }
+  return value.trim() === '' ? null : value.trim();
+}
+
+/** `BookingSampleInput`. */
+function sample(value: unknown, issues: ProblemIssue[]): SampleInput | undefined {
   if (!isRecord(value)) {
-    issues.push({
-      path: 'trf',
-      code: value === undefined ? 'REQUIRED' : 'INVALID_TYPE',
-      message: 'The test request form.',
-    });
+    issues.push({ path: '', code: 'INVALID_TYPE', message: 'A sample.' });
     return undefined;
   }
-  const unknown: ProblemIssue[] = [];
-  unknownFields(value, ['schemaVersion', 'form', 'conformityRequired', 'decisionRule'], unknown);
-  issues.push(...unknown.map((issue) => ({ ...issue, path: `trf.${issue.path}` })));
-  const { schemaVersion, form, conformityRequired, decisionRule } = value;
-  if (typeof schemaVersion !== 'string' || !/^trf\.v[0-9]+$/.test(schemaVersion)) {
+  unknownFields(value, SAMPLE_FIELDS, issues);
+  const itemName = text(value, 'itemName', 200, issues);
+  const batchNo = text(value, 'batchNo', 100, issues);
+  const quantityText = text(value, 'quantityText', 100, issues);
+  const materialGrade = optionalText(value, 'materialGrade', 100, issues);
+  const container = optionalText(value, 'container', 200, issues);
+  const { hazardClass, retentionPreference = 'DISPOSE' } = value;
+  if (typeof hazardClass !== 'string' || !HAZARDS.has(hazardClass)) {
+    issues.push({ path: 'hazardClass', code: 'INVALID_VALUE', message: 'A hazard class.' });
+  }
+  if (typeof retentionPreference !== 'string' || !RETENTIONS.has(retentionPreference)) {
     issues.push({
-      path: 'trf.schemaVersion',
+      path: 'retentionPreference',
       code: 'INVALID_VALUE',
-      message: 'A form version such as trf.v1.',
+      message: 'RETURN, RETAIN or DISPOSE.',
     });
   }
-  if (typeof conformityRequired !== 'boolean') {
-    issues.push({ path: 'trf.conformityRequired', code: 'REQUIRED', message: 'true or false.' });
-  }
-  if (
-    decisionRule !== undefined &&
-    decisionRule !== null &&
-    (typeof decisionRule !== 'string' || decisionRule.length > 2000)
-  ) {
-    issues.push({
-      path: 'trf.decisionRule',
-      code: 'INVALID_VALUE',
-      message: 'At most 2000 characters.',
-    });
-  }
-  if (typeof schemaVersion !== 'string') return undefined;
-  const checked = validateTrfForm(schemaVersion, form);
-  if (!checked.ok) {
-    for (const issue of checked.issues) {
-      issues.push(
-        checked.versionUnknown === true
-          ? { path: 'trf.schemaVersion', code: 'INVALID_VALUE', message: 'Unknown form version.' }
-          : {
-              path: `trf.form${issue.path === '' ? '' : `.${issue.path}`}`,
-              code: 'INVALID_VALUE',
-              message: issue.message,
-            },
-      );
-    }
+  if (itemName === undefined || batchNo === undefined || quantityText === undefined)
     return undefined;
-  }
-  if (typeof conformityRequired !== 'boolean') return undefined;
   return {
-    schemaVersion,
-    form: checked.form,
-    conformityRequired,
-    decisionRule:
-      typeof decisionRule === 'string' && decisionRule.trim() !== '' ? decisionRule.trim() : null,
+    itemName,
+    materialGrade,
+    batchNo,
+    quantityText,
+    container,
+    hazardClass: hazardClass as SampleInput['hazardClass'],
+    retentionPreference: retentionPreference as SampleInput['retentionPreference'],
   };
+}
+
+/** The samples with the statement of conformity and the instructions (`BookingCreate`). */
+function requestDetails(body: Body, issues: ProblemIssue[]): RequestDetails | undefined {
+  const samples: SampleInput[] = [];
+  if (!Array.isArray(body.samples) || body.samples.length < 1 || body.samples.length > 50) {
+    issues.push({
+      path: 'samples',
+      code: body.samples === undefined ? 'REQUIRED' : 'INVALID_VALUE',
+      message: 'One to 50 samples.',
+    });
+  } else {
+    body.samples.forEach((value: unknown, index) => {
+      const own: ProblemIssue[] = [];
+      const parsed = sample(value, own);
+      const at = `samples[${String(index)}]`;
+      issues.push(
+        ...own.map((issue) => ({
+          ...issue,
+          path: issue.path === '' ? at : `${at}.${issue.path}`,
+        })),
+      );
+      if (parsed !== undefined) samples.push(parsed);
+    });
+  }
+  const { conformityRequired } = body;
+  if (typeof conformityRequired !== 'boolean') {
+    issues.push({ path: 'conformityRequired', code: 'REQUIRED', message: 'true or false.' });
+  }
+  const decisionRule = optionalText(body, 'decisionRule', 2000, issues);
+  const specialInstructions = optionalText(body, 'specialInstructions', 2000, issues);
+  if (typeof conformityRequired !== 'boolean') return undefined;
+  return { samples, conformityRequired, decisionRule, specialInstructions };
 }
 
 export function parseEstimate(raw: unknown): {
@@ -250,32 +280,22 @@ export function parseBookingCreate(raw: unknown): SubmitBookingInput {
   const issues: ProblemIssue[] = [];
   unknownFields(
     body,
-    [
-      'labSiteId',
-      'customerSiteId',
-      'slotId',
-      'preferredDropDate',
-      'declaredPackageCount',
-      'lines',
-      'trf',
-    ],
+    ['labSiteId', 'customerSiteId', 'slotId', 'preferredDropDate', 'lines', ...REQUEST_FIELDS],
     issues,
   );
   const labSiteId = uuid(body, 'labSiteId', issues);
   const customerSiteId = uuid(body, 'customerSiteId', issues, false);
   const slotId = uuid(body, 'slotId', issues);
   const preferredDropDate = date(body, 'preferredDropDate', issues);
-  const declaredPackageCount = packageCount(body, issues);
   const scopeLineIds = lines(body, issues);
-  const form = trf(body, issues);
+  const request = requestDetails(body, issues);
   if (
     issues.length > 0 ||
     labSiteId === undefined ||
     slotId === undefined ||
     preferredDropDate === undefined ||
-    declaredPackageCount === undefined ||
     scopeLineIds === undefined ||
-    form === undefined
+    request === undefined
   ) {
     fail(issues);
   }
@@ -284,9 +304,8 @@ export function parseBookingCreate(raw: unknown): SubmitBookingInput {
     ...(customerSiteId === undefined ? {} : { customerSiteId }),
     slotId,
     preferredDropDate,
-    declaredPackageCount,
     scopeLineIds,
-    trf: form,
+    request,
   };
 }
 
@@ -294,14 +313,7 @@ export function parseBookingCreate(raw: unknown): SubmitBookingInput {
 export function parseBookingUpdate(raw: unknown): EditBookingInput {
   const body = object(raw);
   const issues: ProblemIssue[] = [];
-  const allowed = [
-    'customerSiteId',
-    'slotId',
-    'preferredDropDate',
-    'declaredPackageCount',
-    'lines',
-    'trf',
-  ];
+  const allowed = ['customerSiteId', 'slotId', 'preferredDropDate', 'lines', ...REQUEST_FIELDS];
   unknownFields(body, allowed, issues);
   if (Object.keys(body).length === 0) {
     issues.push({ path: '', code: 'REQUIRED', message: 'Change at least one field.' });
@@ -316,12 +328,12 @@ export function parseBookingUpdate(raw: unknown): EditBookingInput {
   if (slotId !== undefined) result.slotId = slotId;
   const dropDate = date(body, 'preferredDropDate', issues, false);
   if (dropDate !== undefined) result.preferredDropDate = dropDate;
-  const packages = packageCount(body, issues, false);
-  if (packages !== undefined) result.declaredPackageCount = packages;
   const scopeLineIds = lines(body, issues, false);
   if (scopeLineIds !== undefined) result.scopeLineIds = scopeLineIds;
-  const form = trf(body, issues, false);
-  if (form !== undefined) result.trf = form;
+  if (REQUEST_FIELDS.some((field) => body[field] !== undefined)) {
+    const request = requestDetails(body, issues);
+    if (request !== undefined) result.request = request;
+  }
   if (issues.length > 0) fail(issues);
   return result;
 }

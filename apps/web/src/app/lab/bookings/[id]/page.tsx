@@ -14,11 +14,10 @@ import {
 import { DECIDER_ROLES, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { AcceptForm, CounterForm, RejectForm } from '@/features/lab-desk/DecisionForms';
 import { BookingStatusBadge, deadline, slotLabel } from '@/features/lab-desk/desk-view';
-import { LABEL_STATES } from '@/features/payment/pay-model';
-import { loadReceipts, loadTaxonomy, type ReceiptRecord } from '@/features/receipt/receipt-data';
-import { CHECKER_ROLES, MAKER_ROLES } from '@/features/receipt/receipt-model';
-import { ReceiptDecisionForm } from '@/features/receipt/ReceiptForms';
-import { ReceiptSummary } from '@/features/receipt/receipt-view';
+import { SLIP_STATES } from '@/features/payment/pay-model';
+import { type Intake, loadIntakes } from '@/features/intake/intake-data';
+import { IN_TRANSIT, readOutcome } from '@/features/intake/intake-model';
+import { IntakeSummary } from '@/features/intake/intake-view';
 import {
   ETA_STATES,
   istToday,
@@ -27,7 +26,6 @@ import {
   TESTER_ROLES,
 } from '@/features/testing/testing-model';
 import { LineStatusForm, ReportDateForm, StartTestingForm } from '@/features/testing/TestingForms';
-import { etagOf } from '@/features/common/problem';
 import { loadReport, loadTimeline, type LabReportView } from '@/features/report/report-data';
 import { hasOpenVersion } from '@/features/report/report-model';
 import { StageBadge, Timeline } from '@/features/report/report-view';
@@ -48,9 +46,10 @@ const REPORT_STATES = new Set([
   'COMPLETED',
 ]);
 
-/** States with a receipt record to show (I5-LAB-02). */
-const RECEIPT_STATES = new Set([
-  'SAMPLE_RECORDED',
+/** States with an intake to show. */
+const INTAKE_STATES = new Set([
+  'HANDOVER_SET',
+  'INTAKE_REJECTED',
   'ON_HOLD',
   'RECEIVED',
   'UNDER_TEST',
@@ -74,13 +73,6 @@ const TESTING_DONE = {
   line: 'testing.lineChanged',
 } as const;
 
-const RECEIPT_DONE = {
-  recorded: 'receipt.recorded',
-  approved: 'receipt.approved',
-  held: 'receipt.held',
-  rejected: 'receipt.rejected',
-} as const;
-
 const DECIDED = {
   accepted: 'labDesk.decidedAccepted',
   rejected: 'labDesk.decidedRejected',
@@ -95,7 +87,7 @@ function Facts({ booking }: { booking: BookingView }) {
   const rows: [string, string][] = [
     [t('labDesk.item'), booking.itemName],
     [t('labDesk.batch'), booking.batchNo ?? '—'],
-    [t('labDesk.packages'), String(booking.declaredPackageCount)],
+    [t('labDesk.samples'), String(booking.samples.length)],
     [t('labDesk.slot'), slotLabel(booking.slot) ?? t('labDesk.noSlot')],
     [t('labDesk.preferredDate'), formatDate(booking.preferredDropDate)],
     [t('labDesk.total'), formatMoney(booking.total)],
@@ -155,10 +147,9 @@ function Lines({ booking }: { booking: BookingView }) {
 }
 
 /**
- * The lab's view of one booking (boards F5, K9). While it is REQUESTED a Checker of the site
+ * The lab's view of one booking (boards F5, K9). While it is REQUESTED a user of the site
  * decides here: accept, decline with a reason, or propose another slot and/or more sample.
- * One form at a time (`?decide=`), so the page works without JavaScript. A Maker sees the
- * booking read-only. The API decides who may act; this only hides what would be refused.
+ * One form at a time (`?decide=`), so the page works without JavaScript. The API decides who may act; this only hides what would be refused.
  */
 export default async function LabBookingPage({
   params,
@@ -196,32 +187,15 @@ export default async function LabBookingPage({
   const decidable = booking.status === 'REQUESTED' && decider;
   const decide = single(query.decide);
   const decided = single(query.decided);
-  const receiptDone = single(query.receipt);
-  const receipts: ReceiptRecord[] = RECEIPT_STATES.has(booking.status)
-    ? ((await loadReceipts(access.token, booking.id)) ?? [])
+  const intakeDone = readOutcome(single(query.intake));
+  const intakes: Intake[] = INTAKE_STATES.has(booking.status)
+    ? ((await loadIntakes(access.token, booking.id)) ?? [])
     : [];
-  const pending = receipts.find((record) => record.decision === null);
-  const conditionNames: Record<string, string> =
-    receipts.length === 0
-      ? {}
-      : Object.fromEntries(
-          (await loadTaxonomy('SAMPLE_CONDITION')).map((node) => [node.code, node.name]),
-        );
-  const maker = hasAnyRole(access.user, MAKER_ROLES);
-  const checker = hasAnyRole(access.user, CHECKER_ROLES);
-  const receivable =
-    booking.status === 'HANDOVER_SET' ||
-    (booking.status === 'ON_HOLD' && booking.holdCase?.decision === 'REPLACE');
-  const receiptDecision = single(query.receiptDecision);
   const tester = hasAnyRole(access.user, TESTER_ROLES);
   const testingDone = single(query.testing);
   const today = istToday(new Date());
   const etaOpen = (ETA_STATES as readonly string[]).includes(booking.status);
   const linesOpen = (LINE_STATES as readonly string[]).includes(booking.status);
-  const holdReasons =
-    pending !== undefined && checker && receiptDecision === 'hold'
-      ? await loadTaxonomy('HOLD_REASON')
-      : [];
   const self = `/lab/bookings/${booking.id}`;
   const text = messages.labDesk;
   // The report (I5-LAB-05) once the sample is under test; the timeline always.
@@ -277,6 +251,7 @@ export default async function LabBookingPage({
           unitCode: line.snapshot.sampleUnit.code,
           unitName: line.snapshot.sampleUnit.name,
           current: line.requiredSampleQty ?? line.snapshot.sampleQty,
+          currentPrice: formatMoney(line.unitPrice),
         }))}
       />
     );
@@ -299,18 +274,13 @@ export default async function LabBookingPage({
       {testingDone !== undefined && Object.hasOwn(TESTING_DONE, testingDone) && (
         <Alert tone="success">{t(TESTING_DONE[testingDone as keyof typeof TESTING_DONE])}</Alert>
       )}
-      {receiptDone !== undefined && Object.hasOwn(RECEIPT_DONE, receiptDone) && (
-        <Alert tone="success">{t(RECEIPT_DONE[receiptDone as keyof typeof RECEIPT_DONE])}</Alert>
-      )}
-      {receivable && maker && (
+      {intakeDone !== null && <Alert tone="success">{t(`intake.done${intakeDone}`)}</Alert>}
+      {IN_TRANSIT.includes(booking.status) && (
         <div>
           <Button asChild>
-            <Link href={`${self}/receive`}>{t('receipt.receiveButton')}</Link>
+            <Link href={`${self}/receive`}>{t('intake.receiveButton')}</Link>
           </Button>
         </div>
-      )}
-      {booking.status === 'ON_HOLD' && booking.holdCase?.decision === 'REPLACE' && (
-        <Alert tone="info">{t('receipt.replacementAwaited')}</Alert>
       )}
       {booking.status === 'REQUESTED' && (
         <Alert tone="info">
@@ -322,17 +292,18 @@ export default async function LabBookingPage({
           {t('labDesk.counterOpen', { time: deadline(booking.counterOffer.expiresAt) })}
         </Alert>
       )}
-      {(LABEL_STATES as readonly string[]).includes(booking.status) && (
+      {(SLIP_STATES as readonly string[]).includes(booking.status) && (
         <Alert tone="info">
           {booking.status === 'HANDOVER_SET' && (
             <p>{t('labDesk.expectingDrop', { time: deadline(booking.dropDeadlineAt) })}</p>
           )}
+          {booking.status === 'SHIPPED' && <p>{t('labDesk.shipped')}</p>}
           <p className="flex flex-wrap gap-3">
-            <span>{t('labDesk.printLabels')}</span>
-            <a href={`/bookings/${booking.id}/labels.pdf?format=THERMAL_50x25`} download>
+            <span>{t('labDesk.printSlips')}</span>
+            <a href={`/bookings/${booking.id}/slips.pdf?format=THERMAL_50x25`} download>
               {t('pay.formatThermal')}
             </a>
-            <a href={`/bookings/${booking.id}/labels.pdf?format=A4`} download>
+            <a href={`/bookings/${booking.id}/slips.pdf?format=A4`} download>
               {t('pay.formatA4')}
             </a>
           </p>
@@ -343,42 +314,6 @@ export default async function LabBookingPage({
         <h2 className="text-lg font-semibold">{t('labDesk.tests')}</h2>
         <Lines booking={booking} />
       </Card>
-      {pending !== undefined && (
-        <Card className="flex flex-col gap-4 p-4">
-          <ReceiptSummary record={pending} conditionNames={conditionNames} />
-          {checker ? (
-            <>
-              <h3 className="font-semibold">{t('receipt.decisionTitle')}</h3>
-              <ReceiptDecisionForm
-                text={messages.receipt}
-                bookingId={booking.id}
-                recordId={pending.id}
-                etag={etagOf(pending.lockVersion)}
-                initialKey={randomUUID()}
-                decision={
-                  receiptDecision === 'hold' || receiptDecision === 'reject'
-                    ? receiptDecision
-                    : 'approve'
-                }
-                holdReasons={holdReasons}
-                cancelHref={self}
-              />
-              {receiptDecision !== 'hold' && receiptDecision !== 'reject' && (
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild variant="secondary">
-                    <Link href={`${self}?receiptDecision=hold`}>{t('receipt.holdOpen')}</Link>
-                  </Button>
-                  <Button asChild variant="secondary">
-                    <Link href={`${self}?receiptDecision=reject`}>{t('receipt.rejectOpen')}</Link>
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : (
-            <Alert tone="info">{t('receipt.awaitingChecker')}</Alert>
-          )}
-        </Card>
-      )}
       {tester && booking.status === 'RECEIVED' && (
         <Card className="flex flex-col gap-3 p-4">
           <h2 className="text-lg font-semibold">{t('testing.startTitle')}</h2>
@@ -460,21 +395,16 @@ export default async function LabBookingPage({
           </div>
         </Card>
       )}
-      {receipts
-        .filter((record) => record.decision !== null)
-        .map((record) => (
-          <Card key={record.id} className="p-4">
-            <ReceiptSummary record={record} conditionNames={conditionNames} />
-          </Card>
-        ))}
+      {intakes.map((intake) => (
+        <Card key={intake.id} className="p-4">
+          <IntakeSummary intake={intake} />
+        </Card>
+      ))}
       {timeline !== null && (
         <Card className="flex flex-col gap-3 p-4">
           <h2 className="text-lg font-semibold">{t('report.timelineTitle')}</h2>
           <Timeline entries={timeline} />
         </Card>
-      )}
-      {booking.status === 'REQUESTED' && !decider && (
-        <Alert tone="info">{t('labDesk.onlyChecker')}</Alert>
       )}
       {decidable && (
         <Card className="flex flex-col gap-4 p-4">

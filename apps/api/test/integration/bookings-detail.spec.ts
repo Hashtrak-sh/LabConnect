@@ -23,7 +23,7 @@ interface ViewBody {
   labSnapshot: { siteName: string; accreditation: { certificateNo: string } };
   statusHistory: { transitionId: string }[];
   counterOffer: unknown;
-  holdCase: unknown;
+  intake: unknown;
   labContact?: unknown;
   requester?: { userId: string };
   ownRating: { direction: string; scoreOverall: number } | null;
@@ -96,7 +96,7 @@ describe('bookings: GET /v1/bookings/{id}', () => {
       if (!completed) throw new Error('no completed booking');
       for (const [direction, score, ratedBy] of [
         ['CUSTOMER_TO_LAB', 5, customerA.admin],
-        ['LAB_TO_CUSTOMER', 2, labA.checkers[0] ?? ''],
+        ['LAB_TO_CUSTOMER', 2, labA.users[1] ?? ''],
       ] as const) {
         await tx.rating.create({
           data: {
@@ -116,7 +116,7 @@ describe('bookings: GET /v1/bookings/{id}', () => {
 
   it('gives the customer and the lab their own view of a booking in every state', async () => {
     const admin = w.customerA.user('CUSTOMER_ADMIN');
-    const checker = w.labA.user('LAB_CHECKER');
+    const checker = w.labA.user('LAB_USER');
     for (const state of BOOKING_STATES) {
       const booking = stateOf(state);
       const customer = await read(admin, booking.id);
@@ -143,20 +143,20 @@ describe('bookings: GET /v1/bookings/{id}', () => {
     }
   });
 
-  it('shows the counter-offer and the hold case where the booking has them', async () => {
+  it('shows the counter-offer and the intake where the booking has them', async () => {
     const admin = w.customerA.user('CUSTOMER_ADMIN');
     const countered = (await read(admin, stateOf('COUNTERED').id)).body as ViewBody;
     expect(countered.counterOffer).not.toBeNull();
     const onHold = (await read(admin, stateOf('ON_HOLD').id)).body as ViewBody;
-    expect(onHold.holdCase).not.toBeNull();
-    const checker = w.labA.user('LAB_CHECKER');
+    expect(onHold.intake).not.toBeNull();
+    const checker = w.labA.user('LAB_USER');
     expect(
       ((await read(checker, stateOf('COUNTERED').id)).body as ViewBody).counterOffer,
     ).not.toBeNull();
-    expect(((await read(checker, stateOf('ON_HOLD').id)).body as ViewBody).holdCase).not.toBeNull();
+    expect(((await read(checker, stateOf('ON_HOLD').id)).body as ViewBody).intake).not.toBeNull();
     const requested = (await read(admin, stateOf('REQUESTED').id)).body as ViewBody;
     expect(requested.counterOffer).toBeNull();
-    expect(requested.holdCase).toBeNull();
+    expect(requested.intake).toBeNull();
   });
 
   it("shows the lab's contact to the customer only once the booking has been paid", async () => {
@@ -175,7 +175,7 @@ describe('bookings: GET /v1/bookings/{id}', () => {
     const id = stateOf('COMPLETED').id;
     const customer = (await read(w.customerA.user('CUSTOMER_ADMIN'), id)).body as ViewBody;
     expect(customer.ownRating).toMatchObject({ direction: 'CUSTOMER_TO_LAB', scoreOverall: 5 });
-    const lab = (await read(w.labA.user('LAB_CHECKER'), id)).body as ViewBody;
+    const lab = (await read(w.labA.user('LAB_USER'), id)).body as ViewBody;
     expect(lab.ownRating).toMatchObject({ direction: 'LAB_TO_CUSTOMER', scoreOverall: 2 });
   });
 
@@ -191,7 +191,7 @@ describe('bookings: GET /v1/bookings/{id}', () => {
   it('answers 404, like an unknown id, for a booking outside the caller’s organisation or sites', async () => {
     const cases: [TenantUser, string, string][] = [
       [w.customerB.user('CUSTOMER_ADMIN'), stateOf('REQUESTED').id, 'another customer'],
-      [w.labB.user('LAB_CHECKER'), stateOf('REQUESTED').id, 'another lab'],
+      [w.labB.user('LAB_USER'), stateOf('REQUESTED').id, 'another lab'],
       [w.siteMaker, adminsAtSite2.id, 'a site the Maker is not assigned to'],
       [w.customerA.user('CUSTOMER_ADMIN'), ofCustomerB.id, "another customer's booking"],
       [w.customerA.user('CUSTOMER_ADMIN'), randomUUID(), 'an unknown id'],

@@ -68,7 +68,7 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
       ...(options.body !== undefined && { body: options.body }),
       ...(options.invalidRequest !== undefined && { invalidRequest: options.invalidRequest }),
     });
-  const checker = () => w.labA.user('LAB_CHECKER');
+  const checker = () => w.labA.user('LAB_USER');
   const holdOf = async (bookingId: string) =>
     (
       await t.db().query<{
@@ -266,14 +266,14 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
     expect((await holdOf(booking.id))?.slot_id).not.toBe(slotId);
   });
 
-  it('refuses a counter that names a price or a method, another site’s slot, a wrong unit or a full slot', async () => {
+  it('refuses a counter that names a method, another site’s slot, a wrong unit or a full slot', async () => {
     const booking = await newBooking();
-    const price = await decide(checker(), 'counter', booking.id, {
-      body: { message: 'x', priceOverride: 1 },
-      invalidRequest: 'a price field is not allowed',
+    const method = await decide(checker(), 'counter', booking.id, {
+      body: { message: 'x', methodCode: 'X' },
+      invalidRequest: 'a method field is not allowed',
     });
-    expect(price.status).toBe(422);
-    expect((price.body as { code: string }).code).toBe('COUNTER_FIELD_NOT_ALLOWED');
+    expect(method.status).toBe(422);
+    expect((method.body as { code: string }).code).toBe('COUNTER_FIELD_NOT_ALLOWED');
 
     const siteA2 = w.fixtures.labA.sites[1]?.id ?? '';
     const foreignSlot = (
@@ -314,17 +314,13 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
     expect(status.rows[0]?.status).toBe('REQUESTED');
   });
 
-  it('lets only a Checker of the site decide: Maker, customer and Ops 403, another lab 404', async () => {
+  it('lets only a lab user of the site decide: customer and Ops 403, another lab 404', async () => {
     const booking = await newBooking();
-    for (const user of [
-      w.labA.user('LAB_MAKER'),
-      w.customerA.user('CUSTOMER_ADMIN'),
-      w.platform.user('PLATFORM_OPS'),
-    ]) {
+    for (const user of [w.customerA.user('CUSTOMER_ADMIN'), w.platform.user('PLATFORM_OPS')]) {
       const response = await decide(user, 'accept', booking.id);
       expect(response.status, user.role).toBe(403);
     }
-    const otherLab = await decide(w.labB.user('LAB_CHECKER'), 'accept', booking.id);
+    const otherLab = await decide(w.labB.user('LAB_USER'), 'accept', booking.id);
     expect(otherLab.status).toBe(404);
     const unknown = await decide(checker(), 'accept', randomUUID());
     expect(unknown.status).toBe(404);
@@ -425,19 +421,15 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
     const email = `checker.site2.${randomUUID().slice(0, 8)}@demo.labconnect.test`;
     const created = await t.owner(async (tx) => {
       const userId = await createUser(tx, { email, fullName: 'DEMO Site 2 Checker' });
-      const membershipId = await addMember(
-        tx,
-        userId,
-        w.fixtures.labA.organisationId,
-        'LAB_CHECKER',
-        [siteA2],
-      );
+      const membershipId = await addMember(tx, userId, w.fixtures.labA.organisationId, 'LAB_USER', [
+        siteA2,
+      ]);
       return { userId, membershipId };
     });
     const siteTwoChecker: TenantUser = {
       id: created.userId,
       email,
-      role: 'LAB_CHECKER',
+      role: 'LAB_USER',
       organisationId: w.fixtures.labA.organisationId,
       membershipId: created.membershipId,
     };

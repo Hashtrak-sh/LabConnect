@@ -4,15 +4,6 @@
 # organisation's display name: no requester identity or contact details, no customer site
 # address, GSTIN, PAN or trust flags.
 
-LabInboxPendingApproval:
-  type: string
-  description: >-
-    What waits for a Checker on this booking: a receipt record without a decision (BR-048), or a
-    report version in review, including an amendment of a released report.
-  enum:
-    - RECEIPT
-    - REPORT
-
 LabInboxBookingSummary:
   type: object
   description: A booking as the lab inbox lists it.
@@ -26,7 +17,7 @@ LabInboxBookingSummary:
     - itemName
     - batchNo
     - lineCount
-    - declaredPackageCount
+    - sampleCount
     - total
     - slot
     - preferredDropDate
@@ -61,7 +52,7 @@ LabInboxBookingSummary:
     lineCount:
       type: integer
       minimum: 1
-    declaredPackageCount:
+    sampleCount:
       type: integer
       minimum: 1
       maximum: 50
@@ -106,21 +97,14 @@ LabInboxItem:
   type: object
   required:
     - booking
-    - pendingApproval
-    - viewerWasMaker
+    - reportToSign
   additionalProperties: false
   properties:
     booking:
       $ref: '#/LabInboxBookingSummary'
-    pendingApproval:
-      oneOf:
-        - $ref: '#/LabInboxPendingApproval'
-        - type: 'null'
-    viewerWasMaker:
+    reportToSign:
       type: boolean
-      description: >-
-        `true` when the caller is the Maker of the pending receipt or report version, so another
-        Checker must approve it (Maker/Checker separation, EC-54).
+      description: A report version, or an amendment of a released one, waits for its signature.
 
 LabInboxList:
   type: object

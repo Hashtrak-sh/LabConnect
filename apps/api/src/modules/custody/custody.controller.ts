@@ -2,202 +2,151 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Post, Req, Res } from 
 import type { Request, Response } from 'express';
 import { formatEtag, parseIfMatch } from '../../common/etag.js';
 import { Idempotent } from '../../common/idempotency.interceptor.js';
+import type { BookingViewBody } from '../booking/booking-view.js';
 import { requestMeta } from '../identity/auth.controller.js';
 import { Authorised } from '../identity/authorised.decorator.js';
 import { CurrentActor } from '../identity/current-actor.js';
 import {
-  parseCustodyScan,
+  parseDispatch,
+  parseIntake,
+  parseIntakeConsent,
   parsePhotoUploadRequest,
-  parseReceiptApprove,
-  parseReceiptDiscrepancy,
-  parseReceiptRejectUnfit,
-  parseReceiptSubmit,
   requireId,
 } from './custody.dto.js';
 import {
-  type CustodyScanResultBody,
   CustodyService,
   type FileUploadUrlBody,
-  type ReceiptRecordBody,
-  type ReceiptRecordListBody,
-  toReceiptRecordBody,
+  type IntakeBody,
+  type IntakeListBody,
 } from './custody.service.js';
 
 /**
- * Custody and receipt at the lab counter (API_CONTRACTS.md §7, `paths/custody.yaml`, I5-LAB-01).
- * The offline batch sync, label reprints and their approval are not built yet.
+ * How the sample travels and what the lab finds (`paths/custody.yaml`): the customer's dispatch,
+ * the lab's intake and the customer's answer to a deviation. Each write needs its permission; the
+ * booking read then narrows it to the caller's own bookings or sites.
  */
-@Controller()
+@Controller('bookings/:id')
 export class CustodyController {
   constructor(private readonly custody: CustodyService) {}
 
-  /** `scanCustodyCode`: no transition; a custody event for every outcome. */
-  @Post('custody/scan')
+  /** `recordBookingDispatch` (T-12 for a courier). */
+  @Post('dispatch')
   @HttpCode(200)
-  @Authorised({ permission: 'receipt.record' })
+  @Authorised({ permission: 'dispatch.record' })
   @Idempotent()
-  async scan(
+  async recordDispatch(
+    @Param('id') id: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
     @Body() body: unknown,
     @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<CustodyScanResultBody> {
-    this.custody.assertMaker(actor);
-    const result = await this.custody.scan(actor, parseCustodyScan(body));
+  ): Promise<BookingViewBody> {
+    this.custody.assertCustomer(actor);
+    const bookingId = requireId(id, 'booking');
+    const version = parseIfMatch(ifMatch);
+    const input = parseDispatch(body);
+    const meta = requestMeta(request);
+    const result = await this.custody.recordDispatch(actor, bookingId, version, input, meta);
+    response.setHeader('ETag', formatEtag(result.lockVersion));
     response.setHeader('Cache-Control', 'no-store');
-    return result;
+    return result.body;
   }
 
-  /** `createReceiptPhotoUploadUrl`: a 15-minute PUT into quarantine. */
-  @Post('bookings/:id/receipts/photos/upload-url')
+  /** `createDispatchPhotoUploadUrl`: a 15-minute PUT into quarantine. */
+  @Post('dispatch/photo/upload-url')
   @HttpCode(201)
-  @Authorised({ permission: 'receipt.record' })
+  @Authorised({ permission: 'dispatch.record' })
   @Idempotent()
-  async photoUploadUrl(
+  async dispatchPhotoUploadUrl(
     @Param('id') id: string,
     @Body() body: unknown,
     @CurrentActor() actor: CurrentActor,
     @Res({ passthrough: true }) response: Response,
   ): Promise<FileUploadUrlBody> {
-    this.custody.assertMaker(actor);
+    this.custody.assertCustomer(actor);
     const bookingId = requireId(id, 'booking');
-    const result = await this.custody.photoUploadUrl(
-      actor,
-      bookingId,
-      parsePhotoUploadRequest(body),
-    );
+    const input = parsePhotoUploadRequest(body);
     response.setHeader('Cache-Control', 'no-store');
-    return result;
+    return this.custody.photoUploadUrl(actor, bookingId, 'DISPATCH_PHOTO', input);
   }
 
-  /** `listBookingReceipts`: the lab's Maker and Checker (session-only, checked in the service). */
-  @Get('bookings/:id/receipts')
-  @Authorised({ noPermissionRequired: true })
-  async list(
-    @Param('id') id: string,
-    @CurrentActor() actor: CurrentActor,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<ReceiptRecordListBody> {
-    const result = await this.custody.list(actor, requireId(id, 'booking'));
-    response.setHeader('Cache-Control', 'no-store');
-    return result;
-  }
-
-  /** `submitReceipt` (T-13 / T-17): `If-Match` is the booking's version; the `ETag` the record's. */
-  @Post('bookings/:id/receipts')
+  /** `createIntakePhotoUploadUrl`: a 15-minute PUT into quarantine. */
+  @Post('intake/photos/upload-url')
   @HttpCode(201)
-  @Authorised({ permission: 'receipt.record' })
+  @Authorised({ permission: 'intake.record' })
   @Idempotent()
-  async submit(
+  async intakePhotoUploadUrl(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<FileUploadUrlBody> {
+    this.custody.assertLabUser(actor);
+    const bookingId = requireId(id, 'booking');
+    const input = parsePhotoUploadRequest(body);
+    response.setHeader('Cache-Control', 'no-store');
+    return this.custody.photoUploadUrl(actor, bookingId, 'INTAKE_PHOTO', input);
+  }
+
+  /** `listBookingIntakes`: newest first, for both parties. */
+  @Get('intakes')
+  @Authorised({ anyPermission: ['dispatch.record', 'intake.record'] })
+  async listIntakes(
+    @Param('id') id: string,
+    @CurrentActor() actor: CurrentActor,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<IntakeListBody> {
+    const body = await this.custody.listIntakes(actor, requireId(id, 'booking'));
+    response.setHeader('Cache-Control', 'no-store');
+    return body;
+  }
+
+  /** `recordIntake`: ACCEPTED (T-13), AWAITING_CONSENT (T-14) or REJECTED (T-15). */
+  @Post('intake')
+  @HttpCode(201)
+  @Authorised({ permission: 'intake.record' })
+  @Idempotent()
+  async recordIntake(
     @Param('id') id: string,
     @Headers('if-match') ifMatch: string | string[] | undefined,
     @Body() body: unknown,
     @CurrentActor() actor: CurrentActor,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<ReceiptRecordBody> {
-    this.custody.assertMaker(actor);
+  ): Promise<IntakeBody> {
+    this.custody.assertLabUser(actor);
     const bookingId = requireId(id, 'booking');
     const version = parseIfMatch(ifMatch);
-    const input = parseReceiptSubmit(body);
-    return this.answer(
-      response,
-      await this.custody.submit(actor, bookingId, version, input, requestMeta(request)),
-    );
-  }
-
-  /** `approveReceipt` (T-14). */
-  @Post('receipts/:id/approve')
-  @HttpCode(200)
-  @Authorised({ permission: 'receipt.approve' })
-  @Idempotent()
-  async approve(
-    @Param('id') id: string,
-    @Headers('if-match') ifMatch: string | string[] | undefined,
-    @Body() body: unknown,
-    @CurrentActor() actor: CurrentActor,
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<ReceiptRecordBody> {
-    this.custody.assertChecker(actor);
-    const recordId = requireId(id, 'receipt record');
-    const version = parseIfMatch(ifMatch);
-    const input = parseReceiptApprove(body);
-    return this.answer(
-      response,
-      await this.custody.decide(
-        actor,
-        recordId,
-        version,
-        { transitionId: 'T-14', ...input },
-        requestMeta(request),
-      ),
-    );
-  }
-
-  /** `confirmReceiptDiscrepancy` (T-15). */
-  @Post('receipts/:id/confirm-discrepancy')
-  @HttpCode(200)
-  @Authorised({ permission: 'receipt.approve' })
-  @Idempotent()
-  async confirmDiscrepancy(
-    @Param('id') id: string,
-    @Headers('if-match') ifMatch: string | string[] | undefined,
-    @Body() body: unknown,
-    @CurrentActor() actor: CurrentActor,
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<ReceiptRecordBody> {
-    this.custody.assertChecker(actor);
-    const recordId = requireId(id, 'receipt record');
-    const version = parseIfMatch(ifMatch);
-    const input = parseReceiptDiscrepancy(body);
-    return this.answer(
-      response,
-      await this.custody.decide(
-        actor,
-        recordId,
-        version,
-        { transitionId: 'T-15', ...input },
-        requestMeta(request),
-      ),
-    );
-  }
-
-  /** `rejectUnfitSample` (T-28). The refund (BR-076) waits for the refunds work. */
-  @Post('receipts/:id/reject-unfit')
-  @HttpCode(200)
-  @Authorised({ permission: 'receipt.approve' })
-  @Idempotent()
-  async rejectUnfit(
-    @Param('id') id: string,
-    @Headers('if-match') ifMatch: string | string[] | undefined,
-    @Body() body: unknown,
-    @CurrentActor() actor: CurrentActor,
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<ReceiptRecordBody> {
-    this.custody.assertChecker(actor);
-    const recordId = requireId(id, 'receipt record');
-    const version = parseIfMatch(ifMatch);
-    const input = parseReceiptRejectUnfit(body);
-    return this.answer(
-      response,
-      await this.custody.decide(
-        actor,
-        recordId,
-        version,
-        { transitionId: 'T-28', ...input },
-        requestMeta(request),
-      ),
-    );
-  }
-
-  private answer(
-    response: Response,
-    record: Parameters<typeof toReceiptRecordBody>[0],
-  ): ReceiptRecordBody {
-    response.setHeader('ETag', formatEtag(record.lockVersion));
+    const input = parseIntake(body);
+    const meta = requestMeta(request);
+    const result = await this.custody.recordIntake(actor, bookingId, version, input, meta);
+    response.setHeader('ETag', formatEtag(result.lockVersion));
     response.setHeader('Cache-Control', 'no-store');
-    return toReceiptRecordBody(record);
+    return result.body;
+  }
+
+  /** `decideIntakeDeviation`: PROCEED (T-16), REPLACE (T-17), CANCEL (not built yet). */
+  @Post('intake/consent')
+  @HttpCode(200)
+  @Authorised({ permission: 'intake.consent' })
+  @Idempotent()
+  async decideDeviation(
+    @Param('id') id: string,
+    @Headers('if-match') ifMatch: string | string[] | undefined,
+    @Body() body: unknown,
+    @CurrentActor() actor: CurrentActor,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BookingViewBody> {
+    this.custody.assertCustomer(actor);
+    const bookingId = requireId(id, 'booking');
+    const version = parseIfMatch(ifMatch);
+    const input = parseIntakeConsent(body);
+    const meta = requestMeta(request);
+    const result = await this.custody.decideDeviation(actor, bookingId, version, input, meta);
+    response.setHeader('ETag', formatEtag(result.lockVersion));
+    response.setHeader('Cache-Control', 'no-store');
+    return result.body;
   }
 }

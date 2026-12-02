@@ -153,8 +153,7 @@ async function peopleOf(
       }
       return people;
     }
-    case 'LAB_MAKER':
-    case 'LAB_CHECKER': {
+    case 'LAB_USER': {
       if (!context.lab) return [];
       return findRoleHolders(tx, {
         scope: { organisationId: context.lab.organisationId },

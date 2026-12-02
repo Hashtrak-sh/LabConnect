@@ -8,12 +8,7 @@ import {
   type TransitionActor,
 } from '@labconnect/shared';
 import { describe, expect, it } from 'vitest';
-import {
-  BookingError,
-  differentFromMakerGuard,
-  eventTypesFor,
-  TransitionRegistry,
-} from '../../src/index.js';
+import { BookingError, eventTypesFor, TransitionRegistry } from '../../src/index.js';
 import { type Caller, useBookingHarness } from './booking-support.js';
 import { gate, sqlState } from './support.js';
 
@@ -231,8 +226,8 @@ describe('BookingEngine', () => {
             caller: callers.colleague('CUSTOMER_FINANCE'),
             allowed: listedRoles.has('CUSTOMER_FINANCE'),
           },
-          { name: 'L-Maker', caller: callers.maker(), allowed: listedRoles.has('LAB_MAKER') },
-          { name: 'L-Checker', caller: callers.checker(), allowed: listedRoles.has('LAB_CHECKER') },
+          { name: 'L-Maker', caller: callers.maker(), allowed: listedRoles.has('LAB_USER') },
+          { name: 'L-Checker', caller: callers.checker(), allowed: listedRoles.has('LAB_USER') },
           { name: 'Ops', caller: callers.ops(), allowed: listedRoles.has('PLATFORM_OPS') },
           {
             name: 'system without a source',
@@ -284,14 +279,14 @@ describe('BookingEngine', () => {
           'a user in the system context',
           {
             context: h.contexts.system(),
-            actor: { kind: 'USER', userId: w.users.checker, role: 'LAB_CHECKER' },
+            actor: { kind: 'USER', userId: w.users.checker, role: 'LAB_USER' },
           },
         ],
         [
           'a different user id than the context',
           {
             context: h.contexts.checker(),
-            actor: { kind: 'USER', userId: w.users.maker, role: 'LAB_CHECKER' },
+            actor: { kind: 'USER', userId: w.users.maker, role: 'LAB_USER' },
           },
         ],
         [
@@ -301,7 +296,7 @@ describe('BookingEngine', () => {
             actor: {
               kind: 'USER',
               userId: w.users.checker,
-              role: 'LAB_CHECKER',
+              role: 'LAB_USER',
               orgId: w.orgs.otherLab,
             },
           },
@@ -313,7 +308,7 @@ describe('BookingEngine', () => {
             actor: {
               kind: 'USER',
               userId: w.users.checker,
-              role: 'LAB_CHECKER',
+              role: 'LAB_USER',
               labSiteIds: [randomUUID()],
             },
           },
@@ -334,7 +329,7 @@ describe('BookingEngine', () => {
         actor: {
           kind: 'USER',
           userId: w.users.checker,
-          role: 'LAB_CHECKER',
+          role: 'LAB_USER',
           labSiteIds: [w.lab.site],
         },
       };
@@ -364,7 +359,7 @@ describe('BookingEngine', () => {
       const w = h.world();
       const stranger: Caller = {
         context: h.contexts.otherChecker(),
-        actor: { kind: 'USER', userId: w.users.otherChecker, role: 'LAB_CHECKER' },
+        actor: { kind: 'USER', userId: w.users.otherChecker, role: 'LAB_USER' },
       };
       const error = await run(stranger, id, t03).catch((e: unknown) => e);
       expect(code(error)).toBe('NOT_FOUND');
@@ -402,8 +397,6 @@ describe('BookingEngine', () => {
       ['T-25 needs a cancellation code', 'REQUESTED', 'customerAdmin', {}, 'ok'],
       ['T-18 needs expectedReportDate', 'RECEIVED', 'maker', {}, 'ok'],
       ['T-18 needs a valid date', 'RECEIVED', 'maker', { expectedReportDate: '2026-02-31' }, 'ok'],
-      ['T-15 needs a reason', 'SAMPLE_RECORDED', 'checker', {}, undefined],
-      ['T-28 needs a reason', 'SAMPLE_RECORDED', 'checker', {}, undefined],
     ];
     for (const [name, state, who, input, reason] of cases) {
       it(`${name}: VALIDATION_FAILED and nothing is written`, async () => {
@@ -623,26 +616,6 @@ describe('BookingEngine', () => {
         [id],
       );
       expect(row?.deviation_notes).toBe('set with the status');
-    });
-
-    it('a maker cannot approve their own record through the registered guard', async () => {
-      const id = await h.placeBooking('SAMPLE_RECORDED');
-      const before = await snapshot(id);
-      const w = h.world();
-      const registry = new TransitionRegistry().addGuard(
-        ['T-14', 'T-15', 'T-28'],
-        differentFromMakerGuard('receipt.maker-is-not-checker', () => w.users.checker),
-      );
-      const caller = callers.checker(); // pretend the checker is the maker of the receipt
-      const error = await as(caller, (tx) =>
-        engine(registry).transition(tx, {
-          bookingId: id,
-          transitionId: 'T-14',
-          actor: caller.actor,
-        }),
-      ).catch((e: unknown) => e);
-      expect(code(error)).toBe('SELF_APPROVAL_FORBIDDEN');
-      expect(await snapshot(id)).toEqual(before);
     });
   });
 

@@ -20,8 +20,7 @@ describe('timer liveness', () => {
         'PAYMENT_DUE',
         'DROP_REMINDER',
         'DROP_DEADLINE',
-        'NO_SHOW_DUE',
-        'RECEIPT_APPROVAL_REMINDER',
+        'ARRIVAL_WATCH',
         'HOLD_DECISION_DUE',
         'REPORT_DUE',
         'REPORT_APPROVAL_REMINDER',
@@ -50,7 +49,7 @@ describe('timer liveness', () => {
       'T-03': ['PAYMENT_DUE', 'PAYMENT_REMINDER'],
       'T-07': ['PAYMENT_DUE', 'PAYMENT_REMINDER'],
       'T-04': ['COUNTER_RESPONSE_DUE'],
-      'T-15': ['HOLD_DECISION_DUE'],
+      'T-14': ['HOLD_DECISION_DUE'],
       'T-21': ['DISPUTE_WINDOW_END'],
     };
     for (const [id, types] of Object.entries(schedules)) {
@@ -73,7 +72,7 @@ describe('registerDefaultBookingEffects', () => {
     ]);
     expect(registry.effectsFor('T-07')).toHaveLength(2);
     expect(registry.effectsFor('T-04')).toHaveLength(2);
-    expect(registry.effectsFor('T-15')).toHaveLength(2);
+    expect(registry.effectsFor('T-14')).toHaveLength(2);
     expect(registry.effectsFor('T-21')).toHaveLength(2);
     expect(registry.effectsFor('T-11')).toHaveLength(1);
     expect(() => registerDefaultBookingEffects(registry)).toThrow(/already registered/);
@@ -93,7 +92,7 @@ describe('helpers', () => {
   it('partyOf follows the role', () => {
     expect(partyOf({ kind: 'SYSTEM' })).toBe('SYSTEM');
     expect(partyOf({ kind: 'USER', userId: 'u', role: 'CUSTOMER_FINANCE' })).toBe('CUSTOMER');
-    expect(partyOf({ kind: 'USER', userId: 'u', role: 'LAB_MAKER' })).toBe('LAB');
+    expect(partyOf({ kind: 'USER', userId: 'u', role: 'LAB_USER' })).toBe('LAB');
     expect(partyOf({ kind: 'USER', userId: 'u', role: 'PLATFORM_OPS' })).toBe('PLATFORM');
   });
 });

@@ -1,6 +1,6 @@
 // Doc-equality: src/booking-state-machine.ts against BOOKING_STATE_MACHINE.md (§1 states,
 // §2 diagram, §3 transition table, §4 sub-state machines), the Prisma enums and the
-// booking_transition rows of the reference-data migration. Every comparison is an exact
+// booking_transition rows of the latest migration that writes them. Every comparison is an exact
 // equality, so a row missing on either side fails.
 import { describe, expect, it } from 'vitest';
 
@@ -10,10 +10,10 @@ import {
   BOOKING_STATUSES,
   BOOKING_TRANSITION_ROWS,
   BOOKING_TRANSITIONS,
-  PACKAGE_STATE_MACHINE,
+  INTAKE_STATE_MACHINE,
   PAYMENT_ORDER_STATE_MACHINE,
-  RECEIPT_RECORD_STATE_MACHINE,
   REPORT_VERSION_STATE_MACHINE,
+  SAMPLE_STATE_MACHINE,
   type SubStateMachine,
   type SystemActorSource,
   type TransitionActor,
@@ -99,7 +99,7 @@ describe('BOOKING_STATE_MACHINE.md', () => {
   it('§3: the transition table equals BOOKING_TRANSITIONS (ids, from, to, commands, actors)', () => {
     const documented = documentedTransitions();
     expect(BOOKING_TRANSITIONS).toEqual(documented);
-    expect(documented).toHaveLength(28);
+    expect(documented).toHaveLength(27);
   });
 
   it('§2: the diagram has exactly the (from, to) edges of the transition table', () => {
@@ -116,8 +116,7 @@ describe('BOOKING_STATE_MACHINE.md', () => {
       BOOKING_TRANSITION_ROWS.map((row) => `${row.fromStatus ?? ''}>${row.toStatus}`),
     );
     expect([...diagramEdges].sort()).toEqual([...tableEdges].sort());
-    // T-27 and T-28 share SAMPLE_RECORDED → CANCELLED, so 33 rows make 32 distinct edges.
-    expect(tableEdges.size).toBe(32);
+    expect(tableEdges.size).toBe(35);
   });
 });
 
@@ -126,9 +125,9 @@ describe('the database', () => {
     expect(BOOKING_STATUSES).toEqual(prismaEnum('BookingStatus'));
   });
 
-  it('BOOKING_TRANSITION_ROWS equals the booking_transition rows of the reference-data migration', () => {
+  it('BOOKING_TRANSITION_ROWS equals the booking_transition rows of the latest migration that writes them', () => {
     const sql = readRepoFile(
-      'packages/database/prisma/migrations/20261124090600_reference_data/migration.sql',
+      'packages/database/prisma/migrations/20261202110000_sample_journey/migration.sql',
     );
     const insert = /INSERT INTO booking_transition \(([^)]*)\) VALUES([\s\S]*?);/.exec(sql);
     expect(insert?.[1]).toBe('seq, transition_id, from_status, to_status');
@@ -150,7 +149,7 @@ describe('the database', () => {
       })),
     ).toEqual(BOOKING_TRANSITION_ROWS);
     expect(rows.map((row) => row.seq)).toEqual(rows.map((_, i) => i + 1));
-    expect(rows).toHaveLength(33);
+    expect(rows).toHaveLength(35);
   });
 });
 
@@ -159,8 +158,8 @@ describe('the database', () => {
 
 const INCLUDED: Record<string, SubStateMachine<string>> = {
   'Payment order': PAYMENT_ORDER_STATE_MACHINE,
-  Package: PACKAGE_STATE_MACHINE,
-  'Receipt record': RECEIPT_RECORD_STATE_MACHINE,
+  Sample: SAMPLE_STATE_MACHINE,
+  Intake: INTAKE_STATE_MACHINE,
   'Report version': REPORT_VERSION_STATE_MACHINE,
   'Booking line': BOOKING_LINE_STATE_MACHINE,
 };
@@ -214,12 +213,12 @@ describe('§4 sub-state machines', () => {
 
   it('the states equal the Prisma enums', () => {
     expect(PAYMENT_ORDER_STATE_MACHINE.states).toEqual(prismaEnum('PaymentOrderStatus'));
-    expect(PACKAGE_STATE_MACHINE.states).toEqual(prismaEnum('PackageStatus'));
+    expect(SAMPLE_STATE_MACHINE.states).toEqual(prismaEnum('SampleStatus'));
     expect(REPORT_VERSION_STATE_MACHINE.states).toEqual(prismaEnum('ReportVersionStatus'));
     expect(BOOKING_LINE_STATE_MACHINE.states).toEqual(prismaEnum('BookingLineStatus'));
-    // SUBMITTED is `decision IS NULL` in receipt_record.
-    expect(RECEIPT_RECORD_STATE_MACHINE.states.filter((s) => s !== 'SUBMITTED')).toEqual(
-      prismaEnum('ReceiptDecision'),
+    // RECORDED is the act of recording, not a stored outcome.
+    expect(INTAKE_STATE_MACHINE.states.filter((s) => s !== 'RECORDED')).toEqual(
+      prismaEnum('IntakeOutcome'),
     );
   });
 });

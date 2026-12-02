@@ -83,14 +83,12 @@ describe('booking', () => {
   );
 
   it(
-    'C-09 accepts T-28, rejecting a sample as unfit',
+    'C-09 accepts T-15, rejecting a sample at intake',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      await advanceTo(db(), booking.id, 'SAMPLE_RECORDED');
-      await transition(db(), booking.id, 'T-28', 'CANCELLED', {
-        cancellation_code_node_id: world.nodes.cancelReason,
-        cancelled_by_party: 'LAB',
-      });
+      await advanceTo(db(), booking.id, 'HANDOVER_SET');
+      await transition(db(), booking.id, 'T-12', 'SHIPPED');
+      await transition(db(), booking.id, 'T-15', 'INTAKE_REJECTED');
     }),
   );
 

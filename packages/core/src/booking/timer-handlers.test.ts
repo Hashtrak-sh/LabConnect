@@ -54,14 +54,13 @@ describe('createBookingTimerHandlers', () => {
         'LAB_DECISION_DUE',
         'COUNTER_RESPONSE_DUE',
         'PAYMENT_DUE',
-        'NO_SHOW_DUE',
+        'ARRIVAL_WATCH',
         'DISPUTE_WINDOW_END',
         'LAB_DECISION_REMINDER_50',
         'LAB_DECISION_REMINDER_90',
         'PAYMENT_REMINDER',
         'DROP_REMINDER',
         'DROP_DEADLINE',
-        'RECEIPT_APPROVAL_REMINDER',
         'REPORT_APPROVAL_REMINDER',
         'HOLD_DECISION_DUE',
       ].sort(),
@@ -74,7 +73,6 @@ describe('createBookingTimerHandlers', () => {
     const expected: [TimerType, string, string][] = [
       ['LAB_DECISION_DUE', 'T-06', 'REQUESTED'],
       ['COUNTER_RESPONSE_DUE', 'T-08', 'COUNTERED'],
-      ['NO_SHOW_DUE', 'T-12', 'HANDOVER_SET'],
       ['DISPUTE_WINDOW_END', 'T-23', 'REPORT_RELEASED'],
     ];
     for (const [type, transitionId, from] of expected) {

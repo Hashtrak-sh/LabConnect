@@ -499,8 +499,9 @@ export async function createCustomer(
       isDefaultBilling: true,
     },
   });
-  await tx.customerSettings.create({
-    data: { id: uuidv7(), organisationId, defaultCustomerSiteId: siteId },
+  await tx.organisation.update({
+    where: { id: organisationId },
+    data: { defaultCustomerSiteId: siteId },
   });
 
   const member = async (prefix: string, label: string, role: RoleCode): Promise<string> => {
@@ -553,7 +554,7 @@ export interface LabOptions {
   tag?: string;
   name?: string;
   /**
-   * Onboarded: claimed, KYC and bank verified, Makers and Checkers, priced
+   * Onboarded: claimed, KYC and bank verified, lab users, priced
    * tests, receiving hours and slots, so the site is bookable (BR-001).
    * Not onboarded: a listed, unclaimed lab with accreditation and scope only.
    */
@@ -569,8 +570,8 @@ export interface LabOptions {
    */
   lines?: (siteIndex: number) => LineSpec[];
   accreditationStatus?: 'VALID' | 'SUSPENDED' | 'WITHDRAWN' | 'EXPIRED';
-  makers?: number;
-  checkers?: number;
+  /** Lab users, each assigned to every site of the lab. Default 2. */
+  users?: number;
   /** Days of slots to create from `now`, Sundays skipped. */
   slotDays?: number;
   /** Price of the n-th scope line of a site, in paise. */
@@ -610,9 +611,8 @@ export interface LabFixture {
   name: string;
   onboarded: boolean;
   sites: LabSiteFixture[];
-  /** User ids. Every Maker and Checker is assigned to every site of the lab. */
-  makers: string[];
-  checkers: string[];
+  /** User ids. Every lab user is assigned to every site of the lab. */
+  users: string[];
 }
 
 export interface LabContext {
@@ -845,31 +845,22 @@ export async function createLab(
     });
   }
 
-  const lab: LabFixture = { organisationId, name, onboarded, sites, makers: [], checkers: [] };
+  const lab: LabFixture = { organisationId, name, onboarded, sites, users: [] };
   if (!onboarded) return lab;
 
-  // ---- people: every Maker and Checker is assigned to every site
+  // ---- people: every lab user is assigned to every site
   const siteIds = sites.map((site) => site.id);
-  const staff = async (count: number, prefix: string, role: RoleCode): Promise<string[]> => {
-    const ids: string[] = [];
-    for (let index = 1; index <= count; index++) {
-      const label = role === 'LAB_MAKER' ? 'Maker' : 'Checker';
-      const userId = await createUser(tx, {
-        email: `${prefix}${String(index)}.${tag.toLowerCase()}@${domain}`,
-        fullName: `DEMO ${label} ${String(index)} (${name})`,
-        ...(role === 'LAB_CHECKER' ? { designation: 'DEMO Quality Manager' } : {}),
-      });
-      await addMember(tx, userId, organisationId, role, siteIds);
-      ids.push(userId);
-    }
-    return ids;
-  };
-  lab.makers = await staff(options.makers ?? 1, 'maker', 'LAB_MAKER');
-  lab.checkers = await staff(options.checkers ?? 1, 'checker', 'LAB_CHECKER');
-  const checker = lab.checkers[0];
-  if (!checker || lab.makers.length === 0) {
-    throw new Error('An onboarded lab needs at least one Maker and one Checker (BR-001).');
+  for (let index = 1; index <= (options.users ?? 2); index++) {
+    const userId = await createUser(tx, {
+      email: `lab${String(index)}.${tag.toLowerCase()}@${domain}`,
+      fullName: `DEMO Lab User ${String(index)} (${name})`,
+      designation: 'DEMO Quality Manager',
+    });
+    await addMember(tx, userId, organisationId, 'LAB_USER', siteIds);
+    lab.users.push(userId);
   }
+  const signatory = lab.users[0];
+  if (!signatory) throw new Error('An onboarded lab needs at least one lab user (BR-001).');
 
   // ---- KYC and bank, verified by platform finance. The bytes are placeholders, not ciphertext.
   const kycFileId = uuidv7();
@@ -885,7 +876,7 @@ export async function createLab(
       sizeBytes: 1024n,
       scanStatus: 'CLEAN',
       scanCompletedAt: now,
-      uploadedByUserId: checker,
+      uploadedByUserId: signatory,
       retentionClass: 'KYC',
     },
   });

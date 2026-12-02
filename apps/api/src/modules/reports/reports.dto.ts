@@ -86,12 +86,14 @@ export function parseReportVersionCreate(body: unknown): ReportVersionCreateInpu
     'reportNo',
     'ulrNo',
     'issueDate',
-    'bindPackagePayload',
+    'sampleId',
+    'confirmedBookingNo',
+    'confirmedBatchNo',
     'parameterResults',
     'amendmentReason',
   ]);
-  const { fileId, reportNo, ulrNo, issueDate, bindPackagePayload, parameterResults } = object;
-  const { amendmentReason } = object;
+  const { fileId, reportNo, ulrNo, issueDate, sampleId, parameterResults } = object;
+  const { amendmentReason, confirmedBookingNo, confirmedBatchNo } = object;
   if (typeof fileId !== 'string' || !UUID.test(fileId)) issues.push(bad('fileId', 'Give a UUID.'));
   if (reportNo !== undefined && !text(reportNo, 60)) {
     issues.push(bad('reportNo', 'The report number, 1 to 60 characters.'));
@@ -102,8 +104,14 @@ export function parseReportVersionCreate(body: unknown): ReportVersionCreateInpu
   if (typeof issueDate !== 'string' || !DATE.test(issueDate)) {
     issues.push(bad('issueDate', 'A date, YYYY-MM-DD.'));
   }
-  if (!text(bindPackagePayload, 200)) {
-    issues.push(bad('bindPackagePayload', 'The text of a package QR.'));
+  if (typeof sampleId !== 'string' || !UUID.test(sampleId)) {
+    issues.push(bad('sampleId', 'Give a UUID.'));
+  }
+  if (!text(confirmedBookingNo, 20)) {
+    issues.push(bad('confirmedBookingNo', 'The booking number on the slip.'));
+  }
+  if (!text(confirmedBatchNo, 100)) {
+    issues.push(bad('confirmedBatchNo', 'The batch number on the sample.'));
   }
   if (amendmentReason !== undefined && !text(amendmentReason, 4000)) {
     issues.push(bad('amendmentReason', '1 to 4000 characters.'));
@@ -141,24 +149,54 @@ export function parseReportVersionCreate(body: unknown): ReportVersionCreateInpu
     ...(typeof reportNo === 'string' && { reportNo: reportNo.trim() }),
     ...(ulrNo !== undefined && { ulrNo: typeof ulrNo === 'string' ? ulrNo.trim() : null }),
     issueDate: issueDate as string,
-    bindPackagePayload: (bindPackagePayload as string).trim(),
+    sampleId: (sampleId as string).toLowerCase(),
+    confirmedBookingNo: (confirmedBookingNo as string).trim(),
+    confirmedBatchNo: (confirmedBatchNo as string).trim(),
     ...(parameterResults !== undefined && { parameterResults: results }),
     ...(typeof amendmentReason === 'string' && { amendmentReason: amendmentReason.trim() }),
   };
 }
 
-/** `ReportReturn`: the comments are required. */
-export function parseReportReturn(body: unknown): { comments: string } {
+/** `ReportReopen`: the comments are required. */
+export function parseReportReopen(body: unknown): { comments: string } {
   const object = asObject(body);
   const issues = unknownFields(object, ['comments']);
   if (!text(object.comments, 4000)) {
-    issues.push(bad('comments', 'Why the report goes back, 1 to 4000 characters.'));
+    issues.push(bad('comments', 'Why the report is reopened, 1 to 4000 characters.'));
   }
   if (issues.length > 0) fail(issues);
   return { comments: (object.comments as string).trim() };
 }
 
-/** A body that must be empty or absent (submit, publish, download URL). */
+const CHECKLIST = [
+  'resultsMatchWorksheet',
+  'methodAndRangeInScope',
+  'sampleIdentityConfirmed',
+  'nablSymbolAndUlrPresent',
+] as const;
+export type ReviewChecklist = Record<(typeof CHECKLIST)[number], boolean>;
+
+/** `ReportRelease`: every item of the checklist, true or false; the release rule wants them true. */
+export function parseReportRelease(body: unknown): { reviewChecklist: ReviewChecklist } {
+  const object = asObject(body);
+  const issues = unknownFields(object, ['reviewChecklist']);
+  const checklist = object.reviewChecklist;
+  if (typeof checklist !== 'object' || checklist === null || Array.isArray(checklist)) {
+    issues.push(bad('reviewChecklist', 'The review checklist.'));
+    fail(issues);
+  }
+  const items = checklist as Record<string, unknown>;
+  issues.push(...unknownFields(items, CHECKLIST, 'reviewChecklist.'));
+  for (const item of CHECKLIST) {
+    if (typeof items[item] !== 'boolean') {
+      issues.push(bad(`reviewChecklist.${item}`, 'true or false.'));
+    }
+  }
+  if (issues.length > 0) fail(issues);
+  return { reviewChecklist: items as ReviewChecklist };
+}
+
+/** A body that must be empty or absent (submit, download URL). */
 export function parseEmptyBody(body: unknown): void {
   if (body === undefined || body === null) return;
   const object = asObject(body);

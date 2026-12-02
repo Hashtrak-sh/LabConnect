@@ -103,8 +103,7 @@ export interface NamedLab {
   tag: string;
   name: string;
   onboarded: boolean;
-  makers: number;
-  checkers: number;
+  users: number;
   sites: NamedSite[];
 }
 
@@ -117,8 +116,7 @@ export const NAMED_LABS: readonly NamedLab[] = [
     tag: '0001',
     name: 'Vasundhara Testing Laboratories (DEMO)',
     onboarded: true,
-    makers: 2,
-    checkers: 2,
+    users: 2,
     sites: [
       {
         key: 'vasundhara-gurugram',
@@ -136,16 +134,14 @@ export const NAMED_LABS: readonly NamedLab[] = [
     tag: '0002',
     name: 'Shivalik Polymer Testing Centre (DEMO)',
     onboarded: true,
-    makers: 2,
-    checkers: 1,
+    users: 1,
     sites: [{ key: 'shivalik', city: 'Noida', products: [HDPE, PVC, XLPE] }],
   },
   {
     tag: '0003',
     name: 'Aravali Food and Water Laboratory (DEMO)',
     onboarded: true,
-    makers: 1,
-    checkers: 1,
+    users: 1,
     sites: [
       {
         key: 'aravali',
@@ -158,24 +154,21 @@ export const NAMED_LABS: readonly NamedLab[] = [
     tag: '0004',
     name: 'Narmada Analytical Services (DEMO)',
     onboarded: false,
-    makers: 0,
-    checkers: 0,
+    users: 0,
     sites: [{ key: 'narmada', city: 'Delhi', products: [HDPE, PVC, LED, SWITCH] }],
   },
   {
     tag: '0005',
     name: 'Kaveri Environmental Testing Laboratory (DEMO)',
     onboarded: false,
-    makers: 0,
-    checkers: 0,
+    users: 0,
     sites: [{ key: 'kaveri', city: 'Gurugram', products: [DW, GW, PW, EF, BDW, BPW] }],
   },
   {
     tag: '0006',
     name: 'Tapti Food Analysis Laboratory (DEMO)',
     onboarded: false,
-    makers: 0,
-    checkers: 0,
+    users: 0,
     sites: [
       { key: 'tapti', city: 'Ghaziabad', products: [OIL, MUS, SMP, HON, TUR, CHI, BSMP, BTUR] },
     ],
@@ -184,8 +177,7 @@ export const NAMED_LABS: readonly NamedLab[] = [
     tag: '0007',
     name: 'Mahi Electrical Testing Laboratory (DEMO)',
     onboarded: false,
-    makers: 0,
-    checkers: 0,
+    users: 0,
     sites: [{ key: 'mahi', city: 'Noida', products: [PVC, XLPE, LED, FAN, SWITCH] }],
   },
 ];

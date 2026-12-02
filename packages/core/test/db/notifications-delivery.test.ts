@@ -75,15 +75,22 @@ describe('runEmailDeliveries', () => {
 
   it('sends each queued email once, to the recipient, and marks it sent', async () => {
     await drain();
-    const { a, lab } = t.world();
+    const { a, lab, siteMaker } = t.world();
     const event = t.event('booking.requested', t.booking({ labName: 'Lab <b>One</b>' }));
     await handleNotificationEvent(t.deps(), event);
     const sender = new InMemoryEmailSender();
 
     const result = await run(sender);
-    expect(result).toEqual({ sent: 2, retried: 0, failed: 0, suppressed: 0 });
+    expect(result).toEqual({ sent: 4, retried: 0, failed: 0, suppressed: 0 });
     const to = sender.sent.map((message) => message.to).sort();
-    expect(to).toEqual([await emailOf(a.requester), await emailOf(lab.checker)].sort());
+    expect(to).toEqual(
+      [
+        await emailOf(a.requester),
+        await emailOf(lab.maker),
+        await emailOf(lab.checker),
+        await emailOf(siteMaker.userId),
+      ].sort(),
+    );
 
     const message = sender.sent.find((candidate) => candidate.to === to[0]) as EmailMessage;
     expect(message.subject).toMatch(/^Booking LC-2026-[0-9A-F]{6} requested$/);

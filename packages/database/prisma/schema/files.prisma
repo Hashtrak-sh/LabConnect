@@ -38,6 +38,7 @@ model FileObject {
   reportVersionsAsStampedFile ReportVersion[] @relation("report_version_stamped_file_id")
   financialDocuments FinancialDocument[] @relation("financial_document_file_id")
   disputeEvidences DisputeEvidence[] @relation("dispute_evidence_file_id")
+  dispatchs Dispatch[] @relation("dispatch_photo_file_id")
 
   @@unique([bucket, objectKey])
   @@index([ownerOrgId])

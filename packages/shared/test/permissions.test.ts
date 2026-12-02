@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  grantOf,
   grantsFor,
   hasPermission,
   hasUnconditionalPermission,
@@ -22,8 +21,8 @@ describe('roles', () => {
   });
 
   it('isRoleCode accepts only role codes', () => {
-    expect(isRoleCode('LAB_MAKER')).toBe(true);
-    expect(isRoleCode('lab_maker')).toBe(false);
+    expect(isRoleCode('LAB_USER')).toBe(true);
+    expect(isRoleCode('lab_user')).toBe(false);
     expect(isRoleCode(undefined)).toBe(false);
   });
 });
@@ -40,20 +39,21 @@ describe('permission matrix', () => {
     expect([...used].sort()).toEqual(Object.keys(PERMISSION_CONDITIONS).sort());
   });
 
-  it('keeps Maker and Checker work apart', () => {
-    expect(hasPermission(['LAB_MAKER'], 'receipt.record')).toBe(true);
-    expect(hasPermission(['LAB_CHECKER'], 'receipt.record')).toBe(false);
-    expect(hasPermission(['LAB_MAKER'], 'receipt.approve')).toBe(false);
-    expect(hasPermission(['LAB_MAKER'], 'report.publish')).toBe(false);
-    expect(grantOf('LAB_CHECKER', 'report.publish')).toEqual({
-      access: 'CONDITIONAL',
-      condition: 'NOT_ON_OWN_MAKER_ITEM',
-    });
+  it('gives the lab user the whole lab side', () => {
+    for (const code of [
+      'booking.decide',
+      'intake.record',
+      'report.submit',
+      'report.release',
+    ] as const) {
+      expect(hasUnconditionalPermission(['LAB_USER'], code), code).toBe(true);
+    }
+    expect(hasPermission(['LAB_USER'], 'intake.consent')).toBe(false);
   });
 
-  it('never lets Ops approve a receipt or a report (RR-7)', () => {
-    expect(hasPermission(['PLATFORM_OPS'], 'receipt.approve')).toBe(false);
-    expect(hasPermission(['PLATFORM_OPS'], 'report.publish')).toBe(false);
+  it('never lets Ops accept an intake or release a report (RR-7)', () => {
+    expect(hasPermission(['PLATFORM_OPS'], 'intake.record')).toBe(false);
+    expect(hasPermission(['PLATFORM_OPS'], 'report.release')).toBe(false);
   });
 });
 
@@ -64,12 +64,13 @@ describe('hasPermission and grantsFor', () => {
   });
 
   it('is true for any grant, and keeps the qualifier of each grant', () => {
-    expect(hasPermission(['CUSTOMER_REQUESTER'], 'booking.pay')).toBe(true);
-    expect(hasUnconditionalPermission(['CUSTOMER_REQUESTER'], 'booking.pay')).toBe(false);
-    expect(grantsFor(['CUSTOMER_REQUESTER'], 'booking.pay')).toEqual([
+    expect(hasPermission(['CUSTOMER_REQUESTER'], 'booking.pay')).toBe(false);
+    expect(hasPermission(['LAB_USER'], 'booking.cancel')).toBe(true);
+    expect(hasUnconditionalPermission(['LAB_USER'], 'booking.cancel')).toBe(false);
+    expect(grantsFor(['LAB_USER'], 'booking.cancel')).toEqual([
       {
-        role: 'CUSTOMER_REQUESTER',
-        grant: { access: 'CONDITIONAL', condition: 'REQUESTER_CAN_PAY_SETTING' },
+        role: 'LAB_USER',
+        grant: { access: 'CONDITIONAL', condition: 'LAB_AFTER_PAYMENT' },
       },
     ]);
     expect(grantsFor(['CUSTOMER_REQUESTER'], 'report.download')).toEqual([
@@ -80,21 +81,17 @@ describe('hasPermission and grantsFor', () => {
   it('combines several customer roles (RR-1)', () => {
     const roles = ['CUSTOMER_REQUESTER', 'CUSTOMER_FINANCE'] as const;
     expect(hasUnconditionalPermission(roles, 'booking.pay')).toBe(true);
-    expect(grantsFor(roles, 'booking.pay').map((g) => g.role)).toEqual([
-      'CUSTOMER_REQUESTER',
-      'CUSTOMER_FINANCE',
-    ]);
+    expect(grantsFor(roles, 'booking.pay').map((g) => g.role)).toEqual(['CUSTOMER_FINANCE']);
     expect(hasPermission(roles, 'dispute.decide')).toBe(false);
   });
 
   it('permissionsOf lists what a role holds', () => {
     expect(permissionsOf('PLATFORM_DATA_STEWARD')).toEqual([
       'lab.search',
-      'masterdata.changeset.prepare',
-      'masterdata.changeset.approve',
+      'masterdata.manage',
       'audit_log.view',
     ]);
-    expect(permissionsOf('LAB_MAKER')).toContain('report.submit');
+    expect(permissionsOf('LAB_USER')).toContain('report.submit');
   });
 
   it('isPermissionCode accepts only permission codes', () => {

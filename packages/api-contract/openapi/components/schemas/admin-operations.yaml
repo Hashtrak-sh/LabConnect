@@ -222,7 +222,7 @@ AdminBooking:
     - labOrgId
     - labSiteId
     - itemName
-    - declaredPackageCount
+    - sampleCount
     - preferredDropDate
     - slotId
     - subtotal
@@ -275,7 +275,7 @@ AdminBooking:
       $ref: './common.yaml#/Uuid'
     itemName:
       type: string
-    declaredPackageCount:
+    sampleCount:
       type: integer
       minimum: 1
       maximum: 50

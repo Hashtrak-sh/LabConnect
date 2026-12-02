@@ -3,20 +3,13 @@ import { Alert, Button, Card, StatePanel } from '@labconnect/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { gate } from '@/features/access/access';
-import { hasAnyRole } from '@/features/access/roles';
 import { etagOf, isUuid } from '@/features/common/problem';
 import { loadBooking } from '@/features/lab-desk/desk-data';
 import { LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { BookingStatusBadge } from '@/features/lab-desk/desk-view';
-import { type LabReportView, loadPackages, loadReport } from '@/features/report/report-data';
-import {
-  canDraft,
-  lastReturn,
-  REPORT_CHECKER_ROLES,
-  REPORT_MAKER_ROLES,
-  versionStage,
-} from '@/features/report/report-model';
-import { DraftForm, PublishForm, ReturnForm, SubmitForm } from '@/features/report/ReportForms';
+import { type LabReportView, loadReport } from '@/features/report/report-data';
+import { canDraft, lastReturn, versionStage } from '@/features/report/report-model';
+import { DraftForm, ReleaseForm, ReopenForm, SubmitForm } from '@/features/report/ReportForms';
 import { LabVersionSummary } from '@/features/report/report-view';
 import { istToday } from '@/features/testing/testing-model';
 import { t } from '@/lib/i18n';
@@ -30,8 +23,8 @@ export const metadata: Metadata = {
 const DONE = {
   drafted: 'report.doneDrafted',
   submitted: 'report.doneSubmitted',
-  returned: 'report.doneReturned',
-  published: 'report.donePublished',
+  reopened: 'report.doneReopened',
+  released: 'report.doneReleased',
 } as const;
 
 function single(value: string | string[] | undefined): string | undefined {
@@ -39,11 +32,10 @@ function single(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * The lab's report of one booking (boards F6, M5, M6, D3, M7). The Maker uploads the PDF, makes a
- * draft bound to a package and submits it; while the stamped copy is prepared the version shows as
- * "Preparing"; the Checker reads the stamped copy and returns it with comments or publishes it with
- * an authenticator code. Every version stays in the list. The API decides who may act; this only
- * hides what would be refused.
+ * The lab's report of one booking (boards F6, M5, M6, D3, M7). The lab uploads the PDF, makes a
+ * draft bound to a sample and submits it; while the stamped copy is prepared the version shows as
+ * "Preparing"; the signatory then confirms the review checklist and releases it, or reopens it
+ * with comments. Every version stays in the list.
  */
 export default async function LabReportPage({
   params,
@@ -75,21 +67,17 @@ export default async function LabReportPage({
     );
   }
   const { booking } = read;
-  const maker = hasAnyRole(access.user, REPORT_MAKER_ROLES);
-  const checker = hasAnyRole(access.user, REPORT_CHECKER_ROLES);
   const self = `/lab/bookings/${booking.id}/report`;
   const done = single(query.done);
-  const returning = single(query.form) === 'return';
+  const reopening = single(query.form) === 'reopen';
   const text = messages.report;
   const lineNames = Object.fromEntries(
     booking.lines.map((line) => [line.id, line.snapshot.parameter.name]),
   );
   const open = report.versions.find((v) => v.status === 'DRAFT' || v.status === 'IN_REVIEW');
   const returned = lastReturn(report.versions);
-  const draftable = maker && canDraft(booking.status, report.versions);
-  const packages = draftable
-    ? (await loadPackages(access.token, booking.id)).filter((p) => p.status === 'RECEIVED')
-    : [];
+  const draftable = canDraft(booking.status, report.versions);
+  const samples = booking.samples.filter((sample) => sample.receivedAt !== null);
 
   return (
     <div id="main" className="mx-auto flex max-w-4xl flex-col gap-4 py-6">
@@ -119,8 +107,8 @@ export default async function LabReportPage({
               <p>{returned.comments}</p>
             </Alert>
           )}
-          {packages.length === 0 ? (
-            <Alert tone="warning">{t('report.noPackages')}</Alert>
+          {samples.length === 0 ? (
+            <Alert tone="warning">{t('report.noSamples')}</Alert>
           ) : (
             <DraftForm
               text={text}
@@ -130,12 +118,11 @@ export default async function LabReportPage({
               lines={booking.lines
                 .filter((line) => line.status !== 'CANCELLED')
                 .map((line) => ({ id: line.id, name: line.snapshot.parameter.name }))}
-              packages={packages.map((pkg) => ({
-                id: pkg.id,
-                label: t('report.packageOption', {
-                  seq: String(pkg.seqNo),
-                  total: String(pkg.totalPackages),
-                  code: pkg.shortCode,
+              samples={samples.map((sample) => ({
+                id: sample.id,
+                label: t('report.sampleOption', {
+                  ref: sample.sampleRef,
+                  labId: sample.labSampleId ?? '—',
                 }),
               }))}
               reportNo={report.reportNo}
@@ -144,9 +131,6 @@ export default async function LabReportPage({
             />
           )}
         </Card>
-      )}
-      {!draftable && booking.status === 'UNDER_TEST' && open === undefined && !maker && (
-        <Alert tone="info">{t('report.awaitingMaker')}</Alert>
       )}
 
       {open !== undefined && (
@@ -160,19 +144,16 @@ export default async function LabReportPage({
               {open.stampedSha256 === null ? t('report.openOriginal') : t('report.openStamped')}
             </a>
           </p>
-          {open.status === 'DRAFT' &&
-            (maker ? (
-              <SubmitForm
-                text={text}
-                bookingId={booking.id}
-                versionId={open.id}
-                etag={etagOf(open.lockVersion)}
-                initialKey={randomUUID()}
-                reloadHref={self}
-              />
-            ) : (
-              <Alert tone="info">{t('report.draftWithMaker')}</Alert>
-            ))}
+          {open.status === 'DRAFT' && (
+            <SubmitForm
+              text={text}
+              bookingId={booking.id}
+              versionId={open.id}
+              etag={etagOf(open.lockVersion)}
+              initialKey={randomUUID()}
+              reloadHref={self}
+            />
+          )}
           {versionStage(open) === 'preparing' && (
             <Alert tone="info">
               <p className="font-semibold">{t('report.preparingTitle')}</p>
@@ -180,46 +161,38 @@ export default async function LabReportPage({
               <Link href={self}>{text.reload}</Link>
             </Alert>
           )}
-          {open.status === 'IN_REVIEW' && !checker && (
-            <Alert tone="info">{t('report.awaitingChecker')}</Alert>
+          {open.status === 'IN_REVIEW' && reopening && (
+            <ReopenForm
+              text={text}
+              bookingId={booking.id}
+              versionId={open.id}
+              etag={etagOf(open.lockVersion)}
+              initialKey={randomUUID()}
+              reloadHref={self}
+              cancelHref={self}
+            />
           )}
-          {open.status === 'IN_REVIEW' && checker && (
+          {open.status === 'IN_REVIEW' && !reopening && (
             <div className="flex flex-col gap-4">
-              {open.makerUserId === access.user.id ? (
-                <Alert tone="warning">{t('report.ownRecord')}</Alert>
-              ) : returning ? (
-                <ReturnForm
-                  text={text}
-                  bookingId={booking.id}
-                  versionId={open.id}
-                  etag={etagOf(open.lockVersion)}
-                  initialKey={randomUUID()}
-                  reloadHref={self}
-                  cancelHref={self}
-                />
-              ) : (
+              {versionStage(open) === 'in-review' && (
                 <>
-                  {versionStage(open) === 'in-review' && (
-                    <>
-                      <h3 className="font-semibold">{t('report.publishTitle')}</h3>
-                      <PublishForm
-                        text={text}
-                        bookingId={booking.id}
-                        versionId={open.id}
-                        etag={etagOf(open.lockVersion)}
-                        initialKey={randomUUID()}
-                        reloadHref={self}
-                        reportNo={report.reportNo ?? ''}
-                      />
-                    </>
-                  )}
-                  <div>
-                    <Button asChild variant="secondary">
-                      <Link href={`${self}?form=return`}>{t('report.returnOpen')}</Link>
-                    </Button>
-                  </div>
+                  <h3 className="font-semibold">{t('report.releaseTitle')}</h3>
+                  <ReleaseForm
+                    text={text}
+                    bookingId={booking.id}
+                    versionId={open.id}
+                    etag={etagOf(open.lockVersion)}
+                    initialKey={randomUUID()}
+                    reloadHref={self}
+                    reportNo={report.reportNo ?? ''}
+                  />
                 </>
               )}
+              <div>
+                <Button asChild variant="secondary">
+                  <Link href={`${self}?form=reopen`}>{t('report.reopenOpen')}</Link>
+                </Button>
+              </div>
             </div>
           )}
         </Card>

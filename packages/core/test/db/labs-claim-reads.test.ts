@@ -282,7 +282,7 @@ describe('lab claim reads', () => {
       const checker = await w.actorOf(
         claim.claimant.id,
         claim.organisationId,
-        ['LAB_CHECKER'],
+        ['LAB_USER'],
         'LAB',
         [claim.siteId],
       );
@@ -522,7 +522,7 @@ describe('lab claim reads', () => {
       await w.owner(async (tx) => {
         await w.addMember(tx, claimant.id, first.organisationId, 'CUSTOMER_REQUESTER');
         await w.addMember(tx, claimant.id, second.organisationId, 'CUSTOMER_ADMIN');
-        await w.addMember(tx, claimant.id, otherLab.organisationId, 'LAB_MAKER', [
+        await w.addMember(tx, claimant.id, otherLab.organisationId, 'LAB_USER', [
           otherLab.sites[0]?.id ?? '',
         ]);
         const dead = await w.addMember(tx, claimant.id, gone.organisationId, 'CUSTOMER_REQUESTER');
@@ -609,16 +609,16 @@ describe('lab claim reads', () => {
       const lab = await w.lab({ onboarded: true });
       const siteIds = lab.sites.map((site) => site.id);
       const checker = await w.actorOf(
-        lab.checkers[0] ?? '',
+        lab.users[1] ?? '',
         lab.organisationId,
-        ['LAB_CHECKER'],
+        ['LAB_USER'],
         'LAB',
         siteIds,
       );
       const maker = await w.actorOf(
-        lab.makers[0] ?? '',
+        lab.users[0] ?? '',
         lab.organisationId,
-        ['LAB_MAKER'],
+        ['LAB_USER'],
         'LAB',
         siteIds,
       );

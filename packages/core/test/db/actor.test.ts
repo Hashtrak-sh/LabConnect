@@ -32,7 +32,7 @@ describe('loadCurrentActor', () => {
       isPlatform: false,
     });
     expect(actor.permissions.has('booking.create_edit')).toBe(true);
-    expect(actor.permissions.has('receipt.record')).toBe(false);
+    expect(actor.permissions.has('intake.record')).toBe(false);
   });
 
   it('gives a lab member the sites assigned to the membership, and no more', async () => {
@@ -153,5 +153,4 @@ describe('loadCurrentActor', () => {
       );
     }
   });
-
 });

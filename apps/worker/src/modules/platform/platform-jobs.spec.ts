@@ -213,9 +213,9 @@ describe('timer job', () => {
   it('reports timers without a handler once per change, by type and count', async () => {
     const log = logger();
     const unhandled: RunDueResult['unhandled'][] = [
-      { NO_SHOW_DUE: 2 },
-      { NO_SHOW_DUE: 2 },
-      { NO_SHOW_DUE: 3, PAYMENT_DUE: 1 },
+      { ARRIVAL_WATCH: 2 },
+      { ARRIVAL_WATCH: 2 },
+      { ARRIVAL_WATCH: 3, PAYMENT_DUE: 1 },
       {},
     ];
     const created = job(() => Promise.resolve(result({ unhandled: unhandled.shift() ?? {} })), log);
@@ -224,8 +224,8 @@ describe('timer job', () => {
     await created.run();
     await created.run();
     expect(log.info.mock.calls).toEqual([
-      ['timers: due but without a handler: NO_SHOW_DUE=2'],
-      ['timers: due but without a handler: NO_SHOW_DUE=3, PAYMENT_DUE=1'],
+      ['timers: due but without a handler: ARRIVAL_WATCH=2'],
+      ['timers: due but without a handler: ARRIVAL_WATCH=3, PAYMENT_DUE=1'],
     ]);
   });
 });

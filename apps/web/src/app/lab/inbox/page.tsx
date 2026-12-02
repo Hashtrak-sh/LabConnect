@@ -1,11 +1,9 @@
-import { Alert, Button, Card, formatMoney, StatePanel } from '@labconnect/ui';
+import { Button, Card, formatMoney, StatePanel } from '@labconnect/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { gate } from '@/features/access/access';
-import { hasAnyRole } from '@/features/access/roles';
 import { loadInbox } from '@/features/lab-desk/desk-data';
 import {
-  DECIDER_ROLES,
   INBOX_TABS,
   type InboxItem,
   type InboxTab,
@@ -45,7 +43,7 @@ function Customer({ item }: { item: InboxItem }) {
 }
 
 /** The table of one tab, with the columns board K8 draws for it. */
-function Rows({ tab, rows, decider }: { tab: InboxTab; rows: InboxItem[]; decider: boolean }) {
+function Rows({ tab, rows }: { tab: InboxTab; rows: InboxItem[] }) {
   const head =
     tab === 'new'
       ? [
@@ -90,11 +88,7 @@ function Rows({ tab, rows, decider }: { tab: InboxTab; rows: InboxItem[]; decide
             const { booking } = item;
             const open = (
               <Link href={`/lab/bookings/${booking.id}`}>
-                {tab === 'new'
-                  ? decider
-                    ? t('labDesk.review')
-                    : t('labDesk.open')
-                  : t('labDesk.open')}
+                {tab === 'new' ? t('labDesk.review') : t('labDesk.open')}
               </Link>
             );
             return (
@@ -111,17 +105,12 @@ function Rows({ tab, rows, decider }: { tab: InboxTab; rows: InboxItem[]; decide
                           booking.lineCount === 1
                             ? t('labDesk.testsOne')
                             : t('labDesk.testsMany', { count: booking.lineCount }),
-                        packages: booking.declaredPackageCount,
+                        samples: booking.sampleCount,
                       })}
                     </td>
                     <td className={CELL}>{formatMoney(booking.total)}</td>
                     <td className={CELL}>{deadline(booking.labDecisionDueAt)}</td>
-                    <td className={CELL}>
-                      {open}
-                      {!decider && (
-                        <p className="text-xs text-text-muted">{t('labDesk.onlyChecker')}</p>
-                      )}
-                    </td>
+                    <td className={CELL}>{open}</td>
                   </>
                 )}
                 {tab === 'waiting' && (
@@ -138,7 +127,7 @@ function Rows({ tab, rows, decider }: { tab: InboxTab; rows: InboxItem[]; decide
                 {tab === 'drops' && (
                   <>
                     <td className={CELL}>{slotLabel(booking.slot) ?? t('labDesk.noSlot')}</td>
-                    <td className={CELL}>{booking.declaredPackageCount}</td>
+                    <td className={CELL}>{booking.sampleCount}</td>
                     <td className={CELL}>{open}</td>
                   </>
                 )}
@@ -159,7 +148,7 @@ function Rows({ tab, rows, decider }: { tab: InboxTab; rows: InboxItem[]; decide
 
 /**
  * The lab inbox (boards K8 and F5): the bookings of the caller's sites that need the lab, one tab
- * at a time, most urgent first as the API orders them. A Maker sees the same lists, read-only.
+ * at a time, most urgent first as the API orders them.
  * Tabs are links, so the page works without JavaScript and a tab can be bookmarked.
  */
 export default async function LabInboxPage({
@@ -172,7 +161,6 @@ export default async function LabInboxPage({
   const params = await searchParams;
   const tab = readTab(single(params.tab));
   const cursor = single(params.cursor) ?? null;
-  const decider = hasAnyRole(access.user, DECIDER_ROLES);
   const page = await loadInbox(access.token, { statuses: TAB_STATUSES[tab], cursor });
   const rows = page === null ? [] : rowsOfTab(tab, page.data, new Date());
 
@@ -199,7 +187,6 @@ export default async function LabInboxPage({
           </Link>
         ))}
       </nav>
-      {!decider && <Alert tone="info">{t('labDesk.makerNote')}</Alert>}
       {page === null ? (
         <StatePanel
           kind="error"
@@ -218,7 +205,7 @@ export default async function LabInboxPage({
         </StatePanel>
       ) : (
         <Card className="p-0">
-          <Rows tab={tab} rows={rows} decider={decider} />
+          <Rows tab={tab} rows={rows} />
           {tab === 'overdue' && (
             <p className="px-3 py-2 text-sm text-text-muted">{t('labDesk.overdueNote')}</p>
           )}

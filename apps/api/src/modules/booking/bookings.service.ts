@@ -9,8 +9,6 @@ import {
   type BookingListInput,
   BookingError,
   type Clock,
-  type QrMacSigner,
-  recordHoldReplacement,
   setBookingLineStatus,
   updateExpectedReportDate,
   OutboxService,
@@ -28,7 +26,7 @@ import {
   type LabInboxInput,
   type LabInboxItemView,
   labSitePublicContact,
-  latestBookingHoldCase,
+  latestBookingIntake,
   listBookings,
   TenantScope,
 } from '@labconnect/core';
@@ -37,7 +35,7 @@ import type { Prisma } from '@labconnect/database';
 import { CURRENCY, paiseToJson, type RoleCode } from '@labconnect/shared';
 import { DomainError } from '../../common/domain-error.js';
 import { CLOCK } from '../platform/platform.providers.js';
-import { BOOKING_ENGINE, QR_SIGNER } from './booking-engine.token.js';
+import { BOOKING_ENGINE } from './booking-engine.token.js';
 
 type Schemas = components['schemas'];
 export type BookingListBody = Schemas['BookingList'];
@@ -95,7 +93,7 @@ export function toLabInboxItemBody(item: LabInboxItemView): LabInboxItemBody {
       itemName: booking.itemName,
       batchNo: booking.batchNo,
       lineCount: booking.lineCount,
-      declaredPackageCount: booking.declaredPackageCount,
+      sampleCount: booking.sampleCount,
       total: { amountPaise: paiseToJson(booking.totalPaise), currency: CURRENCY },
       slot:
         booking.slot === null
@@ -111,8 +109,7 @@ export function toLabInboxItemBody(item: LabInboxItemView): LabInboxItemBody {
       expectedReportDate:
         booking.expectedReportDate === null ? null : isoDate(booking.expectedReportDate),
     },
-    pendingApproval: item.pendingApproval,
-    viewerWasMaker: item.viewerWasMaker,
+    reportToSign: item.reportToSign,
   };
 }
 
@@ -126,23 +123,22 @@ export class BookingsService {
   constructor(
     private readonly scope: TenantScope,
     @Inject(BOOKING_ENGINE) private readonly engine: BookingEngine,
-    @Inject(QR_SIGNER) private readonly signer: QrMacSigner,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly timers: TimerService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
   ) {}
 
-  /** The booking module's view plus the hold case and the own side's rating, in one transaction. */
+  /** The booking module's view plus the latest intake and the own side's rating, in one transaction. */
   async readView(tx: Prisma.TransactionClient, actor: CurrentActor, bookingId: string) {
     const detail = await getBookingDetail(tx, actor, bookingId);
-    const holdCase = await latestBookingHoldCase(tx, bookingId);
+    const intake = await latestBookingIntake(tx, bookingId);
     const ownRating = await bookingRating(
       tx,
       bookingId,
       detail.party === 'customer' ? 'CUSTOMER_TO_LAB' : 'LAB_TO_CUSTOMER',
     );
-    return { detail, holdCase, ownRating };
+    return { detail, intake, ownRating };
   }
 
   /**
@@ -200,7 +196,7 @@ export class BookingsService {
   }
 
   /**
-   * `getBooking`: the booking module's part, then what custody (hold case) and disputes (the
+   * `getBooking`: the booking module's part, then what custody (the latest intake) and disputes (the
    * caller's own side's rating) own, in the same tenant transaction. The lab contact is read under
    * a system scope (RLS keeps `lab_site_private` to the lab), and only for the customer of a paid
    * booking, after the tenant read has shown that the caller may see the booking.
@@ -220,7 +216,7 @@ export class BookingsService {
         : null;
     return {
       body: toBookingViewBody(detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact,
       }),
@@ -270,7 +266,7 @@ export class BookingsService {
     });
     return {
       body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact: null,
       }),
@@ -344,7 +340,7 @@ export class BookingsService {
     });
     return {
       body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact: null,
       }),
@@ -354,7 +350,7 @@ export class BookingsService {
 
   /** Testing is the Maker's (`testing.start`): any other role is 403 before the body is read. */
   assertTester(actor: CurrentActor): void {
-    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_MAKER')) {
+    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_USER')) {
       throw new DomainError('FORBIDDEN', {
         detail: "Only a Maker of the booking's site does this.",
       });
@@ -371,7 +367,7 @@ export class BookingsService {
   }
 
   /**
-   * The lab's testing operations (I5-LAB-03), all by a `LAB_MAKER` of the booking's site:
+   * The lab's testing operations (I5-LAB-03), all by a `LAB_USER` of the booking's site:
    * `startBookingTesting` (T-18 through the engine, with the expected report date),
    * `updateBookingExpectedReportDate` and `setBookingLineStatus` (no transition). The booking is
    * looked up in the Maker's organisation and sites first (404 otherwise); the answer is the
@@ -395,7 +391,7 @@ export class BookingsService {
     this.assertTester(actor);
     const read = await this.scope.run(actor, async (tx) => {
       await getBookingDetail(tx, actor, bookingId);
-      const who = this.auditActor(actor, 'LAB_MAKER');
+      const who = this.auditActor(actor, 'LAB_USER');
       const requestId = meta.requestId === undefined ? {} : { requestId: meta.requestId };
       if (command.kind === 'start') {
         await this.engine.transition(tx, {
@@ -438,7 +434,7 @@ export class BookingsService {
     });
     return {
       body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact: null,
       }),
@@ -447,94 +443,11 @@ export class BookingsService {
   }
 
   /**
-   * Who decides on a hold (`hold.decide`): a customer member; the engine and the booking read
-   * narrow it to the owner or a `CUSTOMER_ADMIN`. Checked before the body is read.
-   */
-  assertHoldDecider(actor: CurrentActor): RoleCode {
-    const role = CUSTOMER_ROLES.find((code) => actor.roles.includes(code));
-    if (actor.orgType !== 'CUSTOMER' || role === undefined) {
-      throw new DomainError('FORBIDDEN', {
-        detail: 'The customer who placed the booking decides on a hold.',
-      });
-    }
-    return role;
-  }
-
-  /**
-   * `decideBookingHold` (I5-LAB-01): the owner or a `CUSTOMER_ADMIN` answers a confirmed
-   * discrepancy. `PROCEED` is T-16 (RECEIVED with a deviation flag); `REPLACE` records the
-   * decision and issues one top-up package for the replacement sample (no transition; the lab
-   * then records it, T-17); `CANCEL` is T-27 with per-line refunds, which wait for the refunds
-   * work, so it answers 409 for now. The booking is read in the caller's scope first: out of scope
-   * is 404, a requester's colleague's booking 403.
-   */
-  async decideHold(
-    actor: CurrentActor,
-    bookingId: string,
-    ifMatch: number,
-    body: { decision: 'PROCEED' | 'REPLACE' | 'CANCEL'; notes?: string },
-    meta: RequestMeta,
-  ): Promise<{ body: BookingViewBody; lockVersion: number }> {
-    const role = this.assertHoldDecider(actor);
-    const read = await this.scope.run(actor, async (tx) => {
-      const detail = await getBookingDetail(tx, actor, bookingId);
-      if (body.decision === 'CANCEL') {
-        throw new BookingError('INVALID_STATE_TRANSITION', {
-          detail: 'Cancelling a booking on hold is not available yet. Choose proceed or replace.',
-          meta: { currentState: detail.common.status },
-        });
-      }
-      if (body.decision === 'PROCEED') {
-        await this.engine.transition(tx, {
-          bookingId,
-          transitionId: 'T-16',
-          actor: {
-            kind: 'USER',
-            userId: actor.userId,
-            role,
-            ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
-            ...(actor.orgId !== null && { orgId: actor.orgId }),
-          },
-          expectedLockVersion: ifMatch,
-          input: body.notes === undefined ? {} : { deviationNotes: body.notes },
-          requestContext: requestContextOf(meta),
-        });
-      } else {
-        await recordHoldReplacement(
-          tx,
-          { signer: this.signer, clock: this.clock, timers: this.timers, audit: this.audit },
-          {
-            bookingId,
-            expectedLockVersion: ifMatch,
-            actor: {
-              userId: actor.userId,
-              role,
-              ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
-              ...(actor.orgId !== null && { orgId: actor.orgId }),
-            },
-            ...(body.notes !== undefined && { notes: body.notes }),
-            ...(meta.requestId !== undefined && { requestId: meta.requestId }),
-          },
-        );
-      }
-      return this.readView(tx, actor, bookingId);
-    });
-    return {
-      body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
-        ownRating: read.ownRating,
-        labContact: null,
-      }),
-      lockVersion: read.detail.common.lockVersion,
-    };
-  }
-
-  /**
-   * Who decides on a request: a `LAB_CHECKER` of a lab. Checked before the request is read, so a
+   * Who decides on a request: a `LAB_USER` of a lab. Checked before the request is read, so a
    * role that holds `booking.decide` only conditionally (`PLATFORM_OPS`) is 403 whatever it sends.
    */
   assertDecider(actor: CurrentActor): void {
-    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_CHECKER')) {
+    if (actor.orgType !== 'LAB' || !actor.roles.includes('LAB_USER')) {
       throw new DomainError('FORBIDDEN', {
         detail: "Only a Checker of the booking's site decides on a request.",
       });
@@ -543,9 +456,9 @@ export class BookingsService {
 
   /**
    * The lab's decision on a request (I3-LAB-01): T-03 accept, T-04 counter, T-05 reject, through
-   * the booking engine. Who: a `LAB_CHECKER` assigned to the booking's site. The route needs
+   * the booking engine. Who: a `LAB_USER` assigned to the booking's site. The route needs
    * `booking.decide`, which `PLATFORM_OPS` holds only to override an undecided request; Ops
-   * cannot decide for a lab (OQ-24), so any role but `LAB_CHECKER` is 403 here. The booking is
+   * cannot decide for a lab (OQ-24), so any role but `LAB_USER` is 403 here. The booking is
    * looked up within the actor's organisation and sites first (404 otherwise, like an unknown id);
    * the engine then checks the state (409), `If-Match` (412) and the site of the Checker. The
    * answer is the lab's view of the booking after the decision, from the same transaction.
@@ -595,7 +508,7 @@ export class BookingsService {
         actor: {
           kind: 'USER',
           userId: actor.userId,
-          role: 'LAB_CHECKER',
+          role: 'LAB_USER',
           ...(actor.membershipId !== null && { membershipId: actor.membershipId }),
           ...(actor.orgId !== null && { orgId: actor.orgId }),
           labSiteIds: actor.siteIds,
@@ -608,7 +521,7 @@ export class BookingsService {
     });
     return {
       body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact: null,
       }),

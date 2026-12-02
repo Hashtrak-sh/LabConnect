@@ -1,4 +1,4 @@
-import type { CustodyScanInput, ReceiptPackageInput } from '@labconnect/core';
+import type { DispatchInput, IntakeInput, RecordedOutcome } from '@labconnect/core';
 import { DomainError, type ProblemIssue } from '../../common/domain-error.js';
 
 // Bodies of the custody routes (`paths/custody.yaml`, `components/schemas/custody.yaml`), checked
@@ -7,7 +7,7 @@ import { DomainError, type ProblemIssue } from '../../common/domain-error.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NODE_CODE = /^[A-Z0-9_]{1,100}$/;
-const SHORT_CODE = /^[0-9A-Za-z]{6}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function fail(issues: ProblemIssue[]): never {
   throw new DomainError('VALIDATION_FAILED', {
@@ -102,51 +102,7 @@ export function requireId(id: string, what: string): string {
   return id.toLowerCase();
 }
 
-/** `CustodyScanRequest`: exactly one of `payload` and `shortCode`. */
-export function parseCustodyScan(body: unknown): CustodyScanInput {
-  const object = asObject(body);
-  const issues = noOtherFields(object, [
-    'payload',
-    'shortCode',
-    'siteId',
-    'deviceId',
-    'clientRecordedAt',
-    'clientSeq',
-  ]);
-  const siteId = uuid(object.siteId, 'siteId', issues);
-  const { deviceId, clientSeq, payload, shortCode } = object;
-  if (typeof deviceId !== 'string' || deviceId.length < 1 || deviceId.length > 64) {
-    issues.push(bad('deviceId', '1 to 64 characters.'));
-  }
-  if (typeof clientSeq !== 'number' || !Number.isSafeInteger(clientSeq) || clientSeq < 0) {
-    issues.push(bad('clientSeq', 'A whole number of at least 0.'));
-  }
-  const clientRecordedAt = timestamp(object.clientRecordedAt, 'clientRecordedAt', issues);
-  if ((payload === undefined) === (shortCode === undefined)) {
-    issues.push(bad('payload', 'Send either the QR text or the short code.'));
-  } else if (
-    payload !== undefined &&
-    (typeof payload !== 'string' || payload.length < 1 || payload.length > 200)
-  ) {
-    issues.push(bad('payload', 'The text of the QR code.'));
-  } else if (
-    shortCode !== undefined &&
-    (typeof shortCode !== 'string' || !SHORT_CODE.test(shortCode))
-  ) {
-    issues.push(bad('shortCode', 'The 6 characters printed under the QR code.'));
-  }
-  if (issues.length > 0 || siteId === undefined || clientRecordedAt === undefined) fail(issues);
-  return {
-    siteId,
-    deviceId: deviceId as string,
-    clientSeq: BigInt(clientSeq as number),
-    clientRecordedAt,
-    ...(typeof payload === 'string' && { payload }),
-    ...(typeof shortCode === 'string' && { shortCode: shortCode.toUpperCase() }),
-  };
-}
-
-/** `ReceiptPhotoUploadUrlRequest`: `{ fileName?, contentType, sizeBytes }`; the file service checks the rule. */
+/** `IntakePhotoUploadUrlRequest`, `DispatchPhotoUploadUrlRequest`: `{ fileName?, contentType, sizeBytes }`; the file service checks the rule. */
 export function parsePhotoUploadRequest(body: unknown): {
   fileName?: string;
   contentType: string;
@@ -175,179 +131,211 @@ export function parsePhotoUploadRequest(body: unknown): {
   };
 }
 
-export interface ReceiptSubmitBody {
-  receivedAt: Date;
-  actualPackageCount: number;
-  condition: string;
-  itemMatches: boolean;
-  batchMatches: boolean;
-  quantitySufficient: boolean;
-  sealIntact: boolean;
-  observedBatchNo: string | null;
-  discrepancyFlag: boolean;
-  discrepancyNotes: string | null;
-  packages: ReceiptPackageInput[];
-  photoFileIds: string[];
+/** A text that may be absent, `null` or blank: all mean none. */
+function nullableText(
+  value: unknown,
+  path: string,
+  max: number,
+  issues: ProblemIssue[],
+): string | null {
+  return value === null ? null : (optionalText(value, path, max, issues) ?? null);
 }
 
-/** `ReceiptSubmit`, with the discrepancy rule of its `if`/`then`. */
-export function parseReceiptSubmit(body: unknown): ReceiptSubmitBody {
+function count(value: unknown, path: string, min: number, issues: ProblemIssue[]): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= 50) {
+    return value;
+  }
+  issues.push(bad(path, `A whole number from ${String(min)} to 50.`));
+  return 0;
+}
+
+/** A real calendar date: 2026-02-31 does not round-trip. */
+function realDate(value: string): boolean {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** `DispatchCreate`: a courier dispatch names the courier and its AWB number. */
+export function parseDispatch(body: unknown): DispatchInput {
   const object = asObject(body);
   const issues = noOtherFields(object, [
-    'receivedAt',
-    'actualPackageCount',
-    'condition',
-    'itemMatches',
-    'batchMatches',
-    'quantitySufficient',
-    'sealIntact',
-    'observedBatchNo',
-    'discrepancyFlag',
-    'discrepancyNotes',
-    'packages',
-    'photoFileIds',
+    'mode',
+    'courierName',
+    'awbNo',
+    'dispatchedAt',
+    'expectedArrival',
+    'confirmedSampleCount',
+    'confirmedBatchNo',
+    'photoFileId',
   ]);
-  const receivedAt = timestamp(object.receivedAt, 'receivedAt', issues);
-  const count = object.actualPackageCount;
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > 50) {
-    issues.push(bad('actualPackageCount', 'A whole number from 0 to 50.'));
+  const { mode, expectedArrival } = object;
+  if (mode !== 'IN_PERSON' && mode !== 'COURIER') {
+    issues.push(bad('mode', 'IN_PERSON or COURIER.'));
   }
-  const condition = code(object.condition, 'condition', issues);
-  const itemMatches = bool(object.itemMatches, 'itemMatches', issues);
-  const batchMatches = bool(object.batchMatches, 'batchMatches', issues);
-  const quantitySufficient = bool(object.quantitySufficient, 'quantitySufficient', issues);
-  const sealIntact = bool(object.sealIntact, 'sealIntact', issues);
-  const discrepancyFlag = bool(object.discrepancyFlag, 'discrepancyFlag', issues);
-  let observedBatchNo: string | null = null;
-  if (object.observedBatchNo !== undefined && object.observedBatchNo !== null) {
-    observedBatchNo = optionalText(object.observedBatchNo, 'observedBatchNo', 100, issues) ?? null;
+  const courierName = nullableText(object.courierName, 'courierName', 120, issues);
+  const awbNo = nullableText(object.awbNo, 'awbNo', 60, issues);
+  if (mode === 'COURIER') {
+    const required = { courierName, awbNo };
+    for (const [path, value] of Object.entries(required)) {
+      if (value === null && !issues.some((issue) => issue.path === path)) {
+        issues.push({ path, code: 'REQUIRED', message: 'Required for a courier.' });
+      }
+    }
   }
-  const discrepancyNotes = optionalText(object.discrepancyNotes, 'discrepancyNotes', 4000, issues);
-
-  const packages: ReceiptPackageInput[] = [];
+  const dispatchedAt = timestamp(object.dispatchedAt, 'dispatchedAt', issues);
   if (
-    !Array.isArray(object.packages) ||
-    object.packages.length < 1 ||
-    object.packages.length > 50
+    typeof expectedArrival !== 'string' ||
+    !DATE.test(expectedArrival) ||
+    !realDate(expectedArrival)
   ) {
-    issues.push(bad('packages', '1 to 50 packages.'));
-  } else {
-    for (const [index, raw] of object.packages.entries()) {
-      const path = `packages[${String(index)}]`;
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-        issues.push(bad(path, 'A package object.'));
-        continue;
-      }
-      const item = raw as Record<string, unknown>;
-      issues.push(
-        ...noOtherFields(item, ['packageId', 'scanEventId', 'condition', 'notes'], `${path}.`),
-      );
-      const packageId = uuid(item.packageId, `${path}.packageId`, issues);
-      const scanEventId = uuid(item.scanEventId, `${path}.scanEventId`, issues);
-      const itemCondition =
-        item.condition === undefined
-          ? undefined
-          : code(item.condition, `${path}.condition`, issues);
-      const notes = optionalText(item.notes, `${path}.notes`, 2000, issues);
-      if (packageId !== undefined && scanEventId !== undefined) {
-        packages.push({
-          packageId,
-          scanEventId,
-          ...(itemCondition !== undefined && { condition: itemCondition }),
-          ...(notes !== undefined && { notes }),
-        });
-      }
-    }
+    issues.push(bad('expectedArrival', 'A date, YYYY-MM-DD.'));
   }
-
-  const photoFileIds: string[] = [];
-  if (object.photoFileIds !== undefined) {
-    if (!Array.isArray(object.photoFileIds) || object.photoFileIds.length > 10) {
-      issues.push(bad('photoFileIds', 'At most 10 file ids.'));
-    } else {
-      for (const [index, raw] of object.photoFileIds.entries()) {
-        const id = uuid(raw, `photoFileIds[${String(index)}]`, issues);
-        if (id !== undefined) {
-          if (photoFileIds.includes(id))
-            issues.push(bad(`photoFileIds[${String(index)}]`, 'Listed twice.'));
-          else photoFileIds.push(id);
-        }
-      }
-    }
+  const confirmedSampleCount = count(
+    object.confirmedSampleCount,
+    'confirmedSampleCount',
+    1,
+    issues,
+  );
+  const confirmedBatchNo = requiredText(object.confirmedBatchNo, 'confirmedBatchNo', 100, issues);
+  const photoFileId =
+    object.photoFileId === undefined || object.photoFileId === null
+      ? null
+      : (uuid(object.photoFileId, 'photoFileId', issues) ?? null);
+  if (issues.length > 0 || dispatchedAt === undefined || confirmedBatchNo === undefined) {
+    fail(issues);
   }
-  if (discrepancyFlag) {
-    if (discrepancyNotes === undefined) {
-      issues.push({
-        path: 'discrepancyNotes',
-        code: 'REQUIRED',
-        message: 'Describe the discrepancy.',
-      });
-    }
-    if (photoFileIds.length === 0) {
-      issues.push({
-        path: 'photoFileIds',
-        code: 'REQUIRED',
-        message: 'A discrepancy needs a photo.',
-      });
-    }
-  }
-  if (issues.length > 0 || receivedAt === undefined || condition === undefined) fail(issues);
   return {
-    receivedAt,
-    actualPackageCount: count as number,
-    condition,
-    itemMatches,
-    batchMatches,
-    quantitySufficient,
-    sealIntact,
-    observedBatchNo,
-    discrepancyFlag,
-    discrepancyNotes: discrepancyNotes ?? null,
-    packages,
-    photoFileIds,
+    mode: mode as DispatchInput['mode'],
+    courierName: mode === 'COURIER' ? courierName : null,
+    awbNo: mode === 'COURIER' ? awbNo : null,
+    dispatchedAt,
+    expectedArrival: expectedArrival as string,
+    confirmedSampleCount,
+    confirmedBatchNo,
+    photoFileId,
   };
 }
 
 const LAB_SAMPLE_ID = /^\S(.{0,58}\S)?$/;
 
-function labSampleId(value: unknown, issues: ProblemIssue[]): string | undefined {
-  if (typeof value !== 'string' || !LAB_SAMPLE_ID.test(value)) {
-    issues.push(bad('labSampleId', "The lab's sample id, 1 to 60 characters."));
-    return undefined;
+function photoIds(value: unknown, issues: ProblemIssue[]): string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 10) {
+    issues.push(bad('photoFileIds', '1 to 10 file ids.'));
+    return [];
   }
-  return value;
+  const ids: string[] = [];
+  value.forEach((raw: unknown, index) => {
+    const path = `photoFileIds[${String(index)}]`;
+    const id = uuid(raw, path, issues);
+    if (id === undefined) return;
+    if (ids.includes(id)) issues.push(bad(path, 'Listed twice.'));
+    else ids.push(id);
+  });
+  return ids;
 }
 
-/** `ReceiptApprove`: the lab sample id, optional notes. */
-export function parseReceiptApprove(body: unknown): { labSampleId: string; notes?: string } {
-  const object = asObject(body);
-  const issues = noOtherFields(object, ['labSampleId', 'notes']);
-  const id = labSampleId(object.labSampleId, issues);
-  const notes = optionalText(object.notes, 'notes', 4000, issues);
-  if (issues.length > 0 || id === undefined) fail(issues);
-  return { labSampleId: id, ...(notes !== undefined && { notes }) };
+function labSampleIds(
+  value: unknown,
+  issues: ProblemIssue[],
+): { sampleId: string; labSampleId: string }[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 50) {
+    issues.push(bad('labSampleIds', 'At most 50 entries.'));
+    return [];
+  }
+  return value.flatMap((raw: unknown, index) => {
+    const path = `labSampleIds[${String(index)}]`;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      issues.push(bad(path, 'A sample and its lab id.'));
+      return [];
+    }
+    const item = raw as Record<string, unknown>;
+    issues.push(...noOtherFields(item, ['sampleId', 'labSampleId'], `${path}.`));
+    const sampleId = uuid(item.sampleId, `${path}.sampleId`, issues);
+    const { labSampleId } = item;
+    if (typeof labSampleId !== 'string' || !LAB_SAMPLE_ID.test(labSampleId)) {
+      issues.push(bad(`${path}.labSampleId`, "The lab's sample id, 1 to 60 characters."));
+      return [];
+    }
+    return sampleId === undefined ? [] : [{ sampleId, labSampleId }];
+  });
 }
 
-/** `ReceiptConfirmDiscrepancy`: a HOLD_REASON code, the lab sample id, optional details. */
-export function parseReceiptDiscrepancy(body: unknown): {
-  reason: string;
-  labSampleId: string;
-  details?: string;
-} {
+const CHECKS = [
+  'sealIntact',
+  'quantitySufficient',
+  'containerCorrect',
+  'labelLegible',
+  'conditionOk',
+] as const;
+
+/** `IntakeCreate`. The three-way match and the required reason are the intake rules' to check. */
+export function parseIntake(body: unknown): { outcome: RecordedOutcome; intake: IntakeInput } {
   const object = asObject(body);
-  const issues = noOtherFields(object, ['reason', 'details', 'labSampleId']);
-  const reason = code(object.reason, 'reason', issues);
-  const id = labSampleId(object.labSampleId, issues);
-  const details = optionalText(object.details, 'details', 4000, issues);
-  if (issues.length > 0 || reason === undefined || id === undefined) fail(issues);
-  return { reason, labSampleId: id, ...(details !== undefined && { details }) };
+  const issues = noOtherFields(object, [
+    'outcome',
+    'receivedAt',
+    'slipRefSeen',
+    'observedBatchNo',
+    'actualSampleCount',
+    ...CHECKS,
+    'temperatureReading',
+    'reason',
+    'deviationNotes',
+    'photoFileIds',
+    'labSampleIds',
+    'clientRequestId',
+  ]);
+  const { outcome } = object;
+  if (outcome !== 'ACCEPTED' && outcome !== 'AWAITING_CONSENT' && outcome !== 'REJECTED') {
+    issues.push(bad('outcome', 'ACCEPTED, AWAITING_CONSENT or REJECTED.'));
+  }
+  const receivedAt = timestamp(object.receivedAt, 'receivedAt', issues);
+  const checks = Object.fromEntries(
+    CHECKS.map((field) => [field, bool(object[field], field, issues)]),
+  ) as Record<(typeof CHECKS)[number], boolean>;
+  const reason =
+    object.reason === undefined || object.reason === null
+      ? null
+      : (code(object.reason, 'reason', issues) ?? null);
+  const intake = {
+    slipRefSeen: nullableText(object.slipRefSeen, 'slipRefSeen', 40, issues),
+    observedBatchNo: nullableText(object.observedBatchNo, 'observedBatchNo', 100, issues),
+    actualSampleCount: count(object.actualSampleCount, 'actualSampleCount', 0, issues),
+    ...checks,
+    temperatureReading: nullableText(object.temperatureReading, 'temperatureReading', 40, issues),
+    reason,
+    deviationNotes: nullableText(object.deviationNotes, 'deviationNotes', 2000, issues),
+    photoFileIds: photoIds(object.photoFileIds, issues),
+    labSampleIds: labSampleIds(object.labSampleIds, issues),
+    clientRequestId: nullableText(object.clientRequestId, 'clientRequestId', 64, issues),
+  };
+  if (issues.length > 0 || receivedAt === undefined) fail(issues);
+  return { outcome: outcome as RecordedOutcome, intake: { receivedAt, ...intake } };
 }
 
-/** `ReceiptRejectUnfit`: the reason, required. */
-export function parseReceiptRejectUnfit(body: unknown): { reason: string } {
+export type IntakeConsentBody =
+  | { decision: 'PROCEED' | 'REPLACE'; notes?: string }
+  | { decision: 'CANCEL'; reasonCode: string; notes?: string };
+
+/** `IntakeConsentRequest`: `reasonCode` with `CANCEL` only, and optional notes. */
+export function parseIntakeConsent(body: unknown): IntakeConsentBody {
   const object = asObject(body);
-  const issues = noOtherFields(object, ['reason']);
-  const reason = requiredText(object.reason, 'reason', 4000, issues);
-  if (issues.length > 0 || reason === undefined) fail(issues);
-  return { reason };
+  const issues = noOtherFields(object, ['decision', 'reasonCode', 'notes']);
+  const { decision } = object;
+  if (decision !== 'PROCEED' && decision !== 'REPLACE' && decision !== 'CANCEL') {
+    issues.push(bad('decision', 'PROCEED, REPLACE or CANCEL.'));
+  }
+  const notes = optionalText(object.notes, 'notes', 2000, issues);
+  let reasonCode: string | undefined;
+  if (decision === 'CANCEL') {
+    reasonCode = requiredText(object.reasonCode, 'reasonCode', 100, issues);
+  } else if (object.reasonCode !== undefined) {
+    issues.push(bad('reasonCode', 'Only with CANCEL.'));
+  }
+  if (issues.length > 0) fail(issues);
+  const extra = notes === undefined ? {} : { notes };
+  return decision === 'CANCEL'
+    ? { decision, reasonCode: reasonCode ?? '', ...extra }
+    : { decision: decision as 'PROCEED' | 'REPLACE', ...extra };
 }

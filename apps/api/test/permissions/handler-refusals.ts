@@ -46,7 +46,7 @@ const NO_CLAIM_FOR_STAFF =
   'startLabClaim): the claimant reads refuse them with 403 by the actor and by the user row, ' +
   'as startLabClaim does, before any claim is read.';
 
-const NOT_A_CUSTOMER: readonly RoleCode[] = ['LAB_MAKER', 'LAB_CHECKER', ...PLATFORM_ROLES];
+const NOT_A_CUSTOMER: readonly RoleCode[] = ['LAB_USER', 'LAB_USER', ...PLATFORM_ROLES];
 
 const CUSTOMER_SITES_FOR_MEMBERS =
   'Every member of a customer organisation may read its sites (contract: 403 when the active ' +
@@ -65,29 +65,19 @@ const BOOKING_PRECHECKS_FOR_CUSTOMERS =
 
 const PAYMENTS_FOR_PARTIES =
   "A booking's payment attempts are listed for its customer organisation (CUSTOMER_ADMIN, " +
-  'CUSTOMER_FINANCE, CUSTOMER_REQUESTER on their own bookings), the LAB_CHECKER of its site, and ' +
+  'CUSTOMER_FINANCE, CUSTOMER_REQUESTER on their own bookings), the LAB_USER of its site, and ' +
   'PLATFORM_OPS and PLATFORM_FINANCE (contract listPaymentOrders); PaymentsService.list refuses ' +
   'every other role with 403 before the booking is read (I4-CUS-01).';
 
 const REPORT_FOR_PARTIES =
-  "A booking's report is read by its lab's Maker and Checker and by its customer (contract " +
+  "A booking's report is read by its lab's users and by its customer (contract " +
   'getBookingReport: 403 for a platform user, who sees report metadata through the admin booking ' +
   'views); getBookingDetail refuses a platform membership before the report is read (I5-LAB-04).';
-const RECEIPTS_FOR_THE_LAB =
-  "A booking's receipt records are read by the LAB_MAKER and LAB_CHECKER of its site (contract " +
-  'listBookingReceipts: 403 for any other role); the customer sees the hold through the booking ' +
-  'and platform staff use the admin console, so CustodyService.list refuses them with 403 before ' +
-  'the booking is read (I5-LAB-01).';
 
 export const SESSION_ONLY_REFUSALS: readonly SessionOnlyRefusal[] = [
   {
-    route: 'GET /v1/bookings/:id/receipts',
-    roles: ['CUSTOMER_ADMIN', 'CUSTOMER_REQUESTER', 'CUSTOMER_FINANCE', ...PLATFORM_ROLES],
-    reason: RECEIPTS_FOR_THE_LAB,
-  },
-  {
     route: 'GET /v1/bookings/:id/payments',
-    roles: ['LAB_MAKER', 'PLATFORM_DATA_STEWARD', 'PLATFORM_ADMIN'],
+    roles: ['PLATFORM_DATA_STEWARD', 'PLATFORM_ADMIN'],
     reason: PAYMENTS_FOR_PARTIES,
   },
   ...['POST /v1/bookings/estimate', 'POST /v1/bookings/duplicate-check'].map((route) => ({
@@ -112,17 +102,17 @@ export const SESSION_ONLY_REFUSALS: readonly SessionOnlyRefusal[] = [
 const OPS_CANNOT_DECIDE =
   'booking.decide is held by PLATFORM_OPS only to override an undecided request ' +
   '(OPS_OVERRIDE_UNDECIDED); Ops cannot accept, reject or counter for a lab (OQ-24, the contract: ' +
-  "a LAB_CHECKER assigned to the booking's site), so BookingsService.decide refuses every role " +
-  'but LAB_CHECKER (I3-LAB-01).';
+  "a LAB_USER assigned to the booking's site), so BookingsService.decide refuses every role " +
+  'but LAB_USER (I3-LAB-01).';
 
 const INBOX_FOR_LAB_MEMBERS =
   'lab_inbox.view is held by PLATFORM_OPS only through the admin console (OPS_VIA_ADMIN_CONSOLE, ' +
   "note 11): the lab inbox lists the caller's assigned lab sites, and the contract answers 403 " +
-  'to any role but LAB_MAKER and LAB_CHECKER, so getLabInbox refuses Ops before any booking is ' +
+  'to any role but LAB_USER and LAB_USER, so getLabInbox refuses Ops before any booking is ' +
   'read (I3-LAB-01).';
 
 const CANCEL_BEFORE_HANDOVER =
-  'booking.cancel is conditional for LAB_CHECKER (after payment, from handover: T-26/T-27, ' +
+  'booking.cancel is conditional for LAB_USER (after payment, from handover: T-26/T-27, ' +
   'not built yet) and for PLATFORM_OPS (with a reason, through /admin/bookings/{id}/cancel); ' +
   'the customer route builds T-25 only, so BookingsService.cancel refuses both with 403 before ' +
   'the booking is read (I3-LAB-01).';
@@ -149,7 +139,7 @@ export const HANDLER_REFUSALS: readonly HandlerRefusal[] = [
     permission: 'booking.create_edit',
     reason: OPS_BOOKS_LATER,
   })),
-  ...(['LAB_CHECKER', 'PLATFORM_OPS'] as const).map((role) => ({
+  ...(['LAB_USER', 'PLATFORM_OPS'] as const).map((role) => ({
     route: 'POST /v1/bookings/:id/cancel',
     role,
     permission: 'booking.cancel',

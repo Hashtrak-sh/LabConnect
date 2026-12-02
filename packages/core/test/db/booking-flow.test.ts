@@ -87,16 +87,16 @@ describe('booking timers and the main flow', () => {
       expect(by('LAB_DECISION_REMINDER_50')?.status).toBe('CANCELLED');
       expect(by('PAYMENT_RECONCILE')?.status).toBe('PENDING');
       expect(by('PAYMENT_DUE')).toMatchObject({ status: 'PENDING' });
-      expect(by('PAYMENT_DUE')?.due_at.toISOString()).toBe('2026-11-26T10:00:00.000Z'); // 24 h, BR-030
-      expect(by('PAYMENT_REMINDER')?.due_at.toISOString()).toBe('2026-11-26T08:00:00.000Z'); // 2 h before, BR-031
+      expect(by('PAYMENT_DUE')?.due_at.toISOString()).toBe('2026-11-27T10:00:00.000Z'); // 48 h, BR-030
+      expect(by('PAYMENT_REMINDER')?.due_at.toISOString()).toBe('2026-11-27T08:00:00.000Z'); // 2 h before, BR-031
       const [booking] = await rows<{ payment_due_at: Date }>(
         'SELECT payment_due_at FROM booking WHERE id = $1',
         [id],
       );
-      expect(booking?.payment_due_at.toISOString()).toBe('2026-11-26T10:00:00.000Z');
+      expect(booking?.payment_due_at.toISOString()).toBe('2026-11-27T10:00:00.000Z');
     });
 
-    it('T-04, T-07, T-15, T-21, T-22 and T-25 start and stop their timers', async () => {
+    it('T-04, T-07, T-14, T-21, T-22 and T-25 start and stop their timers', async () => {
       h.clock.set('2026-11-25T10:00:00Z');
       const countered = await h.placeBooking('REQUESTED');
       await move(callers.checker(), countered, 'T-04');
@@ -109,8 +109,8 @@ describe('booking timers and the main flow', () => {
       });
       expect(await pending(countered)).toEqual([]);
 
-      const hold = await h.placeBooking('SAMPLE_RECORDED');
-      await move(callers.checker(), hold, 'T-15', {}, 'discrepancy');
+      const hold = await h.placeBooking('HANDOVER_SET');
+      await move(callers.checker(), hold, 'T-14', {}, 'deviation');
       expect(await pending(hold)).toEqual(['HOLD_DECISION_DUE']);
       expect((await timersOf(hold))[0]?.due_at.toISOString()).toBe('2026-11-26T10:00:00.000Z'); // BR-046
       await move(callers.requester(), hold, 'T-16');
@@ -119,13 +119,13 @@ describe('booking timers and the main flow', () => {
       const released = await h.placeBooking('REPORT_IN_REVIEW');
       await move(callers.checker(), released, 'T-21');
       expect(await pending(released)).toEqual(['DISPUTE_WINDOW_END']);
-      expect((await timersOf(released))[0]?.due_at.toISOString()).toBe('2026-11-28T10:00:00.000Z'); // 72 h
+      expect((await timersOf(released))[0]?.due_at.toISOString()).toBe('2026-12-10T10:00:00.000Z'); // 15 days
       const [row] = await rows<{ report_released_at: Date; dispute_window_ends_at: Date }>(
         'SELECT report_released_at, dispute_window_ends_at FROM booking WHERE id = $1',
         [released],
       );
       expect(row?.report_released_at.toISOString()).toBe('2026-11-25T10:00:00.000Z');
-      expect(row?.dispute_window_ends_at.toISOString()).toBe('2026-11-28T10:00:00.000Z');
+      expect(row?.dispute_window_ends_at.toISOString()).toBe('2026-12-10T10:00:00.000Z');
       await move(callers.finance(), released, 'T-22');
       expect(await pending(released)).toEqual([]);
     });
@@ -208,7 +208,8 @@ describe('booking timers and the main flow', () => {
 
     it('a booking that does not exist is a no-op, not a failure', async () => {
       h.clock.set('2026-11-25T10:00:00Z');
-      const timerId = (await schedule(uuid(), 'NO_SHOW_DUE', new Date('2026-11-25T10:30:00Z'))).id;
+      const timerId = (await schedule(uuid(), 'ARRIVAL_WATCH', new Date('2026-11-25T10:30:00Z')))
+        .id;
       h.clock.set('2026-11-25T10:30:01Z');
       await runTimers();
       const [timer] = await rows<{ status: string }>('SELECT status FROM timer WHERE id = $1', [
@@ -217,13 +218,13 @@ describe('booking timers and the main flow', () => {
       expect(timer?.status).toBe('FIRED');
     });
 
-    it('NO_SHOW_DUE, COUNTER_RESPONSE_DUE and DISPUTE_WINDOW_END apply T-12, T-08 and T-23', async () => {
+    it('ARRIVAL_WATCH flags the booking, COUNTER_RESPONSE_DUE and DISPUTE_WINDOW_END apply T-08 and T-23', async () => {
       h.clock.set('2026-11-25T10:00:00Z');
-      const noShow = await h.placeBooking('HANDOVER_SET');
+      const late = await h.placeBooking('HANDOVER_SET');
       const counter = await h.placeBooking('COUNTERED');
       const window = await h.placeBooking('REPORT_RELEASED');
       const due = new Date('2026-11-25T10:10:00Z');
-      await schedule(noShow, 'NO_SHOW_DUE', due);
+      await schedule(late, 'ARRIVAL_WATCH', due);
       await schedule(counter, 'COUNTER_RESPONSE_DUE', due);
       await schedule(window, 'DISPUTE_WINDOW_END', due);
       h.clock.set('2026-11-25T10:10:01Z');
@@ -231,7 +232,13 @@ describe('booking timers and the main flow', () => {
       const status = async (id: string) =>
         (await rows<{ status: string }>('SELECT status FROM booking WHERE id = $1', [id]))[0]
           ?.status;
-      expect(await status(noShow)).toBe('NO_SHOW');
+      // F-06: the sample has not arrived. The booking is flagged and stays where it is.
+      expect(await status(late)).toBe('HANDOVER_SET');
+      expect(
+        await rows('SELECT flag_type::text AS flag FROM booking_flag WHERE booking_id = $1', [
+          late,
+        ]),
+      ).toEqual([{ flag: 'NOT_ARRIVED' }]);
       expect(await status(counter)).toBe('EXPIRED');
       expect(await status(window)).toBe('COMPLETED');
     });
@@ -290,7 +297,7 @@ describe('booking timers and the main flow', () => {
   });
 
   describe('the main flow', () => {
-    it('request, accept, pay, drop, receipt, approve, testing, report, release, completed', async () => {
+    it('request, accept, pay, drop, intake, testing, report, release, completed', async () => {
       h.clock.set('2026-11-25T10:00:00Z');
       const w = h.world();
       const customer = callers.customerAdmin();
@@ -329,7 +336,6 @@ describe('booking timers and the main flow', () => {
         [callers.system('PAYMENTS'), 'T-09', {}, undefined],
         [callers.system(), 'T-11', {}, undefined],
         [callers.maker(), 'T-13', {}, undefined],
-        [callers.checker(), 'T-14', {}, undefined],
         [callers.maker(), 'T-18', { expectedReportDate: '2026-12-10' }, undefined],
         [callers.maker(), 'T-19', {}, undefined],
         [callers.checker(), 'T-21', {}, undefined],
@@ -340,8 +346,8 @@ describe('booking timers and the main flow', () => {
       }
       expect(await pending(id)).toEqual(['DISPUTE_WINDOW_END']);
 
-      // 72 h later the timer completes the booking.
-      h.clock.advance(72 * 60 * MINUTE);
+      // 15 days later the timer completes the booking.
+      h.clock.advance(15 * 24 * 60 * MINUTE);
       await runTimers();
 
       const history = await rows<{
@@ -357,8 +363,7 @@ describe('booking timers and the main flow', () => {
         'T-03:ACCEPTED',
         'T-09:PAID',
         'T-11:HANDOVER_SET',
-        'T-13:SAMPLE_RECORDED',
-        'T-14:RECEIVED',
+        'T-13:RECEIVED',
         'T-18:UNDER_TEST',
         'T-19:REPORT_IN_REVIEW',
         'T-21:REPORT_RELEASED',
@@ -374,13 +379,13 @@ describe('booking timers and the main flow', () => {
         lock_version: number;
         completed_at: Date | null;
       }>('SELECT status, lock_version, completed_at FROM booking WHERE id = $1', [id]);
-      expect(booking).toMatchObject({ status: 'COMPLETED', lock_version: 9 });
+      expect(booking).toMatchObject({ status: 'COMPLETED', lock_version: 8 });
       expect(booking?.completed_at).not.toBeNull();
       const audit = await rows('SELECT 1 FROM audit_log WHERE entity_id = $1 AND action = $2', [
         id,
         'booking.transition',
       ]);
-      expect(audit).toHaveLength(10);
+      expect(audit).toHaveLength(9);
       const events = await rows<{ event_type: string }>(
         'SELECT event_type FROM outbox_event WHERE aggregate_id = $1 ORDER BY id',
         [id],
@@ -389,8 +394,7 @@ describe('booking timers and the main flow', () => {
         'booking.requested',
         'booking.accepted',
         'payment.succeeded',
-        'receipt.recorded',
-        'receipt.approved',
+        'intake.accepted',
         'testing.started',
         'report.submitted',
         'report.released',

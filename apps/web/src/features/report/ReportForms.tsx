@@ -6,13 +6,13 @@ import { useActionState, useRef, useState } from 'react';
 import type messages from '../../../messages/en.json';
 import {
   createDraftAction,
-  publishVersionAction,
+  releaseVersionAction,
+  reopenVersionAction,
   type ReportFormState,
   requestReportUploadAction,
-  returnVersionAction,
   submitVersionAction,
 } from './report-actions';
-import { checkReportFile, type ReportNotice } from './report-model';
+import { checkReportFile, type ReportNotice, REVIEW_CHECKLIST } from './report-model';
 
 export type ReportText = typeof messages.report;
 
@@ -33,9 +33,7 @@ function Notice({
     'file-pending': text.noticeFilePending,
     'ulr-taken': text.noticeUlrTaken,
     parameter: text.noticeParameter,
-    'qr-invalid': text.noticeQrInvalid,
-    'package-voided': text.noticePackageVoided,
-    self: text.noticeSelf,
+    checklist: text.noticeChecklist,
     forbidden: text.noticeForbidden,
     'not-found': text.noticeNotFound,
     busy: text.noticeBusy,
@@ -55,15 +53,15 @@ export interface DraftLine {
   id: string;
   name: string;
 }
-export interface DraftPackage {
+export interface DraftSample {
   id: string;
   label: string;
 }
 
 /**
- * The Maker's draft (boards F6, M5, M6): the PDF goes straight to storage through a pre-signed
- * URL, then the details, the statement of conformity per booked test, and the package the report
- * is bound to (picked, or its QR scanned into the field by a scanner).
+ * The lab's draft (boards F6, M5, M6): the PDF goes straight to storage through a pre-signed
+ * URL, then the details, the statement of conformity per booked test, and the sample the report
+ * is bound to, with the numbers typed from it.
  */
 export function DraftForm({
   text,
@@ -71,7 +69,7 @@ export function DraftForm({
   initialKey,
   reloadHref,
   lines,
-  packages,
+  samples,
   reportNo,
   ulrNo,
   today,
@@ -81,7 +79,7 @@ export function DraftForm({
   initialKey: string;
   reloadHref: string;
   lines: readonly DraftLine[];
-  packages: readonly DraftPackage[];
+  samples: readonly DraftSample[];
   reportNo: string | null;
   ulrNo: string | null;
   today: string;
@@ -207,26 +205,37 @@ export function DraftForm({
       <fieldset className="flex flex-col gap-3">
         <legend className="font-semibold">{text.stepBind}</legend>
         <p className="text-sm text-text-muted">{text.bindHint}</p>
-        <Field id={'report-f5'} label={text.bindPick}>
+        <Field id={'report-f5'} label={text.bindSample}>
           <Select
             {...fieldProps('report-f5')}
-            name="packageId"
-            defaultValue={values.packageId ?? packages[0]?.id ?? ''}
+            name="sampleId"
+            defaultValue={values.sampleId ?? samples[0]?.id ?? ''}
           >
-            {packages.map((pkg) => (
-              <option key={pkg.id} value={pkg.id}>
-                {pkg.label}
+            {samples.map((sample) => (
+              <option key={sample.id} value={sample.id}>
+                {sample.label}
               </option>
             ))}
           </Select>
         </Field>
-        <Field id={'report-f6'} label={text.bindScan} help={text.bindScanHint}>
+        <Field id={'report-f6'} label={text.bindBookingNo} required>
           <Input
-            {...fieldProps('report-f6', { help: text.bindScanHint })}
-            name="scanned"
-            maxLength={200}
+            {...fieldProps('report-f6', { required: true })}
+            name="confirmedBookingNo"
+            required
+            maxLength={20}
             autoComplete="off"
-            defaultValue={values.scanned ?? ''}
+            defaultValue={values.confirmedBookingNo ?? ''}
+          />
+        </Field>
+        <Field id={'report-f8'} label={text.bindBatch} required>
+          <Input
+            {...fieldProps('report-f8', { required: true })}
+            name="confirmedBatchNo"
+            required
+            maxLength={100}
+            autoComplete="off"
+            defaultValue={values.confirmedBatchNo ?? ''}
           />
         </Field>
       </fieldset>
@@ -273,7 +282,7 @@ function VersionHidden({
   );
 }
 
-/** "Submit for Checker review" (T-19, board F6). */
+/** "Submit for signature" (T-19, board F6). */
 export function SubmitForm(props: VersionCommon) {
   const [state, action, pending] = useActionState<ReportFormState, FormData>(submitVersionAction, {
     key: props.initialKey,
@@ -291,18 +300,18 @@ export function SubmitForm(props: VersionCommon) {
   );
 }
 
-/** "Return to Maker" with what needs fixing (T-20, boards D3, M7). */
-export function ReturnForm(props: VersionCommon & { cancelHref: string }) {
-  const [state, action, pending] = useActionState<ReportFormState, FormData>(returnVersionAction, {
+/** "Reopen" with what needs fixing (T-20, boards D3, M7). */
+export function ReopenForm(props: VersionCommon & { cancelHref: string }) {
+  const [state, action, pending] = useActionState<ReportFormState, FormData>(reopenVersionAction, {
     key: props.initialKey,
   });
   return (
     <form action={action} className="flex flex-col gap-3">
       <VersionHidden {...props} stateKey={state.key} />
       <Notice notice={state.notice} text={props.text} reloadHref={props.reloadHref} />
-      <Field id={'report-f7'} label={props.text.returnLabel} help={props.text.returnHint} required>
+      <Field id={'report-f7'} label={props.text.reopenLabel} help={props.text.reopenHint} required>
         <Textarea
-          {...fieldProps('report-f7', { required: true, help: props.text.returnHint })}
+          {...fieldProps('report-f7', { required: true, help: props.text.reopenHint })}
           name="comments"
           required
           maxLength={4000}
@@ -312,7 +321,7 @@ export function ReturnForm(props: VersionCommon & { cancelHref: string }) {
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {props.text.returnButton}
+          {props.text.reopenButton}
         </Button>
         <Button asChild variant="secondary">
           <Link href={props.cancelHref}>{props.text.cancel}</Link>
@@ -322,19 +331,27 @@ export function ReturnForm(props: VersionCommon & { cancelHref: string }) {
   );
 }
 
-/** "Publish report" (T-21, board D3). */
-export function PublishForm(props: VersionCommon & { reportNo: string }) {
-  const [state, action, pending] = useActionState<ReportFormState, FormData>(publishVersionAction, {
+/** "Review, sign and release" (T-21, H-05): every item of the checklist is confirmed first. */
+export function ReleaseForm(props: VersionCommon & { reportNo: string }) {
+  const [state, action, pending] = useActionState<ReportFormState, FormData>(releaseVersionAction, {
     key: props.initialKey,
   });
   return (
     <form action={action} className="flex flex-col gap-3">
       <VersionHidden {...props} stateKey={state.key} />
       <Notice notice={state.notice} text={props.text} reloadHref={props.reloadHref} />
-      <p className="text-sm">{props.text.publishEffect}</p>
+      <fieldset className="flex flex-col">
+        {REVIEW_CHECKLIST.map((item) => (
+          <label key={`${item}-${state.key}`} className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" name={item} required />
+            <span>{props.text[`check_${item}`]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-sm">{props.text.releaseEffect}</p>
       <div>
         <Button type="submit" disabled={pending}>
-          {props.text.publishButton}
+          {props.text.releaseButton}
         </Button>
       </div>
     </form>

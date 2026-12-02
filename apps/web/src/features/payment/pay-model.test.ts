@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkoutHref,
-  labelFormatOf,
+  slipFormatOf,
   payNotice,
   RETURN_POLL_LIMIT,
   returnState,
-  shortCodeLabel,
   triesOf,
   type PaymentCheckout,
 } from './pay-model';
@@ -73,10 +72,9 @@ describe('starting a payment', () => {
   });
 });
 
-describe('labels', () => {
+describe('slips', () => {
   it('prints a short code in two groups and knows the two formats', () => {
-    expect(shortCodeLabel('H2P8RT')).toBe('H2P-8RT');
-    expect(labelFormatOf('THERMAL_50x25')).toBe('THERMAL_50x25');
-    expect(labelFormatOf('A5')).toBe('A4');
+    expect(slipFormatOf('THERMAL_50x25')).toBe('THERMAL_50x25');
+    expect(slipFormatOf('A5')).toBe('A4');
   });
 });

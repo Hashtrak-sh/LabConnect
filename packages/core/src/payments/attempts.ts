@@ -117,7 +117,7 @@ async function requireCustomerCaller(
  * - The booking must be `ACCEPTED`, inside its payment window (`payment_due_at`, BR-030) and
  *   not frozen, else `INVALID_STATE_TRANSITION` with `meta.currentState`.
  * - The caller must be a user of the booking's customer organisation, from the database
- *   context. Which role may pay (`requester_can_pay`, ROLES_AND_PERMISSIONS note 3) is the
+ *   context. Which role may pay (ROLES_AND_PERMISSIONS, `Pay`) is the
  *   permission guard's job (P3-04), before this is called.
  * - Idempotent on the key: the same key, booking and user returns the same attempt; the key
  *   used for anything else is `IDEMPOTENCY_KEY_REUSED`.

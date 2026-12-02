@@ -322,12 +322,12 @@ describe('timers', () => {
 
     it('leaves a timer with no handler PENDING and reports it', async () => {
       await reset();
-      const orphan = await schedule('NO_SHOW_DUE', minutes(-5));
-      const orphan2 = await schedule('NO_SHOW_DUE', minutes(-4));
+      const orphan = await schedule('ARRIVAL_WATCH', minutes(-5));
+      const orphan2 = await schedule('ARRIVAL_WATCH', minutes(-4));
       const handled = await schedule('PAYMENT_DUE', minutes(-3));
       const tomorrow = await schedule('HOLD_DECISION_DUE', minutes(60));
       const result = await run(registry(() => Promise.resolve(), 'PAYMENT_DUE'));
-      expect(result).toEqual({ fired: 1, retried: 0, failed: 0, unhandled: { NO_SHOW_DUE: 2 } });
+      expect(result).toEqual({ fired: 1, retried: 0, failed: 0, unhandled: { ARRIVAL_WATCH: 2 } });
       expect(await row(orphan.id)).toMatchObject({
         status: 'PENDING',
         attempts: 0,
@@ -339,9 +339,9 @@ describe('timers', () => {
 
       // With no handlers at all, nothing is touched and everything due is reported.
       const empty = await run(new TimerHandlerRegistry());
-      expect(empty).toEqual({ fired: 0, retried: 0, failed: 0, unhandled: { NO_SHOW_DUE: 2 } });
+      expect(empty).toEqual({ fired: 0, retried: 0, failed: 0, unhandled: { ARRIVAL_WATCH: 2 } });
       // When its handler arrives, the timer fires.
-      const late = await run(registry(() => Promise.resolve(), 'NO_SHOW_DUE'));
+      const late = await run(registry(() => Promise.resolve(), 'ARRIVAL_WATCH'));
       expect(late).toMatchObject({ fired: 2, unhandled: {} });
     });
 

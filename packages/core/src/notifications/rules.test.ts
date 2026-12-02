@@ -22,9 +22,8 @@ const matrix = readFileSync(
 
 const PARTY_COLUMNS: readonly (readonly [number, Party])[] = [
   [3, 'CUSTOMER'],
-  [4, 'LAB_MAKER'],
-  [5, 'LAB_CHECKER'],
-  [6, 'OPS'],
+  [4, 'LAB_USER'],
+  [5, 'OPS'],
 ];
 const LETTER: Record<string, DeliveryChannel> = { I: 'IN_APP', E: 'EMAIL' };
 
@@ -54,13 +53,13 @@ function parseMatrix(): MatrixRow[] {
   for (const line of matrix.split('\n')) {
     const cells = line.split('|').map((cell) => cell.trim());
     const codes = cells[1]?.match(/`([a-z_.]+)`/g)?.map((code) => code.replaceAll('`', ''));
-    if (!codes || cells.length < 9) continue;
+    if (!codes || cells.length < 8) continue;
     const parties = new Map<Party, Cell>();
     for (const [column, party] of PARTY_COLUMNS) {
       const parsed = parseCell(cells[column] ?? '');
       if (parsed) parties.set(party, parsed);
     }
-    const mvp = (cells[7] ?? '')
+    const mvp = (cells[6] ?? '')
       .split(',')
       .map((letter) => LETTER[letter.trim()] ?? 'IN_APP')
       .sort();

@@ -25,13 +25,12 @@ export interface BookingDraft {
   itemName: string;
   grade: string;
   batchNo: string;
-  manufacturingDate: string;
-  sampleCondition: string;
+  quantityText: string;
+  container: string;
+  hazardClass: string;
+  retentionPreference: string;
+  sampleCount: string;
   specialInstructions: string;
-  declaredPackageCount: string;
-  reportName: string;
-  reportAddress: string;
-  gstin: string;
   conformityRequired: boolean;
   decisionRule: string;
   slotId: string;
@@ -42,21 +41,14 @@ export type DraftField =
   | 'scopeLineIds'
   | 'itemName'
   | 'batchNo'
-  | 'manufacturingDate'
-  | 'declaredPackageCount'
-  | 'gstin'
+  | 'quantityText'
+  | 'sampleCount'
   | 'decisionRule'
   | 'slotId';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-
-function realDate(value: string): boolean {
-  return (
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
-  );
-}
+export const HAZARDS = ['NONE', 'FLAMMABLE', 'CORROSIVE', 'TOXIC', 'OTHER'] as const;
+export const RETENTIONS = ['DISPOSE', 'RETURN', 'RETAIN'] as const;
 
 /** The draft from a submitted form (`FormData`-like: `get` and `getAll`). */
 export function readDraft(form: {
@@ -75,13 +67,12 @@ export function readDraft(form: {
     itemName: text('itemName'),
     grade: text('grade'),
     batchNo: text('batchNo'),
-    manufacturingDate: text('manufacturingDate'),
-    sampleCondition: text('sampleCondition'),
+    quantityText: text('quantityText'),
+    container: text('container'),
+    hazardClass: text('hazardClass'),
+    retentionPreference: text('retentionPreference'),
+    sampleCount: text('sampleCount'),
     specialInstructions: text('specialInstructions'),
-    declaredPackageCount: text('declaredPackageCount'),
-    reportName: text('reportName'),
-    reportAddress: text('reportAddress'),
-    gstin: text('gstin').toUpperCase(),
     conformityRequired: form.get('conformityRequired') === 'on',
     decisionRule: text('decisionRule'),
     slotId: text('slotId'),
@@ -91,7 +82,7 @@ export function readDraft(form: {
 
 /**
  * The `BookingCreate` body of a draft, or the fields to fix. The slot's date is the drop date
- * (`slotDates`, from the slots the page offered); the form version is `trf.v1`.
+ * (`slotDates`, from the slots the page offered). The samples are of one item and batch.
  */
 export function toCreateBody(
   draft: BookingDraft,
@@ -100,31 +91,23 @@ export function toCreateBody(
   const errors: DraftField[] = [];
   if (draft.scopeLineIds.length === 0) errors.push('scopeLineIds');
   if (draft.itemName === '' || draft.itemName.length > 200) errors.push('itemName');
-  if (draft.batchNo.length > 100) errors.push('batchNo');
-  if (draft.manufacturingDate !== '' && !realDate(draft.manufacturingDate))
-    errors.push('manufacturingDate');
-  const packages = Number(draft.declaredPackageCount);
-  if (!Number.isInteger(packages) || packages < 1 || packages > 50)
-    errors.push('declaredPackageCount');
-  if (draft.gstin !== '' && !GSTIN.test(draft.gstin)) errors.push('gstin');
+  if (draft.batchNo === '' || draft.batchNo.length > 100) errors.push('batchNo');
+  if (draft.quantityText === '' || draft.quantityText.length > 100) errors.push('quantityText');
+  const count = Number(draft.sampleCount);
+  if (!Number.isInteger(count) || count < 1 || count > 50) errors.push('sampleCount');
   if (draft.conformityRequired && draft.decisionRule === '') errors.push('decisionRule');
   const dropDate = slotDates.get(draft.slotId);
   if (dropDate === undefined) errors.push('slotId');
   if (errors.length > 0 || dropDate === undefined) return { ok: false, errors };
-  const optional = (value: string) => (value === '' ? undefined : value);
-  const form = Object.fromEntries(
-    Object.entries({
-      itemName: draft.itemName,
-      batchNo: optional(draft.batchNo),
-      grade: optional(draft.grade),
-      manufacturingDate: optional(draft.manufacturingDate),
-      sampleCondition: optional(draft.sampleCondition),
-      specialInstructions: optional(draft.specialInstructions),
-      reportName: optional(draft.reportName),
-      reportAddress: optional(draft.reportAddress),
-      gstin: optional(draft.gstin),
-    }).filter(([, value]) => value !== undefined),
-  );
+  const sample = {
+    itemName: draft.itemName,
+    ...(draft.grade === '' ? {} : { materialGrade: draft.grade }),
+    batchNo: draft.batchNo,
+    quantityText: draft.quantityText,
+    ...(draft.container === '' ? {} : { container: draft.container }),
+    hazardClass: HAZARDS.find((code) => code === draft.hazardClass) ?? 'NONE',
+    retentionPreference: RETENTIONS.find((code) => code === draft.retentionPreference) ?? 'DISPOSE',
+  } as const;
   return {
     ok: true,
     body: {
@@ -132,14 +115,13 @@ export function toCreateBody(
       ...(UUID.test(draft.customerSiteId) ? { customerSiteId: draft.customerSiteId } : {}),
       slotId: draft.slotId,
       preferredDropDate: dropDate,
-      declaredPackageCount: packages,
       lines: draft.scopeLineIds.map((scopeLineId) => ({ scopeLineId })),
-      trf: {
-        schemaVersion: 'trf.v1',
-        form,
-        conformityRequired: draft.conformityRequired,
-        ...(draft.conformityRequired ? { decisionRule: draft.decisionRule } : {}),
-      },
+      samples: Array.from({ length: count }, () => sample),
+      conformityRequired: draft.conformityRequired,
+      ...(draft.conformityRequired ? { decisionRule: draft.decisionRule } : {}),
+      ...(draft.specialInstructions === ''
+        ? {}
+        : { specialInstructions: draft.specialInstructions }),
     },
   };
 }

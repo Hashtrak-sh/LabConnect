@@ -13,7 +13,8 @@
 | Purpose | Types | Max size |
 |---|---|---|
 | REPORT_ORIGINAL | PDF | 20 MB |
-| RECEIPT_PHOTO | JPEG, PNG, HEIC→JPEG | 10 MB each, ≤ 10 per receipt |
+| INTAKE_PHOTO | JPEG, PNG, HEIC→JPEG | 10 MB each, ≤ 10 per intake |
+| DISPATCH_PHOTO | JPEG, PNG, HEIC→JPEG | 10 MB |
 | BOOKING_ATTACHMENT | PDF, JPEG, PNG, XLSX, DOCX | 25 MB in total |
 | KYC_DOCUMENT | PDF, JPEG, PNG | 10 MB |
 | DISPUTE_EVIDENCE | PDF, JPEG, PNG | 10 MB each |

@@ -15,7 +15,8 @@ describe('upload rules (FILES_AND_REPORTS.md section 1)', () => {
   it('has the limits and types of the table, one entry per client-uploadable purpose', () => {
     const table: Record<string, { types: string[]; max: number }> = {
       REPORT_ORIGINAL: { types: ['application/pdf'], max: 20 * MB },
-      RECEIPT_PHOTO: { types: ['image/jpeg', 'image/png', 'image/heic'], max: 10 * MB },
+      INTAKE_PHOTO: { types: ['image/jpeg', 'image/png', 'image/heic'], max: 10 * MB },
+      DISPATCH_PHOTO: { types: ['image/jpeg', 'image/png', 'image/heic'], max: 10 * MB },
       BOOKING_ATTACHMENT: {
         types: [
           'application/pdf',

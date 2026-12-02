@@ -225,10 +225,10 @@ describe('customer sites: /v1/customer/sites', () => {
     );
     const retired = await patch(customer.token, site.id, '"0"', { status: 'INACTIVE' });
     expect(retired.status).toBe(200);
-    const settings = await t.owner((tx) =>
-      tx.customerSettings.findFirstOrThrow({ where: { organisationId: customer.organisationId } }),
+    const organisation = await t.owner((tx) =>
+      tx.organisation.findUniqueOrThrow({ where: { id: customer.organisationId } }),
     );
-    expect(settings.defaultCustomerSiteId).toBeNull();
+    expect(organisation.defaultCustomerSiteId).toBeNull();
   });
 
   it('lets every member read, and only the customer admin change', async () => {

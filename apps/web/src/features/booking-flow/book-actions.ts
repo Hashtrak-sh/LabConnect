@@ -86,14 +86,11 @@ export async function bookAction(previous: BookState, form: FormData): Promise<B
   if (estimate.data === undefined) {
     return edit({ notice: submitNotice(readProblem(estimate.response, estimate.error)) });
   }
-  let duplicates: Duplicates | undefined;
-  if (draft.batchNo !== '') {
-    const check = await client.POST('/bookings/duplicate-check', {
-      params: { header: { 'Idempotency-Key': randomUUID() } },
-      body: { itemName: draft.itemName, batchNo: draft.batchNo, lines: built.body.lines },
-    });
-    duplicates = check.data;
-  }
+  const check = await client.POST('/bookings/duplicate-check', {
+    params: { header: { 'Idempotency-Key': randomUUID() } },
+    body: { itemName: draft.itemName, batchNo: draft.batchNo, lines: built.body.lines },
+  });
+  const duplicates: Duplicates | undefined = check.data;
   return {
     phase: 'review',
     draft,
@@ -121,9 +118,9 @@ function changeNotice(status: number, code: string | undefined): ChangeNotice {
 }
 
 /**
- * "Edit the request" (board K4): the item, the batch and the number of packages, in a new TRF
- * version (`updateBooking`, T-02); the rest of the form is kept as it was (`trf` hidden field,
- * from the booking the page showed; the API checks it again). Restarts the lab's decision time.
+ * "Edit the request" (board K4): the item, the batch and the number of samples (`updateBooking`,
+ * T-02); the rest of the request is kept as it was (the `request` hidden field, from the booking
+ * the page showed; the API checks it again). Restarts the lab's decision time.
  */
 export async function editRequestAction(
   _previous: ChangeState,
@@ -136,23 +133,31 @@ export async function editRequestAction(
   const etag = cleanEtag(form.get('etag'));
   if (!isUuid(id)) return refused('failed');
   if (etag === null) return refused('changed');
-  let trf: components['schemas']['BookingTrfInput'];
+  const itemName = textOf(form, 'itemName').trim();
+  const batchNo = textOf(form, 'batchNo').trim();
+  const count = Number(form.get('sampleCount'));
+  if (itemName === '' || itemName.length > 200 || batchNo === '' || batchNo.length > 100)
+    return refused('invalid');
+  if (!Number.isInteger(count) || count < 1 || count > 50) return refused('invalid');
+  let body: components['schemas']['BookingUpdate'];
   try {
-    const current = JSON.parse(textOf(form, 'trf')) as components['schemas']['BookingTrfInput'];
-    const itemName = textOf(form, 'itemName').trim();
-    const batchNo = textOf(form, 'batchNo').trim();
-    if (itemName === '' || itemName.length > 200 || batchNo.length > 100) return refused('invalid');
-    const rest: Record<string, unknown> = { ...(current.form as Record<string, unknown>) };
-    delete rest.batchNo;
-    trf = { ...current, form: { ...rest, itemName, ...(batchNo === '' ? {} : { batchNo }) } };
+    const current = JSON.parse(textOf(form, 'request')) as Pick<
+      components['schemas']['BookingCreate'],
+      'samples' | 'conformityRequired' | 'decisionRule' | 'specialInstructions'
+    >;
+    // An added sample is like the first one.
+    const samples = Array.from({ length: count }, (_, index) => ({
+      ...(current.samples[index] ?? current.samples[0]),
+      itemName,
+      batchNo,
+    })) as typeof current.samples;
+    body = { ...current, samples };
   } catch {
     return refused('failed');
   }
-  const packages = Number(form.get('declaredPackageCount'));
-  if (!Number.isInteger(packages) || packages < 1 || packages > 50) return refused('invalid');
   const { response, error } = await api(gate.token).PATCH('/bookings/{id}', {
     params: { path: { id }, header: { 'If-Match': etag } },
-    body: { declaredPackageCount: packages, trf },
+    body,
   });
   if (response.ok) redirect(`/bookings/${id}?edited=1`);
   const problem = readProblem(response, error);

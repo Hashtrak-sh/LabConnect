@@ -222,11 +222,12 @@ export interface CounterLineInput {
   unitCode: string;
   unitName: string;
   current: number;
+  currentPrice: string;
 }
 
 /**
- * "Propose a change" (K9): another open slot of the site and/or more sample per line, and a
- * message. No price field: a counter-offer cannot change it (BR-017, CD-08).
+ * "Propose a change" (K9, D-02): another open slot of the site, a price and/or more sample per
+ * line, and a message. The method never changes.
  */
 export function CounterForm({
   slots,
@@ -306,6 +307,28 @@ export function CounterForm({
                 name={`qty:${line.lineId}`}
                 inputMode="decimal"
                 defaultValue={state.values?.[`qty:${line.lineId}`] ?? ''}
+              />
+            </Field>
+          );
+        })}
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 font-medium">{text.priceLabel}</legend>
+        <p className="text-sm text-text-muted">{text.priceHelp}</p>
+        {lines.map((line) => {
+          const id = `price-${line.lineId}`;
+          const error = errors.includes(`price:${line.lineId}`) ? text.priceInvalid : undefined;
+          const extra = {
+            help: text.priceNow.replace('{price}', line.currentPrice),
+            ...(error === undefined ? {} : { error }),
+          };
+          return (
+            <Field key={line.lineId} id={id} label={line.testName} {...extra}>
+              <Input
+                {...fieldProps(id, extra)}
+                name={`price:${line.lineId}`}
+                inputMode="decimal"
+                defaultValue={state.values?.[`price:${line.lineId}`] ?? ''}
               />
             </Field>
           );

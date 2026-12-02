@@ -174,30 +174,31 @@ export function parseBookingReject(body: unknown): { reasonCode: string; notes: 
 }
 
 /**
- * `BookingCounterCreate` (BR-017, CD-08): another slot and/or more sample per line, and a message.
- * A field whose name starts with `price` or `method` is `COUNTER_FIELD_NOT_ALLOWED`; any other
+ * `BookingCounterCreate` (D-02): another slot, a revised price and/or more sample per
+ * line, and a message. A field whose name starts with `method` is `COUNTER_FIELD_NOT_ALLOWED`; any other
  * unknown field is `VALIDATION_FAILED`.
  */
 export function parseBookingCounter(body: unknown): {
   proposedSlotId?: string;
   perLineQuantity?: { lineId: string; sampleQty: number; unitCode: string }[];
+  perLinePrice?: { lineId: string; unitPricePaise: number }[];
   message: string;
 } {
   if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
-  const forbidden = Object.keys(body).filter((field) => /^(price|method)/i.test(field));
+  const forbidden = Object.keys(body).filter((field) => /^method/i.test(field));
   if (forbidden.length > 0) {
     throw new DomainError('COUNTER_FIELD_NOT_ALLOWED', {
-      detail: 'A counter-offer cannot change the price or the method (CD-08).',
+      detail: 'A counter-offer cannot change the method.',
       errors: forbidden.map((field) => ({
         path: field,
         code: 'NOT_ALLOWED',
-        message: 'Only the slot and the sample quantity can be countered.',
+        message: 'Only the slot, the price and the sample quantity can be countered.',
       })),
     });
   }
   const issues: ProblemIssue[] = [];
   for (const field of Object.keys(body)) {
-    if (!['proposedSlotId', 'perLineQuantity', 'message'].includes(field)) {
+    if (!['proposedSlotId', 'perLineQuantity', 'perLinePrice', 'message'].includes(field)) {
       issues.push({ path: field, code: 'UNKNOWN_FIELD', message: 'This field is not allowed.' });
     }
   }
@@ -261,15 +262,66 @@ export function parseBookingCounter(body: unknown): {
       result.perLineQuantity = quantities;
     }
   }
-  if (result.proposedSlotId === undefined && body.perLineQuantity === undefined) {
+  if (body.perLinePrice !== undefined) {
+    result.perLinePrice = linePrices(body.perLinePrice, issues);
+  }
+  if (
+    result.proposedSlotId === undefined &&
+    body.perLineQuantity === undefined &&
+    body.perLinePrice === undefined
+  ) {
     issues.push({
       path: 'proposedSlotId',
       code: 'REQUIRED',
-      message: 'Propose another slot, more sample, or both.',
+      message: 'Propose another slot, a revised price, more sample, or a mix.',
     });
   }
   if (issues.length > 0) fail(issues);
   return result;
+}
+
+/** `BookingCounterLinePrice`: `{ lineId, unitPrice: { amountPaise, currency } }`. */
+function linePrices(
+  items: unknown,
+  issues: ProblemIssue[],
+): { lineId: string; unitPricePaise: number }[] {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+    issues.push({ path: 'perLinePrice', code: 'INVALID_VALUE', message: 'One to 100 lines.' });
+    return [];
+  }
+  return items.flatMap((item: unknown, index) => {
+    const path = `perLinePrice[${String(index)}]`;
+    const price = isRecord(item) ? item.unitPrice : undefined;
+    if (
+      !isRecord(item) ||
+      !isRecord(price) ||
+      Object.keys(item).some((field) => field !== 'lineId' && field !== 'unitPrice') ||
+      Object.keys(price).some((field) => field !== 'amountPaise' && field !== 'currency')
+    ) {
+      issues.push({ path, code: 'INVALID_TYPE', message: 'A line and its unit price.' });
+      return [];
+    }
+    const { lineId } = item;
+    const { amountPaise, currency } = price;
+    if (typeof lineId !== 'string' || !UUID.test(lineId)) {
+      issues.push({ path: `${path}.lineId`, code: 'INVALID_VALUE', message: 'Give a UUID.' });
+      return [];
+    }
+    if (
+      typeof amountPaise !== 'number' ||
+      !Number.isSafeInteger(amountPaise) ||
+      amountPaise < 1 ||
+      currency !== 'INR'
+    ) {
+      issues.push({
+        path: `${path}.unitPrice`,
+        code: 'INVALID_VALUE',
+        message: 'A whole number of paise above 0, in INR.',
+      });
+      return [];
+    }
+    return [{ lineId: lineId.toLowerCase(), unitPricePaise: amountPaise }];
+  });
 }
 
 /** A quantity the line can store as it is (`required_sample_qty` is DECIMAL(12,3)). */
@@ -296,50 +348,6 @@ export function parseBookingCancel(body: unknown): { reasonCode: string; notes?:
   }
   if (issues.length > 0 || reasonCode === undefined) fail(issues);
   return { reasonCode, ...(notes !== undefined && { notes }) };
-}
-
-export type HoldDecisionBody =
-  | { decision: 'PROCEED' | 'REPLACE'; notes?: string }
-  | { decision: 'CANCEL'; reasonCode: string; notes?: string };
-
-/** `BookingHoldDecisionRequest`: `reasonCode` with `CANCEL` only, and optional notes. */
-export function parseHoldDecision(body: unknown): HoldDecisionBody {
-  if (!isRecord(body)) fail([{ path: '', code: 'INVALID_TYPE', message: 'Send a JSON object.' }]);
-  const issues: ProblemIssue[] = [];
-  for (const field of Object.keys(body)) {
-    if (field !== 'decision' && field !== 'reasonCode' && field !== 'notes') {
-      issues.push({ path: field, code: 'UNKNOWN_FIELD', message: 'This field is not allowed.' });
-    }
-  }
-  const { decision } = body;
-  if (decision !== 'PROCEED' && decision !== 'REPLACE' && decision !== 'CANCEL') {
-    issues.push({
-      path: 'decision',
-      code: 'INVALID_VALUE',
-      message: 'PROCEED, REPLACE or CANCEL.',
-    });
-  }
-  let notes: string | undefined;
-  if (body.notes !== undefined) {
-    if (typeof body.notes !== 'string' || body.notes.length > 2000) {
-      issues.push({ path: 'notes', code: 'INVALID_VALUE', message: 'At most 2000 characters.' });
-    } else if (body.notes.trim().length > 0) notes = body.notes.trim();
-  }
-  let reasonCode: string | undefined;
-  if (decision === 'CANCEL') {
-    reasonCode = text(body, 'reasonCode', 100, issues);
-  } else if (body.reasonCode !== undefined) {
-    issues.push({
-      path: 'reasonCode',
-      code: 'INVALID_VALUE',
-      message: 'Only a cancellation has a reason code.',
-    });
-  }
-  if (issues.length > 0) fail(issues);
-  const extra = notes === undefined ? {} : { notes };
-  return decision === 'CANCEL'
-    ? { decision, reasonCode: reasonCode ?? '', ...extra }
-    : { decision: decision as 'PROCEED' | 'REPLACE', ...extra };
 }
 
 const REPORT_DATE = /^\d{4}-\d{2}-\d{2}$/;

@@ -25,7 +25,6 @@ describe('tenant isolation on the notification routes', () => {
   let requesterA: Client;
   let adminA: Client;
   let makerLab: Client;
-  let checkerLab: Client;
   let adminB: Client;
   const notified: Record<string, string> = {};
 
@@ -45,14 +44,12 @@ describe('tenant isolation on the notification routes', () => {
     requesterA = clientOf(w.customerA.user('CUSTOMER_REQUESTER'));
     adminA = clientOf(w.customerA.user('CUSTOMER_ADMIN'));
     adminB = clientOf(w.customerB.user('CUSTOMER_ADMIN'));
-    makerLab = clientOf(w.labA.user('LAB_MAKER'));
-    checkerLab = clientOf(w.labA.user('LAB_CHECKER'));
+    makerLab = clientOf(w.labA.user('LAB_USER'));
     for (const [label, tenant, role] of [
       ['requesterA', w.customerA, 'CUSTOMER_REQUESTER'],
       ['adminA', w.customerA, 'CUSTOMER_ADMIN'],
       ['adminB', w.customerB, 'CUSTOMER_ADMIN'],
-      ['maker', w.labA, 'LAB_MAKER'],
-      ['checker', w.labA, 'LAB_CHECKER'],
+      ['maker', w.labA, 'LAB_USER'],
     ] as const) {
       notified[label] = await insert(tenant.user(role).id, tenant.organisationId);
     }
@@ -83,8 +80,6 @@ describe('tenant isolation on the notification routes', () => {
     for (const [asClient, victimLabel] of [
       [adminA, 'requesterA'],
       [requesterA, 'adminA'],
-      [makerLab, 'checker'],
-      [checkerLab, 'maker'],
     ] as const) {
       const victim = notified[victimLabel] ?? '';
       const response = await read(victim)(asClient);
@@ -141,7 +136,7 @@ describe('tenant isolation on the notification routes', () => {
     expect(patch.status).toBe(204);
     const own = await requesterA.get('/v1/me/notification-preferences');
     expect((own.body as { data: unknown[] }).data).toHaveLength(1);
-    for (const client of [adminA, adminB, makerLab, checkerLab]) {
+    for (const client of [adminA, adminB, makerLab]) {
       const other = await client.get('/v1/me/notification-preferences');
       expect(other.status).toBe(200);
       expect((other.body as { data: unknown[] }).data).toEqual([]);

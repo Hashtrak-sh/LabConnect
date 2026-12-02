@@ -5,7 +5,7 @@ import type { Problem } from '@/features/common/problem';
 // test. The API decides every rule; this decides what to offer and which refusal message fits.
 
 /** Who runs testing (`testing.start`): the lab's Maker. */
-export const TESTER_ROLES: readonly RoleCode[] = ['LAB_MAKER'];
+export const TESTER_ROLES: readonly RoleCode[] = ['LAB_USER'];
 
 export type LineStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 

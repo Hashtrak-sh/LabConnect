@@ -33,7 +33,7 @@ describe('tenant isolation on repository-backed routes', () => {
   beforeAll(async () => {
     w = await buildWorld(t);
     admin = clientOf(w.customerA.user('CUSTOMER_ADMIN'));
-    labChecker = clientOf(w.labA.user('LAB_CHECKER'));
+    labChecker = clientOf(w.labA.user('LAB_USER'));
   });
 
   describe('members/:id (MembershipRepository)', () => {
@@ -52,9 +52,9 @@ describe('tenant isolation on repository-backed routes', () => {
 
     it('404 across tenant kinds in every direction', async () => {
       const pairs: [Client, Tenant, string][] = [
-        [admin, w.labB, w.labB.user('LAB_CHECKER').membershipId],
+        [admin, w.labB, w.labB.user('LAB_USER').membershipId],
         [labChecker, w.customerB, memberOfB()],
-        [labChecker, w.labB, w.labB.user('LAB_CHECKER').membershipId],
+        [labChecker, w.labB, w.labB.user('LAB_USER').membershipId],
         [admin, w.platform, w.platform.user('PLATFORM_OPS').membershipId],
         [labChecker, w.platform, w.platform.user('PLATFORM_ADMIN').membershipId],
       ];

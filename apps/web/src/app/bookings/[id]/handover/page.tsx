@@ -1,13 +1,19 @@
-import { Alert, Button, Card, StatePanel } from '@labconnect/ui';
+import { randomUUID } from 'node:crypto';
+import { Alert, Button, Card, formatDate, StatePanel } from '@labconnect/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { gate } from '@/features/access/access';
 import { isUuid } from '@/features/common/problem';
 import { deadline, slotLabel } from '@/features/lab-desk/desk-view';
-import { QrImage, ReceivingHours } from '@/features/payment/handover-view';
+import { ReceivingHours } from '@/features/payment/handover-view';
 import { loadHandover } from '@/features/payment/pay-data';
-import { HANDOVER_ROLES, LABEL_STATES, shortCodeLabel } from '@/features/payment/pay-model';
+import { HANDOVER_ROLES, SLIP_STATES } from '@/features/payment/pay-model';
+import { IN_TRANSIT } from '@/features/intake/intake-model';
+import { DispatchForm } from '@/features/intake/IntakeForms';
+import { loadBooking } from '@/features/lab-desk/desk-data';
+import { istToday } from '@/features/testing/testing-model';
 import { t } from '@/lib/i18n';
+import messages from '../../../../../messages/en.json';
 
 export const metadata: Metadata = {
   title: `${t('pay.handoverTitle')} · ${t('app.name')}`,
@@ -15,11 +21,16 @@ export const metadata: Metadata = {
 };
 
 /**
- * The handover of a paid booking (board C6): where and by when to drop the sample, the packages
- * with their codes, the booking QR for the counter, the lab's address, hours and desk. Self-drop
- * only: there is no pickup (CD-10). The QR payloads carry ids and a signature only.
+ * The delivery of a paid booking (F-01 to F-04): where and by when the sample is due, the samples
+ * with their slips, and how it was sent. The customer brings it or uses their own courier.
  */
-export default async function HandoverPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function HandoverPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const access = await gate(HANDOVER_ROLES);
   if (!access.ok) return access.panel;
   const { id } = await params;
@@ -50,8 +61,11 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
     );
   }
   const handover = read.value;
-  const count = handover.packages.length;
-  const printable = (LABEL_STATES as readonly string[]).includes(handover.status);
+  const { dispatch } = handover;
+  const sent = (await searchParams).sent === '1';
+  // The dispatch names the booking's version, which the handover does not carry.
+  const booking = IN_TRANSIT.includes(handover.status) ? await loadBooking(access.token, id) : null;
+  const printable = (SLIP_STATES as readonly string[]).includes(handover.status);
   const slot = slotLabel(handover.slot);
   const site = handover.labSite;
   const mapHref =
@@ -82,9 +96,7 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
       {handover.status === 'HANDOVER_SET' && (
         <Alert tone="warning">
           <p className="font-semibold">
-            {count === 1
-              ? t('pay.bringOneBy', { time: deadline(handover.dropDeadlineAt) })
-              : t('pay.bringBy', { count, time: deadline(handover.dropDeadlineAt) })}
+            {t('pay.bringBy', { time: deadline(handover.dropDeadlineAt) })}
           </p>
           {slot !== null && <p>{t('pay.yourSlot', { slot })}</p>}
         </Alert>
@@ -95,9 +107,9 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
           <Card className="flex flex-col gap-2 p-4">
             <h2 className="text-lg font-semibold">{t('pay.beforeYouGo')}</h2>
             <ol className="list-decimal space-y-1 pl-5">
-              <li>{t('pay.stepLabels')}</li>
+              <li>{t('pay.stepSlips')}</li>
               <li>{t('pay.stepPack')}</li>
-              <li>{t('pay.stepCounter')}</li>
+              <li>{t('pay.stepSend')}</li>
             </ol>
             {handover.submissionInstructions !== null && (
               <div className="mt-2">
@@ -108,38 +120,60 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
           </Card>
 
           <Card className="flex flex-col gap-3 p-4">
+            <h2 className="text-lg font-semibold">{t('pay.samplesTitle')}</h2>
             <ul className="flex flex-col gap-2">
-              {handover.packages.map((pkg) => (
+              {handover.samples.map((sample) => (
                 <li
-                  key={pkg.id}
+                  key={sample.id}
                   className="flex items-center justify-between gap-3 border-b border-border pb-2 last:border-0"
                 >
-                  <span>{t('pay.packageOf', { seq: pkg.seqNo, total: pkg.totalPackages })}</span>
-                  <span className="font-mono text-lg font-semibold tracking-wider">
-                    {shortCodeLabel(pkg.shortCode)}
-                  </span>
+                  <span className="font-mono">{sample.sampleRef}</span>
+                  <span>{t('intake.batchLine', { batch: sample.batchNo })}</span>
                 </li>
               ))}
             </ul>
             {printable && (
-              <Button asChild>
-                <Link href={`${self}/labels`}>{t('pay.printLabels')}</Link>
-              </Button>
+              <p className="flex flex-wrap gap-3">
+                <a href={`${self}/slips.pdf?format=A4`} download>
+                  {t('pay.slipsA4')}
+                </a>
+                <a href={`${self}/slips.pdf?format=THERMAL_50x25`} download>
+                  {t('pay.slipsThermal')}
+                </a>
+              </p>
             )}
-            <p className="text-sm text-text-muted">{t('pay.labelsNote')}</p>
+            <p className="text-sm text-text-muted">{t('pay.slipsNote')}</p>
+          </Card>
+
+          <Card className="flex flex-col gap-3 p-4">
+            <h2 className="text-lg font-semibold">{t('intake.dispatchTitle')}</h2>
+            {sent && <Alert tone="success">{t('intake.dispatchSent')}</Alert>}
+            {dispatch !== null && (
+              <p>
+                {dispatch.mode === 'COURIER'
+                  ? t('intake.dispatchLine', {
+                      courier: dispatch.courierName ?? '',
+                      awb: dispatch.awbNo ?? '',
+                      date: formatDate(dispatch.expectedArrival),
+                    })
+                  : t('intake.dispatchInPerson', { date: formatDate(dispatch.expectedArrival) })}
+              </p>
+            )}
+            {booking?.kind === 'ok' && (
+              <DispatchForm
+                text={messages.intake}
+                bookingId={id}
+                etag={booking.etag}
+                initialKey={randomUUID()}
+                reloadHref={`${self}/handover`}
+                minDate={istToday(new Date())}
+                correction={handover.status === 'SHIPPED'}
+              />
+            )}
           </Card>
         </section>
 
         <aside className="flex flex-[1_1_18rem] flex-col gap-4">
-          <Card className="flex flex-col items-center gap-2 p-4 text-center">
-            <h2 className="text-lg font-semibold">{t('pay.bookingQrTitle')}</h2>
-            <QrImage
-              payload={handover.bookingQrPayload}
-              label={t('pay.bookingQrLabel', { bookingNo: handover.bookingNo })}
-              className="size-48"
-            />
-            <span className="font-mono">{handover.bookingNo}</span>
-          </Card>
           <Card className="flex flex-col gap-2 p-4 text-sm">
             <h2 className="text-base font-semibold">{site.name}</h2>
             <address className="not-italic">

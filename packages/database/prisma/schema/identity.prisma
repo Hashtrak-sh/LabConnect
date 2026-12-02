@@ -12,6 +12,8 @@ model Organisation {
   kycStatus VerificationStatus @default(NOT_STARTED) @map("kyc_status")
   status OrgStatus @default(ACTIVE)
   nablLabRef String? @map("nabl_lab_ref") @db.VarChar(50)
+  defaultCustomerSiteId String? @map("default_customer_site_id") @db.Uuid
+  reportRecipients Json? @map("report_recipients")
   currentVersionNo Int @default(1) @map("current_version_no")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -43,6 +45,8 @@ model Organisation {
   financialDocumentsAsIssuerOrg FinancialDocument[] @relation("financial_document_issuer_org_id")
   financialDocumentsAsRecipientOrg FinancialDocument[] @relation("financial_document_recipient_org_id")
   notifications Notification[] @relation("notification_organisation_id")
+  testPackages TestPackage[] @relation("test_package_organisation_id")
+  defaultCustomerSite CustomerSite? @relation("organisation_default_customer_site_id", fields: [defaultCustomerSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([orgType, gstin])
   @@index([orgType, status])
@@ -167,8 +171,8 @@ model AppUser {
   labelPrintsAsCreatedByUser LabelPrint[] @relation("label_print_created_by_user_id")
   custodyEventPhotos CustodyEventPhoto[] @relation("custody_event_photo_created_by_user_id")
   reports Report[] @relation("report_created_by_user_id")
-  reportVersionsAsMakerUser ReportVersion[] @relation("report_version_maker_user_id")
-  reportVersionsAsCheckerUser ReportVersion[] @relation("report_version_checker_user_id")
+  reportVersionsAsPreparedByUser ReportVersion[] @relation("report_version_prepared_by_user_id")
+  reportVersionsAsSignedByUser ReportVersion[] @relation("report_version_signed_by_user_id")
   reportVersionsAsCreatedByUser ReportVersion[] @relation("report_version_created_by_user_id")
   reportParameterResults ReportParameterResult[] @relation("report_parameter_result_created_by_user_id")
   reportShareLinksAsRevokedByUser ReportShareLink[] @relation("report_share_link_revoked_by_user_id")
@@ -213,6 +217,23 @@ model AppUser {
   notificationsAsCreatedByUser Notification[] @relation("notification_created_by_user_id")
   notificationPreferencesAsUser NotificationPreference[] @relation("notification_preference_user_id")
   notificationPreferencesAsCreatedByUser NotificationPreference[] @relation("notification_preference_created_by_user_id")
+  samples Sample[] @relation("sample_created_by_user_id")
+  dispatchsAsRecordedByUser Dispatch[] @relation("dispatch_recorded_by_user_id")
+  dispatchsAsCreatedByUser Dispatch[] @relation("dispatch_created_by_user_id")
+  intakesAsReceivedByUser Intake[] @relation("intake_received_by_user_id")
+  intakesAsConsentByUser Intake[] @relation("intake_consent_by_user_id")
+  intakesAsOpsConfirmedByUser Intake[] @relation("intake_ops_confirmed_by_user_id")
+  intakesAsCreatedByUser Intake[] @relation("intake_created_by_user_id")
+  sampleLabIdsAsAssignedByUser SampleLabId[] @relation("sample_lab_id_assigned_by_user_id")
+  sampleLabIdsAsCreatedByUser SampleLabId[] @relation("sample_lab_id_created_by_user_id")
+  bookingFlagsAsPlacedByUser BookingFlag[] @relation("booking_flag_placed_by_user_id")
+  bookingFlagsAsReleasedByUser BookingFlag[] @relation("booking_flag_released_by_user_id")
+  bookingFlagsAsCreatedByUser BookingFlag[] @relation("booking_flag_created_by_user_id")
+  accreditationEvents AccreditationEvent[] @relation("accreditation_event_created_by_user_id")
+  consentsAsUser Consent[] @relation("consent_user_id")
+  consentsAsCreatedByUser Consent[] @relation("consent_created_by_user_id")
+  testPackages TestPackage[] @relation("test_package_created_by_user_id")
+  testPackageLines TestPackageLine[] @relation("test_package_line_created_by_user_id")
 
   @@unique([email])
   @@unique([phoneE164])
@@ -261,7 +282,7 @@ model MembershipRole {
   createdByUser AppUser? @relation("membership_role_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([membershipId, role], map: "uq_membership_role_active", where: { revokedAt: null })
-  @@unique([membershipId], map: "uq_membership_role_one_lab_role", where: raw("((role = ANY (ARRAY['LAB_MAKER'::role_code, 'LAB_CHECKER'::role_code])) AND (revoked_at IS NULL))"))
+  @@unique([membershipId], map: "uq_membership_role_one_lab_role", where: raw("((role = 'LAB_USER'::role_code) AND (revoked_at IS NULL))"))
   @@map("membership_role")
 }
 
@@ -440,4 +461,20 @@ model OrganisationVersion {
 
   @@unique([organisationId, versionNo])
   @@map("organisation_version")
+}
+
+model Consent {
+  id String @id @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  documentCode String @map("document_code") @db.VarChar(60)
+  documentVersion String @map("document_version") @db.VarChar(20)
+  acceptedAt DateTime @map("accepted_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+
+  user AppUser @relation("consent_user_id", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("consent_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, documentCode, documentVersion])
+  @@map("consent")
 }

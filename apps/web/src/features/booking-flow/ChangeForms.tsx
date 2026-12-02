@@ -45,14 +45,14 @@ interface Common {
   cancelHref: string;
 }
 
-/** "Edit the request" (K4): item, batch and packages; the rest of the form is kept. */
+/** "Edit the request" (K4): item, batch and samples; the rest is kept. */
 export function EditRequestForm({
   itemName,
   batchNo,
-  packages,
-  trfJson,
+  samples,
+  requestJson,
   ...common
-}: Common & { itemName: string; batchNo: string; packages: number; trfJson: string }) {
+}: Common & { itemName: string; batchNo: string; samples: number; requestJson: string }) {
   const { text } = common;
   const [state, action, pending] = useActionState<ChangeState, FormData>(editRequestAction, {
     key: common.initialKey,
@@ -64,7 +64,7 @@ export function EditRequestForm({
       <Notice state={state} text={text} reloadHref={common.cancelHref} />
       <input type="hidden" name="bookingId" value={common.bookingId} />
       <input type="hidden" name="etag" value={common.etag} />
-      <input type="hidden" name="trf" value={trfJson} />
+      <input type="hidden" name="request" value={requestJson} />
       <Field id="edit-item" label={text.itemName} required>
         <Input
           {...fieldProps('edit-item', { required: true })}
@@ -74,23 +74,24 @@ export function EditRequestForm({
           defaultValue={itemName}
         />
       </Field>
-      <Field id="edit-batch" label={text.batchNo}>
+      <Field id="edit-batch" label={text.batchNo} required>
         <Input
-          {...fieldProps('edit-batch')}
+          {...fieldProps('edit-batch', { required: true })}
           name="batchNo"
+          required
           maxLength={100}
           defaultValue={batchNo}
         />
       </Field>
-      <Field id="edit-packages" label={text.packages} help={text.packagesHelp} required>
+      <Field id="edit-samples" label={text.samples} help={text.samplesHelp} required>
         <Input
-          {...fieldProps('edit-packages', { help: text.packagesHelp, required: true })}
-          name="declaredPackageCount"
+          {...fieldProps('edit-samples', { help: text.samplesHelp, required: true })}
+          name="sampleCount"
           type="number"
           min={1}
           max={50}
           required
-          defaultValue={String(packages)}
+          defaultValue={String(samples)}
         />
       </Field>
       <div className="flex flex-wrap gap-2">

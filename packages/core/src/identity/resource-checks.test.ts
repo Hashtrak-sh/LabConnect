@@ -5,7 +5,6 @@ import { actorWithoutMembership, buildCurrentActor, type CurrentActor } from './
 import { IdentityError } from './errors.js';
 import {
   assertAccess,
-  assertNotSameUser,
   assertPartyOrg,
   assertPermitted,
   assertSameOrg,
@@ -41,10 +40,10 @@ const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's' });
 
 describe('assertSameOrg', () => {
   it('passes for the actor organisation, and is 404 (not 403) for any other', () => {
-    expect(codeOf(() => assertSameOrg(actor('LAB_CHECKER'), 'org-a'))).toBeUndefined();
-    expect(codeOf(() => assertSameOrg(actor('LAB_CHECKER'), 'org-b'))).toBe('NOT_FOUND');
-    expect(codeOf(() => assertSameOrg(actor('LAB_CHECKER'), null))).toBe('NOT_FOUND');
-    expect(codeOf(() => assertSameOrg(actor('LAB_CHECKER'), undefined))).toBe('NOT_FOUND');
+    expect(codeOf(() => assertSameOrg(actor('LAB_USER'), 'org-a'))).toBeUndefined();
+    expect(codeOf(() => assertSameOrg(actor('LAB_USER'), 'org-b'))).toBe('NOT_FOUND');
+    expect(codeOf(() => assertSameOrg(actor('LAB_USER'), null))).toBe('NOT_FOUND');
+    expect(codeOf(() => assertSameOrg(actor('LAB_USER'), undefined))).toBe('NOT_FOUND');
   });
 
   it('lets platform staff through: their access is role-based', () => {
@@ -64,10 +63,10 @@ describe('assertPartyOrg', () => {
     expect(codeOf(() => assertPartyOrg(actor('CUSTOMER_ADMIN', { orgId: 'org-c' }), parties))).toBe(
       undefined,
     );
-    expect(codeOf(() => assertPartyOrg(actor('LAB_MAKER', { orgId: 'org-l' }), parties))).toBe(
+    expect(codeOf(() => assertPartyOrg(actor('LAB_USER', { orgId: 'org-l' }), parties))).toBe(
       undefined,
     );
-    expect(codeOf(() => assertPartyOrg(actor('LAB_MAKER', { orgId: 'org-x' }), parties))).toBe(
+    expect(codeOf(() => assertPartyOrg(actor('LAB_USER', { orgId: 'org-x' }), parties))).toBe(
       'NOT_FOUND',
     );
     expect(codeOf(() => assertPartyOrg(nobody, parties))).toBe('NOT_FOUND');
@@ -82,13 +81,13 @@ describe('assertPartyOrg', () => {
 
 describe('assertSiteInScope', () => {
   it('passes for an assigned site and is 404 for another', () => {
-    const maker = actor('LAB_MAKER', { siteIds: ['site-1', 'site-2'] });
+    const maker = actor('LAB_USER', { siteIds: ['site-1', 'site-2'] });
     expect(codeOf(() => assertSiteInScope(maker, 'site-2'))).toBeUndefined();
     expect(codeOf(() => assertSiteInScope(maker, 'site-3'))).toBe('NOT_FOUND');
   });
 
   it('gives a lab member with no site assigned no site at all', () => {
-    expect(codeOf(() => assertSiteInScope(actor('LAB_CHECKER'), 'site-1'))).toBe('NOT_FOUND');
+    expect(codeOf(() => assertSiteInScope(actor('LAB_USER'), 'site-1'))).toBe('NOT_FOUND');
   });
 
   it('gives a customer no lab site, and platform staff every one', () => {
@@ -98,22 +97,12 @@ describe('assertSiteInScope', () => {
   });
 });
 
-describe('assertNotSameUser (Maker is not Checker)', () => {
-  it('refuses the Maker as approver with 403 SELF_APPROVAL_FORBIDDEN', () => {
-    const checker = actor('LAB_CHECKER', { userId: 'user-9' });
-    expect(codeOf(() => assertNotSameUser(checker, 'user-9'))).toBe('SELF_APPROVAL_FORBIDDEN');
-  });
-
-  it('passes for another user', () => {
-    const checker = actor('LAB_CHECKER', { userId: 'user-9' });
-    expect(codeOf(() => assertNotSameUser(checker, 'user-8'))).toBeUndefined();
-  });
-});
-
 describe('assertPermitted', () => {
   it('is 403 FORBIDDEN without the permission', () => {
-    expect(codeOf(() => assertPermitted(actor('LAB_MAKER'), 'receipt.record'))).toBeUndefined();
-    expect(codeOf(() => assertPermitted(actor('LAB_MAKER'), 'report.publish'))).toBe('FORBIDDEN');
+    expect(codeOf(() => assertPermitted(actor('LAB_USER'), 'intake.record'))).toBeUndefined();
+    expect(codeOf(() => assertPermitted(actor('CUSTOMER_ADMIN'), 'report.release'))).toBe(
+      'FORBIDDEN',
+    );
     expect(codeOf(() => assertPermitted(nobody, 'lab.search'))).toBe('FORBIDDEN');
   });
 });

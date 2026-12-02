@@ -6,13 +6,11 @@ import { redact } from './redact.js';
 /**
  * Codes for the actions AUDIT_AND_EVENT_ARCHITECTURE.md section 2 says must always be
  * audited. The documents give only some of the codes (`booking.transition`,
- * `report.publish`); the rest follow the same `<area>.<verb>` shape. `action` stays a
+ * `report.release`); the rest follow the same `<area>.<verb>` shape. `action` stays a
  * string so a module can add its own code; add it here when it becomes mandatory.
  */
 export const AUDIT_ACTIONS = {
   BOOKING_TRANSITION: 'booking.transition',
-  MAKER_SUBMIT: 'maker.submit',
-  CHECKER_APPROVE: 'checker.approve',
   ROLE_CHANGE: 'role.change',
   USER_ACTIVATE: 'user.activate',
   USER_DEACTIVATE: 'user.deactivate',
@@ -29,9 +27,8 @@ export const AUDIT_ACTIONS = {
   CONFIG_CHANGE: 'config.change',
   SHARE_LINK_CREATE: 'share_link.create',
   SHARE_LINK_REVOKE: 'share_link.revoke',
-  LABEL_REPRINT: 'label.reprint',
-  REPORT_PUBLISH: 'report.publish',
-  HOLD_DECIDE: 'hold.decide',
+  REPORT_RELEASE: 'report.release',
+  INTAKE_CONSENT: 'intake.consent',
   REPORT_ETA_CHANGE: 'report.eta_change',
   REPORT_VERSION_CREATE: 'report_version.create',
   BOOKING_LINE_STATUS: 'booking_line.status',

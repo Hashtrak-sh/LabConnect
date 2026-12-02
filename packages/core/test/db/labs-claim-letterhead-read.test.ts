@@ -271,9 +271,9 @@ describe('Ops read of a claim letterhead (I2-ADM-04)', () => {
     const claim = await w.reviewable({ manual: true });
     const lab = await w.lab({ onboarded: true });
     const checker = await w.actorOf(
-      lab.checkers[0] ?? '',
+      lab.users[1] ?? '',
       lab.organisationId,
-      ['LAB_CHECKER'],
+      ['LAB_USER'],
       'LAB',
       lab.sites.map((site) => site.id),
     );
@@ -300,13 +300,9 @@ describe('Ops read of a claim letterhead (I2-ADM-04)', () => {
       }),
     );
     // The claimant is now the lab's Checker: still not Ops.
-    const member = await w.actorOf(
-      claim.claimant.id,
-      claim.organisationId,
-      ['LAB_CHECKER'],
-      'LAB',
-      [claim.siteId],
-    );
+    const member = await w.actorOf(claim.claimant.id, claim.organisationId, ['LAB_USER'], 'LAB', [
+      claim.siteId,
+    ]);
     await refusedWithNoTrace(claim.claimId, { code: 'FORBIDDEN', status: 403 }, { actor: member });
   });
 

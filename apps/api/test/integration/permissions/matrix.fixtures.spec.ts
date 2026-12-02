@@ -51,13 +51,13 @@ describe('permission matrix over the fixture routes', () => {
       cells
         .filter((cell) => cell.route.handler === handler && cell.expected === 'allow')
         .map((cell) => cell.role);
-    // booking.pay (Admin, Requester conditionally, Finance) AND booking.create_edit (Admin,
-    // Requester own, Ops conditionally): only the two customer roles hold both.
-    expect(allowedFor('payAndEdit')).toEqual(['CUSTOMER_ADMIN', 'CUSTOMER_REQUESTER']);
-    expect(allowedFor('either')).toEqual(['LAB_MAKER', 'LAB_CHECKER', 'PLATFORM_OPS']);
+    // booking.pay (Admin, Finance) AND booking.create_edit (Admin, Requester own, Ops
+    // conditionally): only the customer admin holds both.
+    expect(allowedFor('payAndEdit')).toEqual(['CUSTOMER_ADMIN']);
+    expect(allowedFor('either')).toEqual(['LAB_USER', 'PLATFORM_OPS']);
     expect(allowedFor('anyone')).toEqual([...ROLE_CODES]);
     expect(allowedFor('search')).toEqual([...ROLE_CODES]);
-    expect(allowedFor('publish')).toEqual(['LAB_CHECKER']);
+    expect(allowedFor('publish')).toEqual(['LAB_USER']);
   });
 
   it('covers every role and every permission code of the map (the cells are generated, not listed)', () => {
@@ -73,7 +73,7 @@ describe('permission matrix over the fixture routes', () => {
 
   it('guards run before body validation: a role without the permission gets 403 for an invalid body, an allowed role gets the handler 422', async () => {
     const path = '/v1/fx-good/items/00000000-0000-7000-8000-000000000000/edit';
-    const denied = await clients(world.byRole('LAB_CHECKER')).post(path, { body: {} });
+    const denied = await clients(world.byRole('LAB_USER')).post(path, { body: {} });
     expect(denied.status).toBe(403);
     expect(denied.body).toMatchObject({ code: 'FORBIDDEN' });
     const allowed = await clients(world.byRole('CUSTOMER_ADMIN')).post(path, { body: {} });
@@ -91,7 +91,7 @@ describe('permission matrix over the fixture routes', () => {
   });
 
   it('a route with a step-up is reached by an allowed role with a fresh MFA', async () => {
-    const response = await clients(world.byRole('LAB_CHECKER')).post('/v1/fx-good/publish', {
+    const response = await clients(world.byRole('LAB_USER')).post('/v1/fx-good/publish', {
       body: { reason: 'ok' },
     });
     expect(response.status).toBe(200);

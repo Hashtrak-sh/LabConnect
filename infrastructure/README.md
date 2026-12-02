@@ -334,8 +334,7 @@ Demo accounts (all in `demo.labconnect.test`; the sign-in code is the one set fo
 | Customer admin (business) | `customer.admin.demo2@demo.labconnect.test` |
 | Customer requester (business) | `customer.requester.demo2@demo.labconnect.test` |
 | Customer admin (individual) | `customer.admin.demo1@demo.labconnect.test` |
-| Lab Maker (Vasundhara) | `maker1.0001@demo.labconnect.test` |
-| Lab Checker (Vasundhara) | `checker1.0001@demo.labconnect.test` |
+| Lab user (Vasundhara) | `lab1.0001@demo.labconnect.test` |
 | Lab owner with no lab yet (claim story) | `lab.owner.demo1@demo.labconnect.test` |
 | Lab owner with no lab yet (claim story) | `lab.owner.demo2@demo.labconnect.test` |
 | Lab owner with no lab yet (claim story) | `lab.owner.demo3@demo.labconnect.test` |

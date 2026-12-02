@@ -33,6 +33,7 @@ model Dispute {
   payoutHolds PayoutHold[] @relation("payout_hold_dispute_id")
   disputeMessages DisputeMessage[] @relation("dispute_message_dispute_id_customer_org_id_lab_org_id")
   disputeEvidences DisputeEvidence[] @relation("dispute_evidence_dispute_id_customer_org_id_lab_org_id")
+  bookingFlags BookingFlag[] @relation("booking_flag_dispute_id")
 
   @@unique([disputeNo])
   @@unique([id, customerOrgId, labOrgId])

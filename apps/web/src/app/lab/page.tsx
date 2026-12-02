@@ -1,10 +1,9 @@
-import { Alert, Button, Card, StatePanel } from '@labconnect/ui';
+import { Button, Card, StatePanel } from '@labconnect/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { gate } from '@/features/access/access';
-import { hasAnyRole } from '@/features/access/roles';
 import { loadInbox } from '@/features/lab-desk/desk-data';
-import { DECIDER_ROLES, type InboxItem, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
+import { type InboxItem, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { deadline, slotLabel } from '@/features/lab-desk/desk-view';
 import { t } from '@/lib/i18n';
 
@@ -48,19 +47,16 @@ function BookingLine({ item, detail }: { item: InboxItem; detail: string }) {
 }
 
 /**
- * The lab's home (boards E3 Checker, E2 Maker), drawn from the inbox only. What the boards show
- * that has no API yet (the sample scanner, returned reports, site setup gaps, disputes) comes with
- * its own increment. A Checker sees what needs approving and the new requests; a Maker the drops
- * expected and what waits for a Checker.
+ * The lab's home, drawn from the inbox only: the reports to sign, the new requests and the samples
+ * expected. What the boards show that has no API yet comes with its own increment.
  */
 export default async function LabHomePage() {
   const access = await gate(LAB_DESK_ROLES);
   if (!access.ok) return access.panel;
-  const checker = hasAnyRole(access.user, DECIDER_ROLES);
   const [open, requested, drops] = await Promise.all([
     loadInbox(access.token, { limit: 100 }),
     loadInbox(access.token, { statuses: ['REQUESTED'], limit: 5 }),
-    loadInbox(access.token, { statuses: ['PAID', 'HANDOVER_SET'], limit: 10 }),
+    loadInbox(access.token, { statuses: ['PAID', 'HANDOVER_SET', 'SHIPPED'], limit: 10 }),
   ]);
   if (open === null || requested === null || drops === null) {
     return (
@@ -79,7 +75,7 @@ export default async function LabHomePage() {
       </div>
     );
   }
-  const approvals = open.data.filter((item) => item.pendingApproval !== null);
+  const toSign = open.data.filter((item) => item.reportToSign);
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 py-6">
@@ -93,23 +89,16 @@ export default async function LabHomePage() {
         </Button>
       </div>
 
-      <Section title={checker ? t('labDesk.approvalsTitle') : t('labDesk.approvalWaiting')}>
-        {approvals.length === 0 ? (
+      <Section title={t('labDesk.approvalsTitle')}>
+        {toSign.length === 0 ? (
           <p className="text-text-muted">{t('labDesk.approvalsEmpty')}</p>
         ) : (
           <ul>
-            {approvals.map((item) => (
-              <BookingLine
-                key={item.booking.id}
-                item={item}
-                detail={`${item.pendingApproval === 'RECEIPT' ? t('labDesk.approvalReceipt') : t('labDesk.approvalReport')}${
-                  item.viewerWasMaker ? ` · ${t('labDesk.approvalYouMade')}` : ''
-                }`}
-              />
+            {toSign.map((item) => (
+              <BookingLine key={item.booking.id} item={item} detail={t('labDesk.approvalReport')} />
             ))}
           </ul>
         )}
-        {approvals.length > 0 && <Alert tone="info">{t('labDesk.approvalScreensLater')}</Alert>}
       </Section>
 
       <Section

@@ -189,7 +189,7 @@ export class SubmissionService {
   private answer(read: Awaited<ReturnType<BookingsService['readView']>>) {
     return {
       body: toBookingViewBody(read.detail, {
-        holdCase: read.holdCase,
+        intake: read.intake,
         ownRating: read.ownRating,
         labContact: null,
       }),

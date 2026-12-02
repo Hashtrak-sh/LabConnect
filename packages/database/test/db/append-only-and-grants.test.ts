@@ -24,6 +24,10 @@ const APPEND_ONLY = [
   'scope_line_version',
   'lab_penalty',
   'trf',
+  'dispatch',
+  'sample_lab_id',
+  'consent',
+  'accreditation_event',
   'booking_status_history',
   'custody_event',
   'label_print',
@@ -110,20 +114,20 @@ describe('append-only tables and role privileges', () => {
     'C-25 the API role is stopped by privileges before the trigger is reached',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      await insert(db(), 'trf', {
+      await insert(db(), 'dispatch', {
         ...booking.keys,
         version_no: 1,
-        schema_version: 'trf.v1',
-        form: {},
-        conformity_required: false,
-        submitted_by_user_id: world.users.customerAdmin,
+        mode: 'IN_PERSON',
+        dispatched_at: new Date(),
+        expected_arrival: '2026-12-01',
+        confirmed_sample_count: 1,
+        confirmed_batch_no: 'B-1',
+        recorded_by_user_id: world.users.customerAdmin,
       });
       await asRole(db(), 'app_rw', { 'app.org_id': booking.customerOrg });
-      await expectPgError(db(), PG.privilege, () =>
-        db().query(`UPDATE trf SET decision_rule = 'x'`),
-      );
-      await expectPgError(db(), PG.privilege, () => db().query('DELETE FROM trf'));
-      await expectPgError(db(), PG.privilege, () => db().query('TRUNCATE trf'));
+      await expectPgError(db(), PG.privilege, () => db().query(`UPDATE dispatch SET awb_no = 'x'`));
+      await expectPgError(db(), PG.privilege, () => db().query('DELETE FROM dispatch'));
+      await expectPgError(db(), PG.privilege, () => db().query('TRUNCATE dispatch'));
       // and it cannot hard-delete ordinary rows either
       await expectPgError(db(), PG.privilege, () => db().query('DELETE FROM booking'));
       await expectPgError(db(), PG.privilege, () => db().query('DELETE FROM organisation'));

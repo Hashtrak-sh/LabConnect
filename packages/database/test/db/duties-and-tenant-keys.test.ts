@@ -1,10 +1,9 @@
 import { beforeAll, describe, it } from 'vitest';
 import {
   createBooking,
-  createPackage,
-  createReceipt,
   createReport,
   createReportVersion,
+  createSample,
   createWorld,
   type World,
 } from './fixtures.js';
@@ -17,56 +16,6 @@ describe('separation of duties and roles', () => {
     world = await createWorld(db());
   });
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
-
-  it(
-    'C-01 rejects a receipt approved by its own maker',
-    inTx(async () => {
-      const booking = await createBooking(db(), world);
-      const receipt = await createReceipt(db(), world, booking);
-      const decision = { decision: 'APPROVED', decided_at: new Date(), lab_sample_id: 'S-1' };
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'receipt_record', receipt, {
-          ...decision,
-          checker_user_id: world.users.maker,
-        }),
-      );
-      await update(db(), 'receipt_record', receipt, {
-        ...decision,
-        checker_user_id: world.users.checker,
-      });
-    }),
-  );
-
-  it(
-    'C-02 rejects a report version whose checker is its maker',
-    inTx(async () => {
-      const booking = await createBooking(db(), world);
-      const report = await createReport(db(), world, booking);
-      const version = await createReportVersion(db(), world, booking, report);
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'report_version', version, { checker_user_id: world.users.maker }),
-      );
-      await update(db(), 'report_version', version, { checker_user_id: world.users.checker });
-    }),
-  );
-
-  it(
-    'C-03 rejects a label reprint approved by the person who printed it',
-    inTx(async () => {
-      const booking = await createBooking(db(), world);
-      const print = {
-        ...booking.keys,
-        label_version: 2,
-        printed_by_user_id: world.users.maker,
-        printed_by_party: 'LAB',
-        is_reprint: true,
-      };
-      await expectPgError(db(), PG.check, () =>
-        insert(db(), 'label_print', { ...print, approved_by_user_id: world.users.maker }),
-      );
-      await insert(db(), 'label_print', { ...print, approved_by_user_id: world.users.checker });
-    }),
-  );
 
   it(
     'C-04 rejects a change set approved by the user who prepared it',
@@ -83,11 +32,11 @@ describe('separation of duties and roles', () => {
   it(
     'C-05 C-33 allow one lab role per membership and no duplicate active role',
     inTx(async () => {
-      // the maker already holds LAB_MAKER
+      // the maker already holds LAB_USER
       await expectPgError(db(), PG.unique, () =>
         insert(db(), 'membership_role', {
           membership_id: world.memberships.maker,
-          role: 'LAB_CHECKER',
+          role: 'LAB_USER',
         }),
       );
       await expectPgError(db(), PG.unique, () =>
@@ -107,7 +56,7 @@ describe('separation of duties and roles', () => {
       ]);
       await insert(db(), 'membership_role', {
         membership_id: world.memberships.maker,
-        role: 'LAB_CHECKER',
+        role: 'LAB_USER',
       });
     }),
   );
@@ -267,7 +216,7 @@ describe('separation of duties and roles', () => {
       const invitation = await insert(db(), 'invitation', {
         organisation_id: world.orgs.lab,
         email: 'new.maker@example.test',
-        roles: '{LAB_MAKER}',
+        roles: '{LAB_USER}',
         token_hash: Buffer.from(uuid()),
         expires_at: new Date(Date.now() + 86_400_000),
       });
@@ -306,29 +255,34 @@ describe('tenant keys are guaranteed by foreign keys', () => {
     'C-38 rejects a child row whose tenant keys differ from its booking',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      const trf = {
+      const dispatch = {
         version_no: 1,
-        schema_version: 'trf.v1',
-        form: {},
-        conformity_required: false,
-        submitted_by_user_id: world.users.customerAdmin,
+        mode: 'IN_PERSON',
+        dispatched_at: new Date(),
+        expected_arrival: '2026-12-01',
+        confirmed_sample_count: 1,
+        confirmed_batch_no: 'B-1',
+        recorded_by_user_id: world.users.customerAdmin,
       };
+      const keys = booking.keys;
       await expectPgError(db(), PG.foreignKey, () =>
-        insert(db(), 'trf', { ...booking.keys, ...trf, customer_org_id: world.orgs.otherCustomer }),
+        insert(db(), 'dispatch', {
+          ...keys,
+          ...dispatch,
+          customer_org_id: world.orgs.otherCustomer,
+        }),
       );
       await expectPgError(db(), PG.foreignKey, () =>
-        insert(db(), 'trf', { ...booking.keys, ...trf, lab_org_id: world.orgs.otherLab }),
+        insert(db(), 'dispatch', { ...keys, ...dispatch, lab_org_id: world.orgs.otherLab }),
       );
-      await insert(db(), 'trf', { ...booking.keys, ...trf });
+      await insert(db(), 'dispatch', { ...keys, ...dispatch });
       // a grandchild is tied to its parent in the same way
-      const packageId = await createPackage(db(), world, booking);
       const event = await insert(db(), 'custody_event', {
         ...booking.keys,
-        package_id: packageId,
-        event_type: 'SCAN_ACCEPTED',
+        event_type: 'INTAKE_ACCEPTED',
       });
       const file = await insert(db(), 'file_object', {
-        purpose: 'RECEIPT_PHOTO',
+        purpose: 'INTAKE_PHOTO',
         bucket: 'demo',
         object_key: uuid(),
         declared_content_type: 'image/jpeg',
@@ -423,34 +377,18 @@ describe('tenant keys are guaranteed by foreign keys', () => {
   );
 
   it(
-    'C-42 rejects a receipt line or a report bound to a package of another booking (BR-063)',
+    'C-42 rejects a report bound to a sample of another booking (BR-063)',
     inTx(async () => {
       const booking = await createBooking(db(), world);
       const other = await createBooking(db(), world);
-      const otherPackage = await createPackage(db(), world, other);
-      const ownPackage = await createPackage(db(), world, booking);
-      const receipt = await createReceipt(db(), world, booking);
-      const event = await insert(db(), 'custody_event', {
-        ...booking.keys,
-        event_type: 'SCAN_ACCEPTED',
-      });
-      const line = {
-        ...booking.keys,
-        receipt_record_id: receipt,
-        scanned_at: new Date(),
-        scan_event_id: event,
-      };
-      await expectPgError(db(), PG.foreignKey, () =>
-        insert(db(), 'receipt_package', { ...line, package_id: otherPackage }),
-      );
-      await insert(db(), 'receipt_package', { ...line, package_id: ownPackage });
-
+      const ownSample = await createSample(db(), booking);
+      const otherSample = await createSample(db(), other);
       const report = await createReport(db(), world, booking);
       const version = await createReportVersion(db(), world, booking, report);
       await expectPgError(db(), PG.foreignKey, () =>
-        update(db(), 'report_version', version, { bound_package_id: otherPackage }),
+        update(db(), 'report_version', version, { bound_sample_id: otherSample }),
       );
-      await update(db(), 'report_version', version, { bound_package_id: ownPackage });
+      await update(db(), 'report_version', version, { bound_sample_id: ownSample });
     }),
   );
 });

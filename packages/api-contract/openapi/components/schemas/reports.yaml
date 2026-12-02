@@ -20,12 +20,33 @@ ReportParameterResult:
     conformity:
       $ref: './enums.yaml#/ConformityResult'
 
+ReportBoundSample:
+  type: object
+  required:
+    - id
+    - seqNo
+    - sampleRef
+    - labSampleId
+  additionalProperties: false
+  properties:
+    id:
+      $ref: './common.yaml#/Uuid'
+    seqNo:
+      type: integer
+      minimum: 1
+    sampleRef:
+      type: string
+    labSampleId:
+      type:
+        - string
+        - 'null'
+
 ReportVersionCreate:
   type: object
   description: >-
-    A new DRAFT report version (FR-RPT-05, FR-RPT-06, FR-RPT-09). `bindPackagePayload` is the QR of
-    a `RECEIVED` package of this booking, scanned when the report is bound (BR-063); binding writes
-    a `REPORT_BOUND` custody event. `reportNo` is required for the first version; `reportNo` and
+    A new DRAFT report version (FR-RPT-05, FR-RPT-06, FR-RPT-09). `sampleId` is a received sample of this
+    booking; `confirmedBookingNo` and `confirmedBatchNo` are what the lab user reads on it (H-03).
+    Binding writes a `REPORT_BOUND` custody event. `reportNo` is required for the first version; `reportNo` and
     `ulrNo` are kept by the report across versions, so an amendment leaves both out (they cannot
     change after a release). `amendmentReason` is required when the report already has a released
     version (the new version is then an amendment) and is not accepted otherwise. Parameter
@@ -33,7 +54,9 @@ ReportVersionCreate:
   required:
     - fileId
     - issueDate
-    - bindPackagePayload
+    - sampleId
+    - confirmedBookingNo
+    - confirmedBatchNo
   additionalProperties: false
   properties:
     fileId:
@@ -50,11 +73,19 @@ ReportVersionCreate:
         - 'null'
       minLength: 1
       maxLength: 30
-      description: The NABL ULR number, when the report carries one. Unique on the platform (BR-062).
+      description: The NABL ULR number. Unique on the platform (BR-062); needed to submit (H-04).
     issueDate:
       $ref: './common.yaml#/Date'
-    bindPackagePayload:
-      $ref: './common.yaml#/QrPayload'
+    sampleId:
+      $ref: './common.yaml#/Uuid'
+    confirmedBookingNo:
+      type: string
+      minLength: 1
+      maxLength: 20
+    confirmedBatchNo:
+      type: string
+      minLength: 1
+      maxLength: 100
     parameterResults:
       type: array
       maxItems: 200
@@ -68,11 +99,10 @@ ReportVersionCreate:
 ReportVersion:
   type: object
   description: >-
-    A report version as the lab's Maker and Checker see it, in any status. `stampedSha256` and
+    A report version as the lab sees it, in any status. `stampedSha256` and
     `verificationCode` are set at submission: until the stamp job has finished, `stampedSha256` is
     `null` and the version shows as "Preparing for review" (FILES_AND_REPORTS §3). The verification
-    code resolves publicly only once the version is released. `checkerUserId` is never
-    `makerUserId` (CD-23). From `RELEASED` on nothing changes except `RELEASED → SUPERSEDED`.
+    code resolves publicly only once the version is released. From `RELEASED` on nothing changes except `RELEASED → SUPERSEDED`.
   required:
     - id
     - reportId
@@ -85,11 +115,11 @@ ReportVersion:
     - originalSha256
     - stampedSha256
     - verificationCode
-    - boundPackage
+    - boundSample
     - parameterResults
-    - makerUserId
+    - preparedByUserId
     - submittedAt
-    - checkerUserId
+    - signedByUserId
     - decidedAt
     - reviewComments
     - releasedAt
@@ -112,7 +142,7 @@ ReportVersion:
       type: boolean
       description: >-
         `true` when the version was created while an earlier version was released. A new version
-        after a return is not an amendment.
+        after it was reopened is not an amendment.
     amendmentReason:
       type:
         - string
@@ -135,22 +165,22 @@ ReportVersion:
       oneOf:
         - $ref: './common.yaml#/VerificationCode'
         - type: 'null'
-    boundPackage:
-      description: The package the report is bound to (BR-063).
+    boundSample:
+      description: The sample the report is bound to (H-03).
       oneOf:
-        - $ref: './custody.yaml#/CustodyPackageSummary'
+        - $ref: '#/ReportBoundSample'
         - type: 'null'
     parameterResults:
       type: array
       items:
         $ref: '#/ReportParameterResult'
-    makerUserId:
+    preparedByUserId:
       $ref: './common.yaml#/Uuid'
     submittedAt:
       oneOf:
         - $ref: './common.yaml#/Timestamp'
         - type: 'null'
-    checkerUserId:
+    signedByUserId:
       oneOf:
         - $ref: './common.yaml#/Uuid'
         - type: 'null'
@@ -159,7 +189,7 @@ ReportVersion:
         - $ref: './common.yaml#/Timestamp'
         - type: 'null'
     reviewComments:
-      description: The Checker's comments. Set when the version was returned.
+      description: Why the version was reopened.
       type:
         - string
         - 'null'
@@ -174,12 +204,12 @@ ReportVersion:
     lockVersion:
       $ref: './common.yaml#/LockVersion'
       description: >-
-        Send it as `If-Match: "<lockVersion>"` with submit, return and publish. Fixed once the
+        Send it as `If-Match: "<lockVersion>"` with submit, reopen and release. Fixed once the
         version is released.
 
-ReportReturn:
+ReportReopen:
   type: object
-  description: A Checker's return of a version to the Maker (T-20). Comments are required.
+  description: Why a version is taken out of review (T-20). Comments are required.
   required:
     - comments
   additionalProperties: false
@@ -188,6 +218,31 @@ ReportReturn:
       type: string
       minLength: 1
       maxLength: 4000
+
+ReportRelease:
+  type: object
+  description: What the authorised signatory confirms before release (H-05). Every item must be true.
+  required:
+    - reviewChecklist
+  additionalProperties: false
+  properties:
+    reviewChecklist:
+      type: object
+      required:
+        - resultsMatchWorksheet
+        - methodAndRangeInScope
+        - sampleIdentityConfirmed
+        - nablSymbolAndUlrPresent
+      additionalProperties: false
+      properties:
+        resultsMatchWorksheet:
+          type: boolean
+        methodAndRangeInScope:
+          type: boolean
+        sampleIdentityConfirmed:
+          type: boolean
+        nablSymbolAndUlrPresent:
+          type: boolean
 
 ReportShareLink:
   type: object
@@ -286,7 +341,7 @@ CustomerReportVersion:
 LabReportView:
   type: object
   description: >-
-    The booking's report for the lab's Maker and Checker of the site: every version, newest first.
+    The booking's report for the lab's user of the site: every version, newest first.
     `reportId`, `status` and the numbers are `null` until the first version exists or is
     submitted.
   required:
@@ -370,8 +425,8 @@ CustomerReportView:
 
 ReportView:
   description: >-
-    The booking's report as the caller's party may see it: `party` is `LAB` for the lab's Maker
-    and Checker of the site, `CUSTOMER` for the customer organisation's members.
+    The booking's report as the caller's party may see it: `party` is `LAB` for the lab's user
+    of the site, `CUSTOMER` for the customer organisation's members.
   oneOf:
     - $ref: '#/LabReportView'
     - $ref: '#/CustomerReportView'

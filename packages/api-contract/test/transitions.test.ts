@@ -65,7 +65,7 @@ describe('booking transitions', () => {
   it('name only transition ids that packages/shared defines', () => {
     // In the description of any operation, whether it performs a transition or not.
     const known = new Set(sharedIds);
-    expect(known.size).toBe(28);
+    expect(known.size).toBe(27);
     const unknown = operations.flatMap(({ key, operation }) =>
       transitionIds(operation.description ?? '')
         .filter((id) => !known.has(id))

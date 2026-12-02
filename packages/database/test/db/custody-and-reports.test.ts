@@ -1,15 +1,16 @@
 import { beforeAll, describe, it } from 'vitest';
 import {
+  advanceTo,
   createBooking,
-  createPackage,
-  createReceipt,
+  createIntake,
+  createSample,
   createReport,
   createReportVersion,
   createWorld,
   releaseValues,
   type World,
 } from './fixtures.js';
-import { expectPgError, insert, PG, rollback, update, useDatabase } from './helpers.js';
+import { expectPgError, insert, PG, rollback, type Row, update, useDatabase } from './helpers.js';
 
 describe('custody', () => {
   const { db } = useDatabase();
@@ -18,19 +19,6 @@ describe('custody', () => {
     world = await createWorld(db());
   });
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
-
-  it(
-    'C-23 never lets a package short code be used twice, even after the first label is voided',
-    inTx(async () => {
-      const booking = await createBooking(db(), world);
-      const first = await createPackage(db(), world, booking, { short_code: 'ABC123' });
-      await update(db(), 'package', first, { status: 'VOIDED' });
-      await expectPgError(db(), PG.unique, () =>
-        createPackage(db(), world, booking, { short_code: 'ABC123', label_version: 2 }),
-      );
-      await createPackage(db(), world, booking, { short_code: 'ABC124', label_version: 2 });
-    }),
-  );
 
   it(
     'C-24 allows one active signing key per purpose',
@@ -51,91 +39,101 @@ describe('custody', () => {
   );
 
   it(
-    'C-50 records a retried offline scan once',
+    'C-50 records a retried offline event once',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      const scan = {
+      const event = {
         ...booking.keys,
-        event_type: 'SCAN_ACCEPTED',
+        event_type: 'INTAKE_ACCEPTED',
         device_id: 'device-1',
         client_seq: 41,
       };
-      await insert(db(), 'custody_event', scan);
-      await expectPgError(db(), PG.unique, () => insert(db(), 'custody_event', scan));
-      await insert(db(), 'custody_event', { ...scan, client_seq: 42 });
+      await insert(db(), 'custody_event', event);
+      await expectPgError(db(), PG.unique, () => insert(db(), 'custody_event', event));
+      await insert(db(), 'custody_event', { ...event, client_seq: 42 });
       // events recorded online carry no device sequence and are not affected
-      await insert(db(), 'custody_event', { ...booking.keys, event_type: 'QR_ISSUED' });
-      await insert(db(), 'custody_event', { ...booking.keys, event_type: 'QR_ISSUED' });
+      await insert(db(), 'custody_event', { ...booking.keys, event_type: 'SLIPS_PRINTED' });
+      await insert(db(), 'custody_event', { ...booking.keys, event_type: 'SLIPS_PRINTED' });
     }),
   );
 
   it(
-    'C-51 keeps a receipt decision consistent',
+    'C-51 keeps an intake outcome consistent',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      const receipt = await createReceipt(db(), world, booking);
-      const decided = { checker_user_id: world.users.checker, decided_at: new Date() };
-      // approved or on hold needs a lab sample id
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'receipt_record', receipt, { ...decided, decision: 'APPROVED' }),
-      );
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'receipt_record', receipt, { ...decided, decision: 'HOLD_CONFIRMED' }),
-      );
-      // a decision needs a checker and a time
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'receipt_record', receipt, { decision: 'REJECTED_UNFIT' }),
-      );
-      // a discrepancy needs notes
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'receipt_record', receipt, { discrepancy_flag: true }),
-      );
-      await update(db(), 'receipt_record', receipt, { ...decided, decision: 'REJECTED_UNFIT' });
+      const intake = (values: Row) => createIntake(db(), world, booking, values);
+      // an accepted intake needs every checklist item to pass
+      await expectPgError(db(), PG.check, () => intake({ seal_intact: false }));
+      // a deviation needs notes and a time to answer by
+      await expectPgError(db(), PG.check, () => intake({ outcome: 'AWAITING_CONSENT' }));
+      await intake({
+        outcome: 'AWAITING_CONSENT',
+        seal_intact: false,
+        deviation_notes: 'Seal broken',
+        consent_due_at: new Date(),
+      });
     }),
   );
 
   it(
-    'C-52 freezes a receipt record once it is decided',
+    'C-52 freezes what the lab recorded: only the answer is added, once',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      const receipt = await createReceipt(db(), world, booking);
-      await update(db(), 'receipt_record', receipt, { actual_package_count: 2 });
-      await update(db(), 'receipt_record', receipt, {
-        checker_user_id: world.users.checker,
-        decided_at: new Date(),
-        decision: 'APPROVED',
-        lab_sample_id: 'S-1',
+      const id = await createIntake(db(), world, booking, {
+        outcome: 'AWAITING_CONSENT',
+        deviation_notes: 'Seal broken',
+        consent_due_at: new Date(),
       });
       await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'receipt_record', receipt, { actual_package_count: 3 }),
+        update(db(), 'intake', id, { actual_sample_count: 3 }),
       );
+      await update(db(), 'intake', id, {
+        outcome: 'ACCEPTED_WITH_DEVIATION',
+        consent_decision: 'PROCEED',
+        consent_by_user_id: world.users.customerAdmin,
+        consent_at: new Date(),
+      });
       await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'receipt_record', receipt, { decision: 'REJECTED_UNFIT' }),
+        update(db(), 'intake', id, { consent_decision: 'REPLACE' }),
       );
     }),
   );
 
   it(
-    'C-53 allows one open hold case per booking',
+    'C-53 allows one intake awaiting consent per booking',
     inTx(async () => {
       const booking = await createBooking(db(), world);
-      const receipt = await createReceipt(db(), world, booking);
-      const hold = {
-        ...booking.keys,
-        receipt_record_id: receipt,
-        reason_node_id: world.nodes.holdReason,
-        due_at: new Date(Date.now() + 86_400_000),
+      const waiting = {
+        outcome: 'AWAITING_CONSENT',
+        deviation_notes: 'Seal broken',
+        consent_due_at: new Date(),
       };
-      const first = await insert(db(), 'hold_case', hold);
-      await expectPgError(db(), PG.unique, () => insert(db(), 'hold_case', hold));
-      await update(db(), 'hold_case', first, { status: 'ESCALATED' });
-      await expectPgError(db(), PG.unique, () => insert(db(), 'hold_case', hold));
-      await update(db(), 'hold_case', first, {
-        status: 'DECIDED',
-        customer_decision: 'PROCEED',
-        decided_at: new Date(),
+      const first = await createIntake(db(), world, booking, waiting);
+      await expectPgError(db(), PG.unique, () =>
+        createIntake(db(), world, booking, { ...waiting, version_no: 2 }),
+      );
+      await update(db(), 'intake', first, {
+        outcome: 'REPLACEMENT_REQUESTED',
+        consent_decision: 'REPLACE',
+        consent_by_user_id: world.users.customerAdmin,
+        consent_at: new Date(),
       });
-      await insert(db(), 'hold_case', hold);
+      await createIntake(db(), world, booking, { ...waiting, version_no: 2 });
+    }),
+  );
+
+  it(
+    'freezes the samples once the booking is no longer REQUESTED, except what the lab records',
+    inTx(async () => {
+      const booking = await createBooking(db(), world);
+      const sample = await createSample(db(), booking);
+      await update(db(), 'sample', sample, { batch_no: 'B-2' });
+      await advanceTo(db(), booking.id, 'HANDOVER_SET');
+      await expectPgError(db(), PG.frozen, () =>
+        update(db(), 'sample', sample, { batch_no: 'B-3' }),
+      );
+      await expectPgError(db(), PG.frozen, () => createSample(db(), booking, { seq_no: 2 }));
+      await update(db(), 'sample', sample, { status: 'RECEIVED', lab_sample_id: 'S-1' });
     }),
   );
 });
@@ -173,11 +171,11 @@ describe('reports', () => {
       await expectPgError(db(), PG.unique, () =>
         createReportVersion(db(), world, booking, report, { values: { version_no: 2 } }),
       );
-      // returned by the checker: the maker's resubmission is version 2 and is not an amendment
+      // reopened: the next draft is version 2 and is not an amendment
       await update(db(), 'report_version', first, {
         status: 'RETURNED',
         review_comments: 'Units missing',
-        checker_user_id: world.users.checker,
+        signed_by_user_id: world.users.checker,
         decided_at: new Date(),
       });
       await createReportVersion(db(), world, booking, report, { values: { version_no: 2 } });
@@ -204,7 +202,7 @@ describe('reports', () => {
       await expectPgError(db(), PG.check, () =>
         update(db(), 'report_version', submitted, { status: 'RETURNED' }),
       );
-      // releasing needs the checker and the stamped copy
+      // releasing needs the signatory and the stamped copy
       await expectPgError(db(), PG.check, () =>
         update(db(), 'report_version', submitted, { status: 'RELEASED' }),
       );

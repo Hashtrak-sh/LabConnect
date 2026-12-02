@@ -99,17 +99,6 @@ export async function findCustomerPaymentAttempt(
   };
 }
 
-/** Whether the customer organisation lets requesters pay (`customer_settings.requester_can_pay`, ROLES_AND_PERMISSIONS note 3). */
-export async function requesterCanPay(
-  tx: Prisma.TransactionClient,
-  customerOrgId: string,
-): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ requester_can_pay: boolean }[]>`
-    SELECT requester_can_pay FROM customer_settings
-     WHERE organisation_id = ${customerOrgId}::uuid LIMIT 1`;
-  return rows[0]?.requester_can_pay ?? false;
-}
-
 /** The stored row of a gateway event, by the gateway's event id; `null` if it was not stored. */
 export async function gatewayEventRowId(
   tx: Prisma.TransactionClient,

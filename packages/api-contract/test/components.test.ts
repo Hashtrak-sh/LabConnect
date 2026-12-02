@@ -69,8 +69,8 @@ const intendedDuplicates: { names: string[]; reason: string }[] = [
     reason: 'A one-time code and a postal code: both are six digits, and unrelated.',
   },
   {
-    names: ['QrPayload', 'SearchText'],
-    reason: 'A scanned QR and a search query: both are free text of 1 to 200 characters.',
+    names: ['DispatchPhotoUploadUrlRequest', 'IntakePhotoUploadUrlRequest'],
+    reason: 'Photos of two steps by two parties that happen to allow the same types and size.',
   },
   {
     names: ['DisputeEvidenceUploadUrlRequest', 'KycDocumentUploadUrlRequest'],
@@ -81,11 +81,7 @@ const intendedDuplicates: { names: string[]; reason: string }[] = [
 ];
 
 /** Component schemas no operation uses, with the reason they are kept. */
-const unusedSchemas: Record<string, string> = {
-  CustodyIntendedSite:
-    'Documents `meta.intendedSite` of the `QR_WRONG_SITE` problem; `Problem.meta` is free-form, ' +
-    'so no operation references it.',
-};
+const unusedSchemas: Record<string, string> = {};
 
 describe('component schemas', () => {
   it('are structurally distinct, except the intended duplicates', () => {

@@ -118,9 +118,6 @@ services:
       PAYMENT_GATEWAY: fake
       PAYMENT_PAYLOAD_ENCRYPTION_KEY: ${PAYMENT_PAYLOAD_ENCRYPTION_KEY}
       PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET}
-      # Signs the booking and package QR codes (local signer, OQ-274). The API and the worker need
-      # the same value: either may confirm a payment and issue the QR codes.
-      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}
       PAYMENT_RETURN_URL: ${WEB_ORIGIN}/payments/return
       EMAIL_TRANSPORT: smtp
       SMTP_HOST: mailpit
@@ -219,7 +216,6 @@ services:
       PAYMENT_GATEWAY: fake
       PAYMENT_PAYLOAD_ENCRYPTION_KEY: ${PAYMENT_PAYLOAD_ENCRYPTION_KEY}
       PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET}
-      QR_SIGNING_LOCAL_KEY: ${QR_SIGNING_LOCAL_KEY}
       EMAIL_TRANSPORT: smtp
       SMTP_HOST: mailpit
       SMTP_PORT: '1025'

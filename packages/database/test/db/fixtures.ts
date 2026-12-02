@@ -111,12 +111,12 @@ export async function createWorld(db: Db): Promise<World> {
   };
   const memberships = {
     customerAdmin: await member(users.customerAdmin, orgs.customer, 'CUSTOMER_ADMIN'),
-    maker: await member(users.maker, orgs.lab, 'LAB_MAKER'),
-    checker: await member(users.checker, orgs.lab, 'LAB_CHECKER'),
+    maker: await member(users.maker, orgs.lab, 'LAB_USER'),
+    checker: await member(users.checker, orgs.lab, 'LAB_USER'),
     ops: await member(users.ops, orgs.platform, 'PLATFORM_OPS'),
   };
   await member(users.otherCustomerAdmin, orgs.otherCustomer, 'CUSTOMER_ADMIN');
-  await member(users.otherChecker, orgs.otherLab, 'LAB_CHECKER');
+  await member(users.otherChecker, orgs.otherLab, 'LAB_USER');
   await member(users.admin, orgs.platform, 'PLATFORM_ADMIN');
 
   // ---- master data
@@ -345,8 +345,7 @@ const PATH: [string, string][] = [
   ['T-03', 'ACCEPTED'],
   ['T-09', 'PAID'],
   ['T-11', 'HANDOVER_SET'],
-  ['T-13', 'SAMPLE_RECORDED'],
-  ['T-14', 'RECEIVED'],
+  ['T-13', 'RECEIVED'],
   ['T-18', 'UNDER_TEST'],
   ['T-19', 'REPORT_IN_REVIEW'],
   ['T-21', 'REPORT_RELEASED'],
@@ -361,42 +360,38 @@ export async function advanceTo(db: Db, bookingId: string, state: string): Promi
   throw new Error(`state ${state} is not on the happy path`);
 }
 
-export async function createPackage(
-  db: Db,
-  world: World,
-  booking: Booking,
-  values: Row = {},
-): Promise<string> {
-  return insert(db, 'package', {
+/** A sample of a REQUESTED booking. */
+export async function createSample(db: Db, booking: Booking, values: Row = {}): Promise<string> {
+  return insert(db, 'sample', {
     ...booking.keys,
     seq_no: 1,
-    total_packages: 1,
-    short_code: randomUUID().replaceAll('-', '').slice(0, 6).toUpperCase(),
-    qr_payload: 'demo-payload',
-    signing_key_id: world.signingKey,
+    sample_ref: randomUUID(),
+    item_name: 'DEMO cement',
+    batch_no: 'B-1',
+    quantity_text: '2 kg',
+    hazard_class: 'NONE',
     ...values,
   });
 }
 
-export async function createReceipt(
+export async function createIntake(
   db: Db,
   world: World,
   booking: Booking,
   values: Row = {},
 ): Promise<string> {
-  return insert(db, 'receipt_record', {
+  return insert(db, 'intake', {
     ...booking.keys,
     version_no: 1,
     received_at: new Date(),
-    declared_package_count: 1,
-    actual_package_count: 1,
-    condition_node_id: world.nodes.condition,
-    item_matches: true,
-    batch_matches: true,
-    quantity_sufficient: true,
+    received_by_user_id: world.users.maker,
+    actual_sample_count: 1,
     seal_intact: true,
-    maker_user_id: world.users.maker,
-    submitted_at: new Date(),
+    quantity_sufficient: true,
+    container_correct: true,
+    label_legible: true,
+    condition_ok: true,
+    outcome: 'ACCEPTED',
     ...values,
   });
 }
@@ -455,10 +450,7 @@ export async function createReportVersion(
 ): Promise<string> {
   let submitted: Row = {};
   if (options.submitted) {
-    const packageId = await createPackage(db, world, booking, {
-      seq_no: 90 + (counter % 9),
-      label_version: ++counter,
-    });
+    const sampleId = await createSample(db, booking, { seq_no: ++counter });
     const file = await insert(db, 'file_object', {
       purpose: 'REPORT_ORIGINAL',
       bucket: 'demo',
@@ -469,7 +461,6 @@ export async function createReportVersion(
     });
     const event = await insert(db, 'custody_event', {
       ...booking.keys,
-      package_id: packageId,
       event_type: 'REPORT_BOUND',
     });
     submitted = {
@@ -477,7 +468,7 @@ export async function createReportVersion(
       issue_date: '2026-12-10',
       original_file_id: file,
       original_sha256: Buffer.from('original'),
-      bound_package_id: packageId,
+      bound_sample_id: sampleId,
       bind_event_id: event,
       submitted_at: new Date(),
       verification_code: randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase(),
@@ -488,7 +479,7 @@ export async function createReportVersion(
     ...booking.keys,
     report_id: reportId,
     version_no: 1,
-    maker_user_id: world.users.maker,
+    prepared_by_user_id: world.users.maker,
     ...submitted,
     ...options.values,
   });
@@ -506,7 +497,8 @@ export async function releaseValues(db: Db, world: World): Promise<Row> {
   });
   return {
     status: 'RELEASED',
-    checker_user_id: world.users.checker,
+    signed_by_user_id: world.users.checker,
+    review_checklist: { resultsMatchWorksheet: true },
     decided_at: new Date(),
     released_at: new Date(),
     stamped_file_id: stamped,

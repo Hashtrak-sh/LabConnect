@@ -1,6 +1,6 @@
 # Lab site settings: profile, receiving hours, closures, slot templates, slots, retention, scope
 # availability and proposals (API_CONTRACTS.md §6, FR-LAB-06, FR-LAB-07, FR-ONB-07, EC-04,
-# EC-13). `LAB_CHECKER` only (permission `lab_profile.manage`). `siteId` must be one of the
+# EC-13). `LAB_USER` only (permission `lab_profile.manage`). `siteId` must be one of the
 # sites the caller is assigned to (RR-3); any other site, of this or another organisation, is
 # 404. The organisation comes from the active membership, never from the request.
 # Each top-level key is one path item, referenced from openapi.yaml.
@@ -13,7 +13,7 @@ site:
     summary: Get a site's settings
     description: >-
       The lab's view of the site: the public profile plus the bookability state, the operational
-      fields the Checker edits and the lock version.
+      fields the lab user edits and the lock version.
     parameters:
       - $ref: '../components/parameters.yaml#/PathSiteId'
       - $ref: '../components/parameters.yaml#/ActiveMembership'
@@ -35,7 +35,7 @@ site:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -83,7 +83,7 @@ site:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -107,7 +107,7 @@ receiving-hours:
     description: >-
       Replaces the site's weekly receiving windows (FR-LAB-06). Windows of one weekday must not
       overlap, and each closes after it opens. Slots are generated only inside receiving hours
-      (EC-13); slots already generated are not changed, and the Checker closes any that no longer
+      (EC-13); slots already generated are not changed, and the lab user closes any that no longer
       fit (`PATCH /lab/sites/{siteId}/slots/{slotId}`).
     parameters:
       - $ref: '../components/parameters.yaml#/PathSiteId'
@@ -136,7 +136,7 @@ receiving-hours:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -183,7 +183,7 @@ closures:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -232,7 +232,7 @@ closures:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -279,7 +279,7 @@ closure:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no closure with this id at one of the caller's sites."
@@ -318,7 +318,7 @@ slot-templates:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -365,7 +365,7 @@ slot-templates:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites, or a template `id` not of this site."
@@ -436,7 +436,7 @@ slots:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -496,7 +496,7 @@ slot:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no slot with this id at one of the caller's sites."
@@ -540,7 +540,7 @@ retention-rules:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -586,7 +586,7 @@ retention-rules:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -638,7 +638,7 @@ scope-lines:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."
@@ -697,7 +697,7 @@ scope-line-availability:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no active scope line with this id at one of the caller's sites."
@@ -757,7 +757,7 @@ scope-line-price:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: no active scope line with this id at one of the caller's sites."
@@ -811,7 +811,7 @@ proposals:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: "`NOT_FOUND`: not one of the caller's sites."

@@ -143,11 +143,11 @@ describe('PermissionGuard', () => {
   });
 
   it('ANY: one of the listed permissions is enough', () => {
-    const route = requiringAny('booking.pay', 'booking.cancel');
+    const route = requiringAny('booking.pay', 'counter.respond');
     expect(codeOf(() => guard.canActivate(contextFor(route, actorOf('CUSTOMER_FINANCE'))))).toBe(
       'OK',
     );
-    expect(codeOf(() => guard.canActivate(contextFor(route, actorOf('LAB_MAKER'))))).toBe(
+    expect(codeOf(() => guard.canActivate(contextFor(route, actorOf('LAB_USER'))))).toBe(
       'FORBIDDEN',
     );
   });

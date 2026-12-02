@@ -189,7 +189,7 @@ claim-verify-otp:
     description: >-
       Verifies the OTP sent to the NABL-registered address. The claim moves from `PENDING_OTP`
       to `PENDING_REVIEW`; `PLATFORM_OPS` approves or rejects it (ADMIN_USER_FLOWS). On
-      approval the caller becomes the organisation's first `LAB_CHECKER`.
+      approval the caller becomes the organisation's first `LAB_USER`.
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - $ref: '../components/parameters.yaml#/IdempotencyKey'
@@ -357,7 +357,7 @@ onboarding:
     description: >-
       The checklist of FR-ONB-04 for each site the caller is assigned to, with the bookability
       flag and reasons (BR-001), the organisation's claim and KYC status, its KYC documents and
-      its bank accounts (masked). `LAB_CHECKER` only.
+      its bank accounts (masked). `LAB_USER` only.
     parameters:
       - $ref: '../components/parameters.yaml#/ActiveMembership'
       - $ref: '../components/parameters.yaml#/RequestId'
@@ -376,7 +376,7 @@ onboarding:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: `X-Active-Membership` is not an active membership of this user.'
@@ -422,7 +422,7 @@ kyc-upload-url:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: `X-Active-Membership` is not an active membership of this user.'
@@ -476,7 +476,7 @@ kyc-documents:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: >-
@@ -535,7 +535,7 @@ bank-accounts:
         $ref: '../components/responses.yaml#/Unauthenticated'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: >-
@@ -588,7 +588,7 @@ users:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: `X-Active-Membership` is not an active membership of this user.'
@@ -648,7 +648,7 @@ user:
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
-          `FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`, or the target is the
+          `FORBIDDEN`: the active membership is not a lab `LAB_USER`, or the target is the
           caller's own membership.
       '404':
         $ref: '../components/responses.yaml#/NotFound'
@@ -697,7 +697,7 @@ invitations:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: `X-Active-Membership` is not an active membership of this user.'
@@ -713,7 +713,7 @@ invitations:
     operationId: createLabInvitation
     tags:
       - Lab onboarding
-    summary: Invite a Maker or Checker
+    summary: Invite a lab user
     description: >-
       Emails an invitation to join the organisation with one lab role (RR-2) and the given sites,
       each of which must be one of the caller's sites (RR-3). The token goes to the address only
@@ -745,7 +745,7 @@ invitations:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: `X-Active-Membership` is not an active membership of this user.'
@@ -799,7 +799,7 @@ invitation:
         description: '`UNAUTHENTICATED`.'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
-        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_USER`.'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: no invitation of this organisation with this id.'

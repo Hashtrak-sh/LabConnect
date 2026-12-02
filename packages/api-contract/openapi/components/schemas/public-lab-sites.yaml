@@ -245,7 +245,7 @@ PublicScopeLine:
       $ref: './enums.yaml#/ScopeSiteType'
     temporarilyUnavailable:
       type: boolean
-      description: Set by the lab's Checker (FR-LAB-07). Such a line cannot be booked for now.
+      description: Set by the lab's user (FR-LAB-07). Such a line cannot be booked for now.
 
 PublicSiteScopeLine:
   type: object

@@ -1,573 +1,230 @@
-# Custody and receipt at the lab counter (API_CONTRACTS.md §7, QR_AND_VERIFICATION.md §3 and §4,
-# FILES_AND_REPORTS.md §1, SCHEMA_SPECIFICATION §8). Every response here is for the lab's Maker
-# and Checker of the booking's site. Nothing here is public, and no response carries a QR MAC, a
-# file or an object key.
-# Schemas that stand in for another module's resource carry the prefix `Custody`.
+# Dispatch and intake (API_CONTRACTS.md §7, specification F-02 to F-07 and G-01 to G-05,
+# FILES_AND_REPORTS.md §1). Nothing here is public, and no response carries a file or an object key.
 
-CustodyDeviceId:
+DispatchCreate:
+  type: object
+  description: >-
+    How the customer sends the sample (F-02, F-03). `confirmedSampleCount` and `confirmedBatchNo`
+    must equal the booking's. A courier dispatch needs `courierName` and `awbNo`.
+  required:
+    - mode
+    - dispatchedAt
+    - expectedArrival
+    - confirmedSampleCount
+    - confirmedBatchNo
+  additionalProperties: false
+  properties:
+    mode:
+      $ref: './enums.yaml#/DispatchMode'
+    courierName:
+      type:
+        - string
+        - 'null'
+      minLength: 1
+      maxLength: 120
+    awbNo:
+      type:
+        - string
+        - 'null'
+      minLength: 1
+      maxLength: 60
+      description: AWB or docket number.
+    dispatchedAt:
+      $ref: './common.yaml#/Timestamp'
+    expectedArrival:
+      $ref: './common.yaml#/Date'
+    confirmedSampleCount:
+      type: integer
+      minimum: 1
+      maximum: 50
+    confirmedBatchNo:
+      type: string
+      minLength: 1
+      maxLength: 100
+    photoFileId:
+      description: A `CLEAN` dispatch photo of this booking, if the customer took one.
+      oneOf:
+        - $ref: './common.yaml#/Uuid'
+        - type: 'null'
+
+Dispatch:
+  type: object
+  description: A dispatch as both parties read it. A correction is a new version (E30).
+  required:
+    - id
+    - versionNo
+    - mode
+    - courierName
+    - awbNo
+    - dispatchedAt
+    - expectedArrival
+    - confirmedSampleCount
+    - confirmedBatchNo
+    - photoFileId
+    - createdAt
+  additionalProperties: false
+  properties:
+    id:
+      $ref: './common.yaml#/Uuid'
+    versionNo:
+      type: integer
+      minimum: 1
+    mode:
+      $ref: './enums.yaml#/DispatchMode'
+    courierName:
+      type:
+        - string
+        - 'null'
+    awbNo:
+      type:
+        - string
+        - 'null'
+    dispatchedAt:
+      $ref: './common.yaml#/Timestamp'
+    expectedArrival:
+      $ref: './common.yaml#/Date'
+    confirmedSampleCount:
+      type: integer
+      minimum: 1
+    confirmedBatchNo:
+      type: string
+    photoFileId:
+      oneOf:
+        - $ref: './common.yaml#/Uuid'
+        - type: 'null'
+    createdAt:
+      $ref: './common.yaml#/Timestamp'
+
+LabSampleId:
   type: string
   minLength: 1
-  maxLength: 64
-  description: >-
-    A stable id the browser scanner generates once and keeps (`custody_event.device_id`). Together
-    with `clientSeq` it identifies one scan, so a scan that is sent twice is recorded once.
+  maxLength: 60
+  description: The lab's own identification of a sample (G-04).
   examples:
-    - dev-example-0001
+    - LAB-2026-0001
 
-CustodyClientSeq:
-  type: integer
-  format: int64
-  minimum: 0
-  description: >-
-    The device's monotonic scan counter (`custody_event.client_seq`). It never repeats on one
-    device. The server orders offline scans by it (EC-50).
-
-CustodyScanRequest:
+IntakeLabSampleId:
   type: object
-  description: >-
-    One counter scan (API_CONTRACTS §7.1): the QR text (`payload`), or the label's short code
-    (`shortCode`) when the QR cannot be read; exactly one of the two. `siteId` is the lab site
-    where the scan happens; it must be one of the caller's assigned sites.
   required:
-    - siteId
-    - deviceId
-    - clientRecordedAt
-    - clientSeq
+    - sampleId
+    - labSampleId
   additionalProperties: false
   properties:
-    payload:
-      $ref: './common.yaml#/QrPayload'
-    shortCode:
-      $ref: './common.yaml#/PackageShortCode'
-    siteId:
+    sampleId:
       $ref: './common.yaml#/Uuid'
-    deviceId:
-      $ref: '#/CustodyDeviceId'
-    clientRecordedAt:
-      description: The device clock when the code was read.
-      $ref: './common.yaml#/Timestamp'
-    clientSeq:
-      $ref: '#/CustodyClientSeq'
-  oneOf:
-    - required:
-        - payload
-      properties:
-        payload: true
-        shortCode: false
-    - required:
-        - shortCode
-      properties:
-        payload: false
-        shortCode: true
+    labSampleId:
+      $ref: '#/LabSampleId'
 
-CustodyBookingSummary:
+IntakeCreate:
   type: object
   description: >-
-    The booking a scanned code belongs to, as the lab's Maker may see it at the counter
-    (FR-LOG-06, FR-RPT-01). No price, payment or customer contact detail.
+    What the lab found and decided (G-01 to G-03). `ACCEPTED` needs the three-way match: the count,
+    the batch and every checklist item; anything else is 422 `INTAKE_MISMATCH`. The other outcomes
+    need `reason` and `deviationNotes`. At least one photo is required.
   required:
-    - id
-    - bookingNo
-    - status
-    - labSiteId
-    - dropDeadlineAt
-    - lockVersion
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    bookingNo:
-      $ref: './common.yaml#/BookingNo'
-    status:
-      $ref: './enums.yaml#/BookingStatus'
-    labSiteId:
-      $ref: './common.yaml#/Uuid'
-    dropDeadlineAt:
-      oneOf:
-        - $ref: './common.yaml#/Timestamp'
-        - type: 'null'
-    lockVersion:
-      $ref: './common.yaml#/LockVersion'
-      description: >-
-        The booking's version. Send it as `If-Match: "<lockVersion>"` when submitting the receipt.
-
-CustodyPackageSummary:
-  type: object
-  description: >-
-    One package label of the booking (`package`). `total` is the package count printed on the
-    label (`n/N`); `labelVersion` grows with each reprint.
-  required:
-    - id
-    - seqNo
-    - total
-    - labelVersion
-    - isTopUp
-    - status
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    seqNo:
-      type: integer
-      minimum: 1
-    total:
-      type: integer
-      minimum: 1
-    labelVersion:
-      type: integer
-      minimum: 1
-    isTopUp:
-      type: boolean
-      description: A top-up package issued after an insufficient quantity (EC-34).
-    status:
-      $ref: './enums.yaml#/PackageStatus'
-
-CustodyTrfLine:
-  type: object
-  description: >-
-    One booked test as frozen in the booking line snapshot: parameter, method and the sample
-    quantity the lab needs (`required_sample_qty` after an accepted counter-offer, otherwise the
-    snapshot quantity).
-  required:
-    - id
-    - lineNo
-    - parameter
-    - method
-    - sampleQty
-    - sampleUnit
-    - status
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    lineNo:
-      type: integer
-      minimum: 1
-    parameter:
-      $ref: './common.yaml#/CodeName'
-    method:
-      oneOf:
-        - $ref: './common.yaml#/CodeName'
-        - type: 'null'
-    sampleQty:
-      type: number
-      minimum: 0
-    sampleUnit:
-      $ref: './common.yaml#/CodeName'
-    status:
-      $ref: './enums.yaml#/BookingLineStatus'
-
-CustodyTrfSummary:
-  type: object
-  description: >-
-    What the Maker checks the sample against (FR-RPT-01): the item, the batch, whether a statement
-    of conformity was asked for, and the booked tests, from the current TRF version.
-  required:
-    - trfVersionNo
-    - itemName
-    - batchNo
-    - conformityRequired
-    - decisionRule
-    - lines
-  additionalProperties: false
-  properties:
-    trfVersionNo:
-      type: integer
-      minimum: 1
-    itemName:
-      type: string
-    batchNo:
-      type:
-        - string
-        - 'null'
-      maxLength: 100
-    conformityRequired:
-      type: boolean
-    decisionRule:
-      type:
-        - string
-        - 'null'
-    lines:
-      type: array
-      items:
-        $ref: '#/CustodyTrfLine'
-
-CustodyScanEvent:
-  type: object
-  description: >-
-    The custody event the scan wrote (append-only). Its `id` is what the receipt submission
-    references for each package.
-  required:
-    - id
-    - type
-    - serverReceivedAt
-    - clockSkewFlag
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    type:
-      $ref: './enums.yaml#/CustodyScanEventType'
-    serverReceivedAt:
-      $ref: './common.yaml#/Timestamp'
-    clockSkewFlag:
-      type: boolean
-      description: >-
-        `true` when the device time and the server time differ by more than 15 minutes (EC-50).
-        The scan is still recorded.
-
-CustodyScanResult:
-  type: object
-  description: >-
-    An accepted scan (API_CONTRACTS §7.1): the booking, the package (`null` for a booking QR), the
-    TRF summary, the expected package count and the packages already identified at the counter.
-    Refused scans are answered with an error, not with this object.
-  required:
-    - result
-    - scanEvent
-    - booking
-    - package
-    - trf
-    - expectedPackageCount
-    - scannedPackages
-  additionalProperties: false
-  properties:
-    result:
-      type: string
-      enum:
-        - ACCEPTED
-    scanEvent:
-      $ref: '#/CustodyScanEvent'
-    booking:
-      $ref: '#/CustodyBookingSummary'
-    package:
-      oneOf:
-        - $ref: '#/CustodyPackageSummary'
-        - type: 'null'
-    trf:
-      $ref: '#/CustodyTrfSummary'
-    expectedPackageCount:
-      type: integer
-      minimum: 1
-      description: The package count the customer declared (`booking.declared_package_count`).
-    scannedPackages:
-      type: array
-      description: >-
-        Sequence numbers of the booking's current packages that have an accepted scan or manual
-        lookup and are not yet part of a submitted receipt record, in ascending order.
-      items:
-        type: integer
-        minimum: 1
-
-CustodyScanBatchItem:
-  type: object
-  description: One queued offline scan. Exactly one of `payload` and `shortCode`.
-  required:
-    - clientRecordedAt
-    - clientSeq
-  additionalProperties: false
-  properties:
-    payload:
-      $ref: './common.yaml#/QrPayload'
-    shortCode:
-      $ref: './common.yaml#/PackageShortCode'
-    clientRecordedAt:
-      $ref: './common.yaml#/Timestamp'
-    clientSeq:
-      $ref: '#/CustodyClientSeq'
-  oneOf:
-    - required:
-        - payload
-      properties:
-        payload: true
-        shortCode: false
-    - required:
-        - shortCode
-      properties:
-        payload: false
-        shortCode: true
-
-CustodyScanBatchRequest:
-  type: object
-  description: >-
-    The offline queue of one device at one site (QR_AND_VERIFICATION §4, EC-50). The `clientSeq`
-    values are distinct.
-  required:
-    - siteId
-    - deviceId
-    - scans
-  additionalProperties: false
-  properties:
-    siteId:
-      $ref: './common.yaml#/Uuid'
-    deviceId:
-      $ref: '#/CustodyDeviceId'
-    scans:
-      type: array
-      minItems: 1
-      maxItems: 100
-      items:
-        $ref: '#/CustodyScanBatchItem'
-
-CustodyScanBatchError:
-  type: object
-  description: >-
-    Why one queued scan was refused, with the code and `meta` the single scan would have returned
-    (for example `QR_WRONG_SITE` with `meta.intendedSite`).
-  required:
-    - code
-    - detail
-    - meta
-  additionalProperties: false
-  properties:
-    code:
-      $ref: './errors.yaml#/ErrorCode'
-    detail:
-      type: string
-    meta:
-      type: object
-      additionalProperties: true
-
-CustodyScanBatchItemResult:
-  type: object
-  description: >-
-    The outcome of one queued scan: `result` when it was accepted, `error` when it was refused.
-    Offline scans are provisional until this outcome is known.
-  required:
-    - clientSeq
-    - result
-    - error
-  additionalProperties: false
-  properties:
-    clientSeq:
-      $ref: '#/CustodyClientSeq'
-    result:
-      oneOf:
-        - $ref: '#/CustodyScanResult'
-        - type: 'null'
-    error:
-      oneOf:
-        - $ref: '#/CustodyScanBatchError'
-        - type: 'null'
-
-CustodyScanBatchResult:
-  type: object
-  description: One outcome per queued scan, in ascending `clientSeq` order.
-  required:
-    - results
-  additionalProperties: false
-  properties:
-    results:
-      type: array
-      items:
-        $ref: '#/CustodyScanBatchItemResult'
-
-CustodyIntendedSite:
-  type: object
-  description: >-
-    The `meta.intendedSite` of `QR_WRONG_SITE` (ERROR_HANDLING §2, BR-043, EC-27): the public name
-    and address of the site the booking belongs to, and nothing else about the booking.
-  required:
-    - name
-    - addressLine
-    - city
-  additionalProperties: false
-  properties:
-    name:
-      type: string
-    addressLine:
-      type: string
-    city:
-      type: string
-
-ReceiptPackageInput:
-  type: object
-  description: >-
-    One package in the receipt, with the custody event that identified it at this site (a
-    `SCAN_ACCEPTED` or `MANUAL_LOOKUP` event of the scan endpoints).
-  required:
-    - packageId
-    - scanEventId
-  additionalProperties: false
-  properties:
-    packageId:
-      $ref: './common.yaml#/Uuid'
-    scanEventId:
-      $ref: './common.yaml#/Uuid'
-    condition:
-      description: The package's own condition, when it differs (SAMPLE_CONDITION taxonomy).
-      $ref: './common.yaml#/NodeCode'
-    notes:
-      type: string
-      maxLength: 2000
-
-ReceiptSubmit:
-  type: object
-  description: >-
-    The Maker's receipt record (FR-LOG-07, FR-RPT-02): time, count, condition, checks, photos and
-    discrepancy. `discrepancyNotes` is required when `discrepancyFlag` is true, and so is at least
-    one photo (EC-29). At least one photo is also required when a listed package was identified by
-    a manual lookup (QR_AND_VERIFICATION §3).
-  required:
+    - outcome
     - receivedAt
-    - actualPackageCount
-    - condition
-    - itemMatches
-    - batchMatches
-    - quantitySufficient
+    - actualSampleCount
     - sealIntact
-    - discrepancyFlag
-    - packages
+    - quantitySufficient
+    - containerCorrect
+    - labelLegible
+    - conditionOk
+    - photoFileIds
   additionalProperties: false
   properties:
+    outcome:
+      $ref: './enums.yaml#/IntakeRecordedOutcome'
     receivedAt:
       $ref: './common.yaml#/Timestamp'
-    actualPackageCount:
-      type: integer
-      minimum: 0
-      maximum: 50
-      description: How many packages were handed over, labelled or not.
-    condition:
-      description: Overall sample condition (SAMPLE_CONDITION taxonomy).
-      $ref: './common.yaml#/NodeCode'
-    itemMatches:
-      type: boolean
-    batchMatches:
-      type: boolean
-    quantitySufficient:
-      type: boolean
-    sealIntact:
-      type: boolean
+    slipRefSeen:
+      description: The booking number or sample reference read off the slip.
+      type:
+        - string
+        - 'null'
+      maxLength: 40
     observedBatchNo:
       type:
         - string
         - 'null'
       maxLength: 100
-    discrepancyFlag:
+    actualSampleCount:
+      type: integer
+      minimum: 0
+      maximum: 50
+    sealIntact:
       type: boolean
-    discrepancyNotes:
-      type: string
-      minLength: 1
-      maxLength: 4000
-    packages:
-      type: array
-      minItems: 1
-      maxItems: 50
-      items:
-        $ref: '#/ReceiptPackageInput'
-    photoFileIds:
-      type: array
-      maxItems: 10
-      uniqueItems: true
-      description: '`CLEAN` files uploaded through the receipt photo upload URL of this booking.'
-      items:
-        $ref: './common.yaml#/Uuid'
-  # The discrepancy rule of the description, as a JSON Schema conditional. The `properties`
-  # entries add to the schemas above. The manual-lookup rule needs the scan events, so the server
-  # checks it.
-  if:
-    properties:
-      discrepancyFlag:
-        const: true
-  then:
-    required:
-      - discrepancyNotes
-      - photoFileIds
-    properties:
-      discrepancyNotes: true
-      photoFileIds:
-        minItems: 1
-
-ReceiptPackage:
-  type: object
-  required:
-    - packageId
-    - seqNo
-    - labelVersion
-    - scanEventId
-    - scannedAt
-    - condition
-    - notes
-  additionalProperties: false
-  properties:
-    packageId:
-      $ref: './common.yaml#/Uuid'
-    seqNo:
-      type: integer
-      minimum: 1
-    labelVersion:
-      type: integer
-      minimum: 1
-    scanEventId:
-      $ref: './common.yaml#/Uuid'
-    scannedAt:
-      $ref: './common.yaml#/Timestamp'
-    condition:
+    quantitySufficient:
+      type: boolean
+    containerCorrect:
+      type: boolean
+    labelLegible:
+      type: boolean
+    conditionOk:
+      type: boolean
+    temperatureReading:
+      type:
+        - string
+        - 'null'
+      maxLength: 40
+    reason:
+      description: A HOLD_REASON node code.
       oneOf:
         - $ref: './common.yaml#/NodeCode'
         - type: 'null'
-    notes:
+    deviationNotes:
       type:
         - string
         - 'null'
-
-ReceiptHoldCase:
-  type: object
-  description: >-
-    The hold opened by a confirmed discrepancy (T-15): the reason, and when the customer's decision
-    is due (24 h, BR-046). A subset of `BookingHoldCase` (the customer's view of the same
-    `hold_case`), with identical fields.
-  required:
-    - id
-    - reason
-    - details
-    - dueAt
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    reason:
-      description: A node of the HOLD_REASON taxonomy.
-      $ref: './common.yaml#/CodeName'
-    details:
+      maxLength: 2000
+    photoFileIds:
+      type: array
+      minItems: 1
+      maxItems: 10
+      uniqueItems: true
+      items:
+        $ref: './common.yaml#/Uuid'
+    labSampleIds:
+      description: The lab's own ids. A sample left out gets a generated one.
+      type: array
+      maxItems: 50
+      items:
+        $ref: '#/IntakeLabSampleId'
+    clientRequestId:
+      description: Set by the device so an intake saved offline is recorded once (E31).
       type:
         - string
         - 'null'
-    dueAt:
-      $ref: './common.yaml#/Timestamp'
+      maxLength: 64
 
-ReceiptRecord:
+Intake:
   type: object
   description: >-
-    A receipt record as the lab sees it (SCHEMA_SPECIFICATION §8.4). `decision` is `null` while it
-    waits for a Checker; once decided the record is immutable, and a replacement after a hold is a
-    new record with the next `versionNo`. `checkerUserId` is never `makerUserId` (CD-23).
+    An intake as both parties read it. While `outcome` is `AWAITING_CONSENT` the customer answers by
+    `consentDueAt`; without an answer it is escalated to Ops and never cancelled automatically (BR-047).
   required:
     - id
     - bookingId
     - versionNo
     - receivedAt
-    - declaredPackageCount
-    - actualPackageCount
-    - condition
-    - itemMatches
-    - batchMatches
-    - quantitySufficient
-    - sealIntact
+    - slipRefSeen
     - observedBatchNo
-    - discrepancyFlag
-    - discrepancyNotes
-    - packages
+    - actualSampleCount
+    - sealIntact
+    - quantitySufficient
+    - containerCorrect
+    - labelLegible
+    - conditionOk
+    - temperatureReading
+    - outcome
+    - reason
+    - deviationNotes
+    - consentDueAt
+    - consentDecision
+    - consentAt
+    - escalatedAt
     - photoFileIds
-    - makerUserId
-    - submittedAt
-    - checkerUserId
-    - decision
-    - decisionNotes
-    - decidedAt
-    - labSampleId
-    - holdCase
-    - lockVersion
+    - createdAt
   additionalProperties: false
   properties:
     id:
@@ -579,210 +236,92 @@ ReceiptRecord:
       minimum: 1
     receivedAt:
       $ref: './common.yaml#/Timestamp'
-    declaredPackageCount:
-      type: integer
-      minimum: 1
-    actualPackageCount:
-      type: integer
-      minimum: 0
-    condition:
-      $ref: './common.yaml#/NodeCode'
-    itemMatches:
-      type: boolean
-    batchMatches:
-      type: boolean
-    quantitySufficient:
-      type: boolean
-    sealIntact:
-      type: boolean
+    slipRefSeen:
+      type:
+        - string
+        - 'null'
     observedBatchNo:
       type:
         - string
         - 'null'
-    discrepancyFlag:
+    actualSampleCount:
+      type: integer
+      minimum: 0
+    sealIntact:
       type: boolean
-    discrepancyNotes:
+    quantitySufficient:
+      type: boolean
+    containerCorrect:
+      type: boolean
+    labelLegible:
+      type: boolean
+    conditionOk:
+      type: boolean
+    temperatureReading:
       type:
         - string
         - 'null'
-    packages:
-      type: array
-      items:
-        $ref: '#/ReceiptPackage'
+    outcome:
+      $ref: './enums.yaml#/IntakeOutcome'
+    reason:
+      description: A node of the HOLD_REASON taxonomy.
+      oneOf:
+        - $ref: './common.yaml#/CodeName'
+        - type: 'null'
+    deviationNotes:
+      type:
+        - string
+        - 'null'
+    consentDueAt:
+      oneOf:
+        - $ref: './common.yaml#/Timestamp'
+        - type: 'null'
+    consentDecision:
+      oneOf:
+        - $ref: './enums.yaml#/HoldDecision'
+        - type: 'null'
+    consentAt:
+      oneOf:
+        - $ref: './common.yaml#/Timestamp'
+        - type: 'null'
+    escalatedAt:
+      oneOf:
+        - $ref: './common.yaml#/Timestamp'
+        - type: 'null'
     photoFileIds:
       type: array
       items:
         $ref: './common.yaml#/Uuid'
-    makerUserId:
-      $ref: './common.yaml#/Uuid'
-    submittedAt:
+    createdAt:
       $ref: './common.yaml#/Timestamp'
-    checkerUserId:
-      oneOf:
-        - $ref: './common.yaml#/Uuid'
-        - type: 'null'
-    decision:
-      oneOf:
-        - $ref: './enums.yaml#/ReceiptDecision'
-        - type: 'null'
-    decisionNotes:
-      type:
-        - string
-        - 'null'
-    decidedAt:
-      oneOf:
-        - $ref: './common.yaml#/Timestamp'
-        - type: 'null'
-    labSampleId:
-      description: Set when the decision is `APPROVED` or `HOLD_CONFIRMED`.
-      type:
-        - string
-        - 'null'
-      maxLength: 60
-    holdCase:
-      description: The hold opened by this record, when the decision is `HOLD_CONFIRMED`.
-      oneOf:
-        - $ref: '#/ReceiptHoldCase'
-        - type: 'null'
-    lockVersion:
-      $ref: './common.yaml#/LockVersion'
-      description: Send it as `If-Match` with the Checker's decision.
 
-ReceiptRecordList:
+IntakeList:
   type: object
-  description: >-
-    The receipt records of one booking, newest version first (`listBookingReceipts`). Not paged:
-    a booking has one record, and one more per replacement.
   required:
-    - records
+    - intakes
   additionalProperties: false
   properties:
-    records:
+    intakes:
       type: array
       items:
-        $ref: '#/ReceiptRecord'
+        $ref: '#/Intake'
 
-LabSampleId:
-  type: string
-  minLength: 1
-  maxLength: 60
-  description: The lab's own sample id (`receipt_record.lab_sample_id`, `package.lab_sample_id`).
-  examples:
-    - S-EXAMPLE-0001
-
-ReceiptApprove:
+IntakeConsentRequest:
   type: object
-  description: Approval of a receipt record (T-14). The lab sample id is required.
+  description: >-
+    `PROCEED` (T-16), `REPLACE` (T-17: the customer sends another sample) or `CANCEL` (T-27, which
+    needs `reasonCode`).
   required:
-    - labSampleId
+    - decision
   additionalProperties: false
   properties:
-    labSampleId:
-      $ref: '#/LabSampleId'
+    decision:
+      $ref: './enums.yaml#/HoldDecision'
+    reasonCode:
+      description: >-
+        Required for `CANCEL` and refused with any other decision (422 `VALIDATION_FAILED`). A
+        node code of the CANCELLATION_REASON taxonomy.
+      $ref: './common.yaml#/NodeCode'
     notes:
       type: string
-      maxLength: 4000
-
-ReceiptConfirmDiscrepancy:
-  type: object
-  description: >-
-    Confirmation of a discrepancy (T-15): the reason (HOLD_REASON taxonomy) is required. The lab
-    sample id is required too, because a held sample the customer lets proceed is received under
-    it (T-16).
-  required:
-    - reason
-    - labSampleId
-  additionalProperties: false
-  properties:
-    reason:
-      $ref: './common.yaml#/NodeCode'
-    details:
-      type: string
-      maxLength: 4000
-    labSampleId:
-      $ref: '#/LabSampleId'
-
-ReceiptRejectUnfit:
-  type: object
-  description: Rejection of the sample as unfit for testing (T-28, EC-35). The reason is required.
-  required:
-    - reason
-  additionalProperties: false
-  properties:
-    reason:
-      type: string
-      minLength: 1
-      maxLength: 4000
-
-LabelReprintRequestStatus:
-  type: string
-  description: >-
-    `PENDING` until a Checker approves it, then `APPROVED`. API_CONTRACTS §7 has no endpoint to
-    decline or withdraw a request.
-  enum:
-    - PENDING
-    - APPROVED
-
-LabelReprintRequestCreate:
-  type: object
-  description: A Maker's request to void a package label and issue a new label version (EC-26).
-  required:
-    - reason
-  additionalProperties: false
-  properties:
-    reason:
-      type: string
-      minLength: 1
       maxLength: 2000
-
-LabelReprintRequest:
-  type: object
-  description: >-
-    A lab request to reprint one package label (EC-26, FR-LOG-09). On approval the old label
-    version is `VOIDED` (a later scan of it returns `PACKAGE_VOIDED`) and `newPackage` is the new
-    `ISSUED` label version with a new short code, printable through the booking's labels.
-    `approvedByUserId` is never `requestedByUserId` (C-03).
-  required:
-    - id
-    - bookingId
-    - package
-    - reason
-    - status
-    - requestedByUserId
-    - requestedAt
-    - approvedByUserId
-    - approvedAt
-    - newPackage
-    - lockVersion
-  additionalProperties: false
-  properties:
-    id:
-      $ref: './common.yaml#/Uuid'
-    bookingId:
-      $ref: './common.yaml#/Uuid'
-    package:
-      description: The label the request is about, as it is now.
-      $ref: '#/CustodyPackageSummary'
-    reason:
-      type: string
-    status:
-      $ref: '#/LabelReprintRequestStatus'
-    requestedByUserId:
-      $ref: './common.yaml#/Uuid'
-    requestedAt:
-      $ref: './common.yaml#/Timestamp'
-    approvedByUserId:
-      oneOf:
-        - $ref: './common.yaml#/Uuid'
-        - type: 'null'
-    approvedAt:
-      oneOf:
-        - $ref: './common.yaml#/Timestamp'
-        - type: 'null'
-    newPackage:
-      oneOf:
-        - $ref: '#/CustodyPackageSummary'
-        - type: 'null'
-    lockVersion:
-      $ref: './common.yaml#/LockVersion'
-      description: Send it as `If-Match` with the approval.

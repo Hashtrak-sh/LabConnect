@@ -235,3 +235,131 @@ model CustodyEventPhoto {
   @@unique([custodyEventId, fileId])
   @@map("custody_event_photo")
 }
+
+model Sample {
+  id String @id @db.Uuid
+  bookingId String @map("booking_id") @db.Uuid
+  customerOrgId String @map("customer_org_id") @db.Uuid
+  labOrgId String @map("lab_org_id") @db.Uuid
+  seqNo Int @map("seq_no")
+  sampleRef String @map("sample_ref") @db.VarChar(40)
+  itemName String @map("item_name") @db.VarChar(200)
+  materialGrade String? @map("material_grade") @db.VarChar(100)
+  batchNo String @map("batch_no") @db.VarChar(100)
+  quantityText String @map("quantity_text") @db.VarChar(100)
+  container String? @db.VarChar(200)
+  hazardClass HazardClass @map("hazard_class")
+  retentionPreference RetentionPreference @default(DISPOSE) @map("retention_preference")
+  labSampleId String? @map("lab_sample_id") @db.VarChar(60)
+  condition String? @db.VarChar(500)
+  status SampleStatus @default(EXPECTED)
+  receivedAt DateTime? @map("received_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+  lockVersion Int @default(0) @map("lock_version")
+
+  createdByUser AppUser? @relation("sample_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  booking Booking @relation("sample_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
+  sampleLabIds SampleLabId[] @relation("sample_lab_id_sample_id")
+  reportVersions ReportVersion[] @relation("report_version_bound_sample_id_booking_id")
+
+  @@unique([bookingId, seqNo])
+  @@unique([sampleRef])
+  @@unique([id, bookingId])
+  @@map("sample")
+}
+
+model Dispatch {
+  id String @id @db.Uuid
+  bookingId String @map("booking_id") @db.Uuid
+  customerOrgId String @map("customer_org_id") @db.Uuid
+  labOrgId String @map("lab_org_id") @db.Uuid
+  versionNo Int @map("version_no")
+  mode DispatchMode
+  courierName String? @map("courier_name") @db.VarChar(120)
+  awbNo String? @map("awb_no") @db.VarChar(60)
+  dispatchedAt DateTime @map("dispatched_at") @db.Timestamptz(6)
+  expectedArrival DateTime @map("expected_arrival") @db.Date
+  confirmedSampleCount Int @map("confirmed_sample_count")
+  confirmedBatchNo String @map("confirmed_batch_no") @db.VarChar(100)
+  photoFileId String? @map("photo_file_id") @db.Uuid
+  recordedByUserId String @map("recorded_by_user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+
+  photoFile FileObject? @relation("dispatch_photo_file_id", fields: [photoFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recordedByUser AppUser @relation("dispatch_recorded_by_user_id", fields: [recordedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("dispatch_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  booking Booking @relation("dispatch_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([bookingId, versionNo])
+  @@map("dispatch")
+}
+
+model Intake {
+  id String @id @db.Uuid
+  bookingId String @map("booking_id") @db.Uuid
+  customerOrgId String @map("customer_org_id") @db.Uuid
+  labOrgId String @map("lab_org_id") @db.Uuid
+  versionNo Int @map("version_no")
+  receivedAt DateTime @map("received_at") @db.Timestamptz(6)
+  receivedByUserId String @map("received_by_user_id") @db.Uuid
+  slipRefSeen String? @map("slip_ref_seen") @db.VarChar(40)
+  observedBatchNo String? @map("observed_batch_no") @db.VarChar(100)
+  actualSampleCount Int @map("actual_sample_count")
+  sealIntact Boolean @map("seal_intact")
+  quantitySufficient Boolean @map("quantity_sufficient")
+  containerCorrect Boolean @map("container_correct")
+  labelLegible Boolean @map("label_legible")
+  conditionOk Boolean @map("condition_ok")
+  temperatureReading String? @map("temperature_reading") @db.VarChar(40)
+  outcome IntakeOutcome
+  reasonNodeId String? @map("reason_node_id") @db.Uuid
+  deviationNotes String? @map("deviation_notes")
+  consentDueAt DateTime? @map("consent_due_at") @db.Timestamptz(6)
+  consentDecision HoldDecision? @map("consent_decision")
+  consentByUserId String? @map("consent_by_user_id") @db.Uuid
+  consentAt DateTime? @map("consent_at") @db.Timestamptz(6)
+  escalatedAt DateTime? @map("escalated_at") @db.Timestamptz(6)
+  opsConfirmedByUserId String? @map("ops_confirmed_by_user_id") @db.Uuid
+  clientRequestId String? @map("client_request_id") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+  lockVersion Int @default(0) @map("lock_version")
+
+  receivedByUser AppUser @relation("intake_received_by_user_id", fields: [receivedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  consentByUser AppUser? @relation("intake_consent_by_user_id", fields: [consentByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  opsConfirmedByUser AppUser? @relation("intake_ops_confirmed_by_user_id", fields: [opsConfirmedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reasonNode MdNode? @relation("intake_reason_node_id", fields: [reasonNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("intake_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  booking Booking @relation("intake_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([bookingId, versionNo])
+  @@unique([bookingId, clientRequestId])
+  @@unique([bookingId], map: "uq_intake_awaiting_consent", where: raw("((outcome = 'AWAITING_CONSENT'::intake_outcome) AND (consent_decision IS NULL))"))
+  @@map("intake")
+}
+
+model SampleLabId {
+  id String @id @db.Uuid
+  bookingId String @map("booking_id") @db.Uuid
+  customerOrgId String @map("customer_org_id") @db.Uuid
+  labOrgId String @map("lab_org_id") @db.Uuid
+  sampleId String @map("sample_id") @db.Uuid
+  versionNo Int @map("version_no")
+  labSampleId String @map("lab_sample_id") @db.VarChar(60)
+  reason String?
+  assignedByUserId String @map("assigned_by_user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+
+  sample Sample @relation("sample_lab_id_sample_id", fields: [sampleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignedByUser AppUser @relation("sample_lab_id_assigned_by_user_id", fields: [assignedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("sample_lab_id_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  booking Booking @relation("sample_lab_id_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([sampleId, versionNo])
+  @@map("sample_lab_id")
+}

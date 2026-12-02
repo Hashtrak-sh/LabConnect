@@ -293,7 +293,7 @@ describe('lab claim: the letterhead route', () => {
       const { lab, who, claimId } = await openClaim();
       const ticket = await upload(who, claimId);
       const member = await w.claimant('later-member');
-      await w.owner((tx) => w.addMember(tx, member.id, lab.organisationId, 'LAB_CHECKER'));
+      await w.owner((tx) => w.addMember(tx, member.id, lab.organisationId, 'LAB_USER'));
       const customer = await w.claimant('someone-else');
 
       const readAs = (orgId: string, userId: string) =>

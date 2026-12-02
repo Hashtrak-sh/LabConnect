@@ -20,13 +20,15 @@ describe('handleNotificationEvent', () => {
 
     const result = await handleNotificationEvent(t.deps(), event);
 
-    // Customer (requester): confirmation I,E. Makers of the site: new request I. Checker: Decide I,E (action).
+    // Customer (requester): confirmation I,E. Every lab user of the site: Decide I,E (action).
     expect(t.summary(await t.rowsOf(event.id))).toEqual(
       [
         t.key(a.requester, 'IN_APP', 'SENT'),
         t.key(a.requester, 'EMAIL', 'QUEUED'),
         t.key(lab.maker, 'IN_APP', 'SENT'),
+        t.key(lab.maker, 'EMAIL', 'QUEUED'),
         t.key(siteMaker.userId, 'IN_APP', 'SENT'),
+        t.key(siteMaker.userId, 'EMAIL', 'QUEUED'),
         t.key(lab.checker, 'IN_APP', 'SENT'),
         t.key(lab.checker, 'EMAIL', 'QUEUED'),
       ].sort(),
@@ -35,7 +37,7 @@ describe('handleNotificationEvent', () => {
       status: 'processed',
       recipients: 4,
       inApp: 4,
-      emailQueued: 2,
+      emailQueued: 4,
       suppressed: 0,
     });
 
@@ -99,8 +101,8 @@ describe('handleNotificationEvent', () => {
         email: `other.checker.${uuidv7().slice(-8)}@example.test`,
         fullName: 'Other Checker',
       });
-      await addMember(tx, maker, organisationId, 'LAB_MAKER');
-      await addMember(tx, checker, organisationId, 'LAB_CHECKER');
+      await addMember(tx, maker, organisationId, 'LAB_USER');
+      await addMember(tx, checker, organisationId, 'LAB_USER');
       return { maker, checker };
     });
 
@@ -152,8 +154,8 @@ describe('handleNotificationEvent', () => {
         fullName: 'Revoked Checker',
       });
       const first = lab.siteIds[0];
-      await addMember(tx, disabled, lab.organisationId, 'LAB_CHECKER', [first]);
-      const membership = await addMember(tx, revoked, lab.organisationId, 'LAB_CHECKER', [first]);
+      await addMember(tx, disabled, lab.organisationId, 'LAB_USER', [first]);
+      const membership = await addMember(tx, revoked, lab.organisationId, 'LAB_USER', [first]);
       await tx.appUser.update({ where: { id: disabled }, data: { status: 'DISABLED' } });
       await tx.membershipRole.updateMany({
         where: { membershipId: membership },
@@ -293,25 +295,21 @@ describe('handleNotificationEvent', () => {
         { eventCode: 'booking.requested', channel: 'EMAIL', muted: true },
         { eventCode: 'booking.requested', channel: 'IN_APP', muted: true },
       ]);
-      await preferences(lab.maker, [
-        { eventCode: 'booking.requested', channel: 'IN_APP', muted: true },
-      ]);
 
       const event = t.event('booking.requested', t.booking());
       const result = await handleNotificationEvent(t.deps(), event);
       const rows = await t.rowsOf(event.id);
 
-      // Optional for the customer: both channels suppressed. Action-required for the Checker: delivered.
+      // Optional for the customer: both channels suppressed. Action-required for the lab: delivered.
       expect(t.summary(rows)).toEqual(
         expect.arrayContaining([
           t.key(a.requester, 'IN_APP', 'SUPPRESSED'),
           t.key(a.requester, 'EMAIL', 'SUPPRESSED'),
-          t.key(lab.maker, 'IN_APP', 'SUPPRESSED'),
           t.key(lab.checker, 'IN_APP', 'SENT'),
           t.key(lab.checker, 'EMAIL', 'QUEUED'),
         ]),
       );
-      expect(result).toMatchObject({ suppressed: 3 });
+      expect(result).toMatchObject({ suppressed: 2 });
       // A suppressed row keeps no payload.
       expect(
         rows

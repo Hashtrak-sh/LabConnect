@@ -26,6 +26,7 @@ const off: PlatformJobsConfig = {
 
 /** Every timer type `createBookingTimerHandlers` handles when it is given the payments check. */
 const BOOKING_TIMER_TYPES = [
+  'ARRIVAL_WATCH',
   'COUNTER_RESPONSE_DUE',
   'DISPUTE_WINDOW_END',
   'DROP_DEADLINE',
@@ -34,10 +35,8 @@ const BOOKING_TIMER_TYPES = [
   'LAB_DECISION_DUE',
   'LAB_DECISION_REMINDER_50',
   'LAB_DECISION_REMINDER_90',
-  'NO_SHOW_DUE',
   'PAYMENT_DUE',
   'PAYMENT_REMINDER',
-  'RECEIPT_APPROVAL_REMINDER',
   'REPORT_APPROVAL_REMINDER',
 ];
 

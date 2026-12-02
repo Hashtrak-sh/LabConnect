@@ -7,7 +7,6 @@ import {
   getBookingDetail,
   listBookingPaymentAttempts,
   PaymentsRuntime,
-  requesterCanPay,
   TenantScope,
 } from '@labconnect/core';
 import type { Prisma } from '@labconnect/database';
@@ -49,26 +48,14 @@ export class PaymentsService {
   ) {}
 
   /**
-   * Who may pay (the `Pay` row, ROLES_AND_PERMISSIONS §2): `CUSTOMER_ADMIN`, `CUSTOMER_FINANCE`,
-   * and a `CUSTOMER_REQUESTER` on their own booking when `requester_can_pay` is on. Ops never
-   * (note 1). Checked in the caller's transaction after the booking read.
+   * Who may pay (the `Pay` row, ROLES_AND_PERMISSIONS §2): `CUSTOMER_ADMIN` and
+   * `CUSTOMER_FINANCE`. Ops never (note 1). Checked after the booking read.
    */
-  private async assertMayPay(
-    tx: Prisma.TransactionClient,
-    actor: CurrentActor,
-    booking: { customerOrgId: string; requesterUserId: string },
-  ): Promise<void> {
+  private assertMayPay(actor: CurrentActor): void {
     if (actor.orgType !== 'CUSTOMER') {
       throw new DomainError('FORBIDDEN', { detail: 'Only the customer pays for a booking.' });
     }
     if (actor.roles.includes('CUSTOMER_ADMIN') || actor.roles.includes('CUSTOMER_FINANCE')) return;
-    if (
-      actor.roles.includes('CUSTOMER_REQUESTER') &&
-      booking.requesterUserId === actor.userId &&
-      (await requesterCanPay(tx, booking.customerOrgId))
-    ) {
-      return;
-    }
     throw new DomainError('FORBIDDEN', {
       detail: 'Your role may not pay for this booking.',
     });
@@ -85,11 +72,8 @@ export class PaymentsService {
     }
     const service = this.payments.service;
     const created = await this.scope.run(actor, async (tx) => {
-      const detail = await getBookingDetail(tx, actor, bookingId);
-      await this.assertMayPay(tx, actor, {
-        customerOrgId: detail.refs.customerOrgId,
-        requesterUserId: detail.customer?.requester.userId ?? '',
-      });
+      await getBookingDetail(tx, actor, bookingId);
+      this.assertMayPay(actor);
       const user = await tx.appUser.findFirst({
         where: { id: actor.userId },
         select: { fullName: true, email: true, phoneE164: true },
@@ -141,7 +125,7 @@ export class PaymentsService {
 
   /**
    * `listPaymentOrders`: the customer organisation (a requester for their own bookings), a
-   * `LAB_CHECKER` of the site, `PLATFORM_OPS` and `PLATFORM_FINANCE`.
+   * `LAB_USER` of the site, `PLATFORM_OPS` and `PLATFORM_FINANCE`.
    */
   async list(
     actor: CurrentActor,
@@ -165,7 +149,7 @@ export class PaymentsService {
       const allowed =
         (actor.orgType === 'CUSTOMER' &&
           CUSTOMER_VIEW_ROLES.some((r) => actor.roles.includes(r))) ||
-        (actor.orgType === 'LAB' && actor.roles.includes('LAB_CHECKER'));
+        (actor.orgType === 'LAB' && actor.roles.includes('LAB_USER'));
       if (!allowed) {
         throw new DomainError('FORBIDDEN', { detail: 'Your role may not see payments.' });
       }
@@ -219,7 +203,7 @@ export class PaymentsService {
     const found = await this.scope.run(actor, async (tx) => {
       const attempt = await findCustomerPaymentAttempt(tx, orderId);
       if (!attempt || attempt.initiatedByUserId !== actor.userId) return null;
-      await this.assertMayPay(tx, actor, attempt);
+      this.assertMayPay(actor);
       return attempt;
     });
     if (!found) throw new DomainError('NOT_FOUND');

@@ -86,7 +86,7 @@ describe('declaration rules over fixture routes', () => {
     });
     expect(bad.find((r) => r.handler === 'forgotten')?.category).toBe('undeclared');
     const publish = good.find((r) => r.handler === 'publish');
-    expect(publish?.requirement).toEqual({ mode: 'ALL', codes: ['report.publish'] });
+    expect(publish?.requirement).toEqual({ mode: 'ALL', codes: ['report.release'] });
     console.info(`Fixture routes: ${summariseRoutes([...good, ...bad])}`);
   });
 

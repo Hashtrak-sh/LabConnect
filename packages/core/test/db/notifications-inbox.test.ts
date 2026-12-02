@@ -135,7 +135,7 @@ describe('NotificationInbox', () => {
 
   it('marks a notification read once, and filters the unread', async () => {
     const { a } = t.world();
-    const eventId = await notify('booking.no_show');
+    const eventId = await notify('booking.expired');
     const id = await idOf(eventId, a.requester);
     const before = await asUser(a.requester, (inbox) =>
       inbox.list(a.organisationId, { unread: true }),

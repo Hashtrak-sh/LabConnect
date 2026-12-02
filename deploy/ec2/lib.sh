@@ -92,14 +92,10 @@ validate_env() {
   [[ -z "$code" || "$code" =~ ^[0-9]{6}$ ]] || die "DEMO_OTP_CODE must be exactly six digits (or absent)."
   add_storage_secrets
   local key value
-  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET QR_SIGNING_LOCAL_KEY GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN FILES_S3_SECRET_KEY; do
+  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN FILES_S3_SECRET_KEY; do
     value=$(envval "$key")
-    [[ -n "$value" ]] || die "$key is empty in .env.$([[ "$key" == QR_SIGNING_LOCAL_KEY ]] && echo " Add a line QR_SIGNING_LOCAL_KEY=<output of: openssl rand -hex 32> (the API and the worker sign QR codes with it).")"
+    [[ -n "$value" ]] || die "$key is empty in .env."
   done
-  # The local QR signer refuses a key shorter than 32 characters (packages/core/src/custody/qr.ts);
-  # without this check a short key would pass here and fail at the first payment.
-  value=$(envval QR_SIGNING_LOCAL_KEY)
-  [[ ${#value} -ge 32 ]] || die "QR_SIGNING_LOCAL_KEY is too short (32 or more characters). Replace it with the output of: openssl rand -hex 32"
   # Garage refuses other formats: the RPC secret is 32 bytes in hex, a key id is GK and 24 hex digits.
   [[ "$(envval GARAGE_RPC_SECRET)" =~ ^[0-9a-f]{64}$ ]] || die "GARAGE_RPC_SECRET must be 64 hex digits (openssl rand -hex 32)."
   [[ "$(envval FILES_S3_ACCESS_KEY_ID)" =~ ^GK[0-9a-f]{24}$ ]] || die "FILES_S3_ACCESS_KEY_ID must be GK and 24 hex digits (GK\$(openssl rand -hex 12))."

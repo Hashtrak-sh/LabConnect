@@ -128,7 +128,6 @@ code. Most moves need an IAM role on the instance (OQ-269).
 | `elasticmq` | SQS (`Messaging` stack) | The worker's `QUEUE_URL_*` become the SQS URLs; drop `AWS_ENDPOINT_URL` and the placeholder access key (the instance role gives credentials) |
 | `storage` (Garage) and the fake scanner | S3 and GuardDuty Malware Protection for S3 | `FILES_BUCKET` the real bucket; drop `FILES_S3_ENDPOINT`, `FILES_S3_PUBLIC_ENDPOINT`, `FILES_S3_FORCE_PATH_STYLE`, `FILES_S3_SSE_KMS` and the access key; `FILES_SCANNER=guardduty`, drop `FILES_DEV_AUTO_SCAN`; remove the Caddy route. Files are copied or re-uploaded |
 | Mailpit (SMTP) | SES | `EMAIL_TRANSPORT=ses`, `SES_FROM_ADDRESS`, `SES_CONFIGURATION_SET`; SES out of the sandbox |
-| `QR_SIGNING_LOCAL_KEY` | KMS `GenerateMac` | A KMS signer behind `QrMacSigner` (to be built, OQ-274); old QR codes verify only while the local key is kept |
 | `postgres` container | RDS | Connection strings; the data is reseeded or copied |
 | `.env` | Secrets Manager | The same names, injected by ECS |
 | Caddy and the Elastic IP | Load balancer, ACM, WAF | DNS moves to the load balancer |

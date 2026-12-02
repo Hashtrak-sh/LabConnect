@@ -58,8 +58,8 @@ export async function claimRoleUsers(
       'CUSTOMER_FINANCE',
       await person(customer.finance, 'CUSTOMER_FINANCE', customer.organisationId),
     ],
-    ['LAB_CHECKER', await person(lab.fixture.checkers[0], 'LAB_CHECKER', lab.organisationId)],
-    ['LAB_MAKER', await person(lab.fixture.makers[0], 'LAB_MAKER', lab.organisationId)],
+    ['LAB_USER', await person(lab.fixture.users[1], 'LAB_USER', lab.organisationId)],
+    ['LAB_USER', await person(lab.fixture.users[0], 'LAB_USER', lab.organisationId)],
   ]);
   return {
     byRole(role) {
@@ -67,7 +67,7 @@ export async function claimRoleUsers(
       if (!found) throw new Error(`no user for ${role}`);
       return found;
     },
-    otherLabChecker: await person(other.fixture.checkers[0], 'LAB_CHECKER', other.organisationId),
+    otherLabChecker: await person(other.fixture.users[1], 'LAB_USER', other.organisationId),
     labOrganisationId: lab.organisationId,
     otherLabOrganisationId: other.organisationId,
     labSiteIds: lab.fixture.sites.map((site) => site.id),

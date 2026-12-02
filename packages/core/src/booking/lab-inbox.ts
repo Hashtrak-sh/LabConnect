@@ -26,8 +26,6 @@ export interface LabInboxInput {
   limit?: number | undefined;
 }
 
-export type LabInboxPendingApproval = 'RECEIPT' | 'REPORT';
-
 export interface LabInboxItemView {
   booking: {
     id: string;
@@ -39,7 +37,7 @@ export interface LabInboxItemView {
     itemName: string;
     batchNo: string | null;
     lineCount: number;
-    declaredPackageCount: number;
+    sampleCount: number;
     totalPaise: bigint;
     slot: { startsAt: Date; endsAt: Date } | null;
     preferredDropDate: Date;
@@ -48,9 +46,7 @@ export interface LabInboxItemView {
     dropDeadlineAt: Date | null;
     expectedReportDate: Date | null;
   };
-  pendingApproval: LabInboxPendingApproval | null;
-  /** The caller made the pending receipt or report version, so another Checker approves it. */
-  viewerWasMaker: boolean;
+  reportToSign: boolean;
 }
 
 export interface LabInboxPage {
@@ -59,7 +55,7 @@ export interface LabInboxPage {
 }
 
 /** Roles that see the inbox (FR-LAB-01). */
-const INBOX_ROLES = new Set(['LAB_MAKER', 'LAB_CHECKER']);
+const INBOX_ROLES = new Set(['LAB_USER']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -74,7 +70,7 @@ const MICROS = /^-?\d{1,19}$/;
 
 /**
  * The cursor holds the last row's sort position itself, not only its id: the position of a
- * booking moves when it changes state (a Checker acting on the last row of a page), and a cursor
+ * booking moves when it changes state (a lab user acting on the last row of a page), and a cursor
  * that looked it up again would skip or repeat rows. It names no customer and no personal data;
  * a forged position only moves the start of a page among the caller's own rows.
  */
@@ -130,8 +126,7 @@ interface InboxRow {
   payment_due_at: Date | null;
   drop_deadline_at: Date | null;
   expected_report_date: Date | null;
-  pending_approval: LabInboxPendingApproval | null;
-  pending_maker_user_id: string | null;
+  report_to_sign: boolean;
   due_us: string;
   changed_us: string;
 }
@@ -141,9 +136,7 @@ const NO_DEADLINE_US = '9223372036854775807';
 
 /**
  * The inbox rows of the visible bookings that `filter` keeps, with the sort position (`due_us`,
- * `changed_us`, `id`) and the approval waiting for a Checker. The newest undecided receipt record
- * and the open report version (`uq_report_version_open`: at most one) are read; a receipt is
- * listed before a report. A COUNTERED booking sorts by its latest counter-offer's expiry, also
+ * `changed_us`, `id`) and whether a report version waits for its signature. A COUNTERED booking sorts by its latest counter-offer's expiry, also
  * once that offer has lapsed and the timer has not yet moved the booking on.
  */
 function inboxSql(visibility: Prisma.Sql, filter: Prisma.Sql): Prisma.Sql {
@@ -163,26 +156,20 @@ function inboxSql(visibility: Prisma.Sql, filter: Prisma.Sql): Prisma.Sql {
                       WHEN 'ACCEPTED' THEN b.payment_due_at
                       WHEN 'PAID' THEN b.drop_deadline_at
                       WHEN 'HANDOVER_SET' THEN b.drop_deadline_at
+                      WHEN 'SHIPPED' THEN b.drop_deadline_at
                     END) * 1000000)::bigint, ${NO_DEADLINE_US}::bigint) AS due_us,
            (extract(epoch FROM b.status_changed_at) * 1000000)::bigint AS changed_us,
-           CASE WHEN rr.id IS NOT NULL THEN 'RECEIPT'
-                WHEN rv.id IS NOT NULL THEN 'REPORT' END AS pending_approval,
-           COALESCE(rr.maker_user_id, rv.maker_user_id)::text AS pending_maker_user_id
+           EXISTS (SELECT 1 FROM report_version v
+                    WHERE v.booking_id = b.id AND v.status = 'IN_REVIEW') AS report_to_sign
       FROM booking b
       JOIN organisation o ON o.id = b.customer_org_id
       JOIN lab_site s ON s.id = b.lab_site_id
       LEFT JOIN slot sl ON sl.id = b.slot_id
-      LEFT JOIN LATERAL (SELECT r.id, r.maker_user_id FROM receipt_record r
-                          WHERE r.booking_id = b.id AND r.decision IS NULL
-                          ORDER BY r.version_no DESC LIMIT 1) rr ON true
-      LEFT JOIN LATERAL (SELECT v.id, v.maker_user_id FROM report_version v
-                          WHERE v.booking_id = b.id AND v.status = 'IN_REVIEW'
-                          ORDER BY v.version_no DESC LIMIT 1) rv ON true
      WHERE ${visibility} AND ${filter}`;
 }
 
 /**
- * `getLabInbox`: a `LAB_MAKER` or `LAB_CHECKER` reads the bookings of their assigned sites. A
+ * `getLabInbox`: a `LAB_USER` reads the bookings of their assigned sites. A
  * customer or platform membership, or another lab role, is 403; a `siteId` that is not one of the
  * caller's sites is 404 (like an unknown one).
  */
@@ -194,7 +181,7 @@ export async function getLabInbox(
   const visibility = bookingVisibility(actor);
   if (visibility.party !== 'lab' || !actor.roles.some((role) => INBOX_ROLES.has(role))) {
     throw new BookingError('FORBIDDEN', {
-      detail: 'The lab inbox is read by a Maker or a Checker of the lab.',
+      detail: 'The lab inbox is read by a lab user.',
     });
   }
   if (input.siteId !== undefined && !visibility.siteIds.includes(input.siteId)) {
@@ -218,8 +205,6 @@ export async function getLabInbox(
   const statusFilter =
     input.statuses === undefined || input.statuses.length === 0
       ? Prisma.sql`(b.status <> ALL(${[...TERMINAL_BOOKING_STATUSES]}::booking_status[])
-                    OR EXISTS (SELECT 1 FROM receipt_record r
-                                WHERE r.booking_id = b.id AND r.decision IS NULL)
                     OR EXISTS (SELECT 1 FROM report_version v
                                 WHERE v.booking_id = b.id AND v.status = 'IN_REVIEW'))`
       : Prisma.sql`b.status = ANY(${[...input.statuses]}::booking_status[])`;
@@ -233,7 +218,7 @@ export async function getLabInbox(
            i.site_name, i.customer_display_name, i.item_name, i.batch_no, i.line_count,
            i.declared_package_count, i.total_paise, i.slot_starts_at, i.slot_ends_at,
            i.preferred_drop_date, i.lab_decision_due_at, i.payment_due_at, i.drop_deadline_at,
-           i.expected_report_date, i.pending_approval, i.pending_maker_user_id,
+           i.expected_report_date, i.report_to_sign,
            i.due_us::text AS due_us, i.changed_us::text AS changed_us
       FROM (${inboxSql(visible, statusFilter)}) i
      ${cursorFilter}
@@ -242,7 +227,7 @@ export async function getLabInbox(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {
-    data: page.map((row) => toItem(row, actor.userId)),
+    data: page.map((row) => toItem(row)),
     page: {
       nextCursor:
         rows.length > limit && last !== undefined
@@ -253,7 +238,7 @@ export async function getLabInbox(
   };
 }
 
-function toItem(row: InboxRow, viewerUserId: string): LabInboxItemView {
+function toItem(row: InboxRow): LabInboxItemView {
   return {
     booking: {
       id: row.id,
@@ -265,7 +250,7 @@ function toItem(row: InboxRow, viewerUserId: string): LabInboxItemView {
       itemName: row.item_name,
       batchNo: row.batch_no,
       lineCount: row.line_count,
-      declaredPackageCount: row.declared_package_count,
+      sampleCount: row.declared_package_count,
       totalPaise: row.total_paise,
       slot:
         row.slot_starts_at === null || row.slot_ends_at === null
@@ -277,8 +262,6 @@ function toItem(row: InboxRow, viewerUserId: string): LabInboxItemView {
       dropDeadlineAt: row.drop_deadline_at,
       expectedReportDate: row.expected_report_date,
     },
-    pendingApproval: row.pending_approval,
-    viewerWasMaker:
-      row.pending_maker_user_id !== null && row.pending_maker_user_id === viewerUserId,
+    reportToSign: row.report_to_sign,
   };
 }

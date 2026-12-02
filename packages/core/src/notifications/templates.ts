@@ -69,20 +69,20 @@ export const EVENT_VARIABLES: Readonly<Record<string, readonly TemplateVariable[
   'payment.expired': ['bookingNo', 'actionUrl'],
   'handover.deadline_approaching': ['bookingNo', 'labName', 'deadline', 'actionUrl'],
   'handover.overdue': ['bookingNo', 'labName', 'actionUrl'],
-  'booking.no_show': ['bookingNo', 'actionUrl'],
-  'receipt.recorded': ['bookingNo', 'actionUrl'],
-  'receipt.approved': ['bookingNo', 'labName', 'actionUrl'],
-  'receipt.on_hold': ['bookingNo', 'reason', 'deadline', 'actionUrl'],
+  'sample.dispatched': ['bookingNo', 'actionUrl'],
+  'sample.not_arrived': ['bookingNo', 'labName', 'actionUrl'],
+  'intake.accepted': ['bookingNo', 'labName', 'actionUrl'],
+  'intake.on_hold': ['bookingNo', 'reason', 'deadline', 'actionUrl'],
+  'intake.rejected': ['bookingNo', 'reason', 'actionUrl'],
+  'intake.replacement_requested': ['bookingNo', 'actionUrl'],
   'hold.reminder': ['bookingNo', 'deadline', 'actionUrl'],
   'hold.escalated': ['bookingNo', 'actionUrl'],
   'approval.sla_reminder': ['bookingNo', 'deadline', 'actionUrl'],
   'testing.started': ['bookingNo', 'actionUrl'],
   'report.eta_revised': ['bookingNo', 'deadline', 'reason', 'actionUrl'],
   'report.submitted': ['bookingNo', 'actionUrl'],
-  'report.returned': ['bookingNo', 'actionUrl'],
   'report.released': ['bookingNo', 'actionUrl'],
   'report.amended': ['bookingNo', 'actionUrl'],
-  'label.reprint_requested': ['bookingNo', 'actionUrl'],
   'booking.cancelled': ['bookingNo', 'reason', 'actionUrl'],
   'refund.processed': ['bookingNo', 'amount', 'actionUrl'],
   'payout.released': ['organisationName', 'amount', 'actionUrl'],
@@ -166,22 +166,31 @@ const WORDINGS: Readonly<Record<string, Wording>> = {
     title: (d) => `${Booking(d)}: the sample is overdue`,
     body: (d) => `The sample for ${booking(d)} has not reached ${lab(d)}.`,
   },
-  'booking.no_show': {
-    title: (d) => `${Booking(d)} closed: sample not received`,
-    body: (d) => `${Booking(d)} was closed because the sample was not dropped in time.`,
+  'sample.dispatched': {
+    title: (d) => `${Booking(d)}: the sample is on its way`,
+    body: (d) => `The customer sent the sample for ${booking(d)}.`,
   },
-  'receipt.recorded': {
-    title: (d) => `${Booking(d)}: sample receipt recorded`,
+  'sample.not_arrived': {
+    title: (d) => `${Booking(d)}: the sample has not arrived`,
     body: (d) =>
-      `The receipt of the sample for ${booking(d)} was recorded and is waiting for approval.`,
+      `The sample for ${booking(d)} has not reached ${lab(d)}. Check the courier's tracking or confirm the delivery.`,
   },
-  'receipt.approved': {
-    title: (d) => `${Booking(d)}: sample received`,
-    body: (d) => `${lab(d)} received the sample for ${booking(d)}.`,
+  'intake.accepted': {
+    title: (d) => `${Booking(d)}: sample accepted`,
+    body: (d) => `${lab(d)} checked in the sample for ${booking(d)}.`,
   },
-  'receipt.on_hold': {
-    title: (d) => `${Booking(d)} is on hold`,
-    body: (d) => `The sample for ${booking(d)} is on hold.${why(d)} A decision is needed${by(d)}.`,
+  'intake.on_hold': {
+    title: (d) => `${Booking(d)} needs your decision`,
+    body: (d) =>
+      `The lab found a deviation in the sample for ${booking(d)}.${why(d)} A decision is needed${by(d)}.`,
+  },
+  'intake.rejected': {
+    title: (d) => `${Booking(d)}: sample rejected`,
+    body: (d) => `The lab rejected the sample for ${booking(d)}.${why(d)}`,
+  },
+  'intake.replacement_requested': {
+    title: (d) => `${Booking(d)}: a replacement sample is coming`,
+    body: (d) => `The customer will send a replacement sample for ${booking(d)}.`,
   },
   'hold.reminder': {
     title: (d) => `${Booking(d)}: a decision is still needed`,
@@ -193,8 +202,8 @@ const WORDINGS: Readonly<Record<string, Wording>> = {
       `No decision was made on the hold for ${booking(d)}. It has been passed to the support team.`,
   },
   'approval.sla_reminder': {
-    title: (d) => `${Booking(d)} is waiting for approval`,
-    body: (d) => `An approval for ${booking(d)} is due${by(d)}.`,
+    title: (d) => `${Booking(d)} is waiting for you`,
+    body: (d) => `A review for ${booking(d)} is due${by(d)}.`,
   },
   'testing.started': {
     title: (d) => `${Booking(d)}: testing started`,
@@ -205,12 +214,8 @@ const WORDINGS: Readonly<Record<string, Wording>> = {
     body: (d) => `The report for ${booking(d)} is now expected${by(d)}.${why(d)}`,
   },
   'report.submitted': {
-    title: (d) => `${Booking(d)}: report waiting for approval`,
-    body: (d) => `A report for ${booking(d)} is waiting for approval.`,
-  },
-  'report.returned': {
-    title: (d) => `${Booking(d)}: report returned for correction`,
-    body: (d) => `The report for ${booking(d)} was returned for correction.`,
+    title: (d) => `${Booking(d)}: report waiting for your signature`,
+    body: (d) => `A report for ${booking(d)} is waiting for review and signature.`,
   },
   'report.released': {
     title: (d) => `${Booking(d)}: report released`,
@@ -220,10 +225,6 @@ const WORDINGS: Readonly<Record<string, Wording>> = {
     title: (d) => `${Booking(d)}: amended report released`,
     body: (d) =>
       `An amended report for ${booking(d)} is released. It replaces the earlier version.`,
-  },
-  'label.reprint_requested': {
-    title: (d) => `${Booking(d)}: label reprint requested`,
-    body: (d) => `A label reprint was requested for ${booking(d)}.`,
   },
   'booking.cancelled': {
     title: (d) => `${Booking(d)} cancelled`,

@@ -273,6 +273,9 @@ Columns of an organisation that the counterparty on a booking must never read (E
 ### 2.13 `organisation_version` (AO)
 `organisation_id`, `version_no`, `snapshot jsonb`, `change_set_id`, `published_at`. Unique (`organisation_id`, `version_no`). Written when a change set publishes a `LAB_ORG` item (B-07).
 
+### 2.14 `consent` (AO)
+`user_id`, `document_code varchar(60)`, `document_version varchar(20)`, `accepted_at`. Unique (`user_id`, `document_code`, `document_version`). Which terms a user accepted, and when.
+
 ---
 
 ## 3. Files
@@ -575,6 +578,15 @@ Contact details of a site that are not public (E-04). One row per site.
 Penalties recorded for scoring only (BR-074, BR-079; E-11). No money moves.
 `lab_org_id`, `lab_site_id`, `booking_id uuid null`, `rule varchar(10)` (e.g. `BR-074`), `reason text`, `occurred_at`, `recorded_by_user_id uuid null` (null = SYSTEM).
 
+### 5.19 `accreditation_event` (AO)
+`accreditation_id`, `event_type accreditation_event_type`, `occurred_on date`, `details jsonb null`, `source_ref text null`. What NABL did to an accreditation, in order.
+
+### 5.20 `test_package` (+LV) · **+ORG**
+`organisation_id`, `lab_site_id`, `name varchar(200)`, `description null`, `price_paise`, `status md_status`. CHECK `price_paise >= 0`. Several tests a lab sells at one price.
+
+### 5.21 `test_package_line`
+`test_package_id`, `scope_line_id`. Unique (`test_package_id`, `scope_line_id`).
+
 ---
 
 ## 6. Customers
@@ -693,6 +705,28 @@ The legal transitions, one row per (transition, from-state). Reference data writ
 | `to_status` | `booking_status` | no | |
 Unique `NULLS NOT DISTINCT` (`transition_id`, `from_status`).
 
+### 7.8 `sample` (+LV) · **+TK**
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `booking_id` | `uuid` | no | |
+| `seq_no` | `int` | no | 1–50 |
+| `sample_ref` | `varchar(40)` | no | Unique. `<booking_no>-S<n>`, printed on the slip |
+| `item_name` | `varchar(200)` | no | |
+| `material_grade` | `varchar(100)` | yes | |
+| `batch_no` | `varchar(100)` | no | |
+| `quantity_text` | `varchar(100)` | no | As the customer writes it |
+| `container` | `varchar(200)` | yes | |
+| `hazard_class` | `hazard_class` | no | `NONE`, `FLAMMABLE`, `CORROSIVE`, `TOXIC`, `OTHER` |
+| `retention_preference` | `retention_preference` | no | `RETURN`, `RETAIN`, `DISPOSE` (default) |
+| `lab_sample_id` | `varchar(60)` | yes | Set at intake |
+| `condition` | `varchar(500)` | yes | |
+| `status` | `sample_status` | no | `EXPECTED`, `RECEIVED`, `MISSING`, `IN_TEST`, `RETURNED`, `DISPOSED` |
+| `received_at` | `timestamptz` | yes | |
+Unique (`booking_id`, `seq_no`) and (`id`, `booking_id`). Trigger `trg_sample_guard`: rows are added, removed and described only while the booking is REQUESTED; afterwards only the lab's columns change.
+
+### 7.9 `booking_flag` (+LV) · **+TK**
+`booking_id`, `flag_type booking_flag_type`, `dispute_id null`, `notes null`, `placed_by_user_id null`, `placed_at`, `released_by_user_id null`, `released_at null`. Partial unique (`booking_id`, `flag_type`) where `released_at IS NULL`.
+
 ---
 
 ## 8. Custody
@@ -728,7 +762,7 @@ Unique (`booking_id`, `seq_no`, `label_version`). Unique (`id`, `booking_id`).
 |---|---|---|---|
 | `booking_id` | `uuid` | no | |
 | `package_id` | `uuid` | yes | |
-| `event_type` | `custody_event_type` | no | `QR_ISSUED`, `LABELS_PRINTED`, `LABEL_REPRINTED`, `LABEL_VOIDED`, `SCAN_ACCEPTED`, `SCAN_REJECTED`, `MANUAL_LOOKUP`, `RECEIPT_SUBMITTED`, `RECEIPT_APPROVED`, `RECEIPT_ON_HOLD`, `SAMPLE_REJECTED`, `REPORT_BOUND` |
+| `event_type` | `custody_event_type` | no | `SLIPS_PRINTED`, `DISPATCHED`, `INTAKE_ACCEPTED`, `INTAKE_ON_HOLD`, `INTAKE_REJECTED`, `CONSENT_GIVEN`, `REPORT_BOUND` |
 | `actor_user_id` | `uuid` | yes | |
 | `actor_role` | `role_code` | yes | |
 | `lab_site_id` | `uuid` | yes | Where the scan happened |
@@ -775,6 +809,30 @@ CHECKs (C-05): `decision`, `checker_user_id` and `decided_at` are all set or all
 
 ### 8.8 `custody_event_photo` (AO) · **+TK**
 `custody_event_id`, `file_id` (FK `file_object`), `sha256 bytea`. Unique (`custody_event_id`, `file_id`). Replaces the two arrays on `custody_event` (C-11).
+
+### 8.9 `dispatch` (AO) · **+TK**
+`booking_id`, `version_no` (a correction is a new version), `mode dispatch_mode` (`IN_PERSON`, `COURIER`), `courier_name null`, `awb_no null`, `dispatched_at`, `expected_arrival date`, `confirmed_sample_count`, `confirmed_batch_no`, `photo_file_id null`, `recorded_by_user_id`. Unique (`booking_id`, `version_no`). CHECK `mode = 'COURIER'` ⇒ `courier_name` and `awb_no` set.
+
+### 8.10 `intake` (+LV) · **+TK**
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `booking_id` / `version_no` | | no | A replacement sample is a new version |
+| `received_at` / `received_by_user_id` | | no | |
+| `slip_ref_seen` / `observed_batch_no` | `varchar` | yes | What the lab read |
+| `actual_sample_count` | `int` | no | |
+| `seal_intact` / `quantity_sufficient` / `container_correct` / `label_legible` / `condition_ok` | `boolean` | no | The checklist |
+| `temperature_reading` | `varchar(40)` | yes | |
+| `outcome` | `intake_outcome` | no | `ACCEPTED`, `AWAITING_CONSENT`, `ACCEPTED_WITH_DEVIATION`, `REPLACEMENT_REQUESTED`, `REJECTED`, `CANCELLED` |
+| `reason_node_id` | `uuid` | yes | HOLD_REASON taxonomy |
+| `deviation_notes` | `text` | yes | Required unless accepted |
+| `consent_due_at` | `timestamptz` | yes | Required for AWAITING_CONSENT |
+| `consent_decision` / `consent_by_user_id` / `consent_at` | | yes | The customer's answer |
+| `escalated_at` / `ops_confirmed_by_user_id` | | yes | |
+| `client_request_id` | `varchar(64)` | yes | Unique per booking: an intake saved offline is recorded once |
+Partial unique (`booking_id`) while awaiting consent. Trigger `trg_intake_frozen`: what the lab recorded never changes; the answer is added once.
+
+### 8.11 `sample_lab_id` (AO) · **+TK**
+`booking_id`, `sample_id`, `version_no`, `lab_sample_id varchar(60)`, `reason null`, `assigned_by_user_id`. Unique (`sample_id`, `version_no`). Every id the lab gave a sample.
 
 ---
 
@@ -1004,6 +1062,7 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `invitation_site` | identity | id, created_at, updated_at, created_by |  |  |  |  |
 | `organisation_private` | identity | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `organisation_version` | identity | id, created_at, created_by | ✔ |  |  |  |
+| `consent` | identity | id, created_at, created_by | ✔ |  |  |  |
 | `file_object` | files | id, created_at, updated_at, created_by |  |  |  |  |
 | `file_link` | files | id, created_at, updated_at, created_by |  |  |  |  |
 | `md_taxonomy` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
@@ -1038,6 +1097,9 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `slot` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
 | `lab_site_private` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
 | `lab_penalty` | labs | id, created_at, created_by | ✔ |  |  |  |
+| `accreditation_event` | labs | id, created_at, created_by | ✔ |  |  |  |
+| `test_package` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
+| `test_package_line` | labs | id, created_at, updated_at, created_by |  |  |  |  |
 | `customer_site` | customers | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `customer_settings` | customers | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `lead_request` | customers | id, created_at, updated_at, created_by |  |  |  |  |
@@ -1048,6 +1110,8 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `counter_offer` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `slot_hold` | booking | id, created_at, updated_at, created_by |  |  | via `booking` |  |
 | `booking_transition` | booking | none |  |  |  |  |
+| `sample` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
+| `booking_flag` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `qr_signing_key` | custody | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `package` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `custody_event` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
@@ -1056,6 +1120,9 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `hold_case` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `label_print` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `custody_event_photo` | custody | id, created_at, created_by | ✔ |  | via `custody_event` |  |
+| `dispatch` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
+| `intake` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
+| `sample_lab_id` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `report` | reports | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `report_version` | reports | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `report_parameter_result` | reports | id, created_at, updated_at, created_by |  |  | via `booking` |  |

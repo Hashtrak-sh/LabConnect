@@ -73,9 +73,8 @@ function isoDate(value: string, field: string): Date {
  *
  * - T-03, T-07 (to ACCEPTED): `payment_due_at` = now + `payment.window_minutes` (BR-030).
  * - T-05: `rejection_reason_node_id` ("reason_code required"). `input.rejectionReasonNodeId`.
- * - T-25 to T-28 (to CANCELLED): `cancellation_code_node_id` (`input.cancellationCodeNodeId`),
+ * - T-25 to T-27 (to CANCELLED): `cancellation_code_node_id` (`input.cancellationCodeNodeId`),
  *   `cancelled_by_party` from the actor, optional `cancellation_notes`.
- * - T-15 and T-28: a `reason` ("Reason required").
  * - T-16: `deviation_noted` ("Deviation flag on booking"), optional `deviation_notes`.
  * - T-18: `expected_report_date` ("required"), `input.expectedReportDate` as YYYY-MM-DD.
  * - T-21: `report_released_at` and `dispute_window_ends_at` = now + `dispute.window_minutes`.
@@ -85,12 +84,6 @@ export async function statusColumns(context: TransitionContext): Promise<Booking
   const { transition, command, now, tx, services } = context;
   const input = command.input;
   const columns: BookingColumns = {};
-
-  if (transition.id === 'T-15' || transition.id === 'T-28') {
-    if (command.reason === undefined || command.reason.trim().length === 0) {
-      throw invalid('reason', 'A reason is required.');
-    }
-  }
 
   switch (transition.to) {
     case 'ACCEPTED': {

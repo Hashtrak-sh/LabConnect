@@ -18,8 +18,7 @@ enum TimerType {
   PAYMENT_DUE
   DROP_REMINDER
   DROP_DEADLINE
-  NO_SHOW_DUE
-  RECEIPT_APPROVAL_REMINDER
+  ARRIVAL_WATCH
   HOLD_DECISION_DUE
   REPORT_DUE
   REPORT_APPROVAL_REMINDER
@@ -108,8 +107,7 @@ enum RoleCode {
   CUSTOMER_ADMIN
   CUSTOMER_REQUESTER
   CUSTOMER_FINANCE
-  LAB_MAKER
-  LAB_CHECKER
+  LAB_USER
   PLATFORM_OPS
   PLATFORM_DATA_STEWARD
   PLATFORM_FINANCE
@@ -143,7 +141,8 @@ enum MfaFactorType {
 enum FilePurpose {
   REPORT_ORIGINAL
   REPORT_STAMPED
-  RECEIPT_PHOTO
+  INTAKE_PHOTO
+  DISPATCH_PHOTO
   BOOKING_ATTACHMENT
   KYC_DOCUMENT
   DISPUTE_EVIDENCE
@@ -378,7 +377,7 @@ enum BookingStatus {
   ACCEPTED
   PAID
   HANDOVER_SET
-  SAMPLE_RECORDED
+  SHIPPED
   ON_HOLD
   RECEIVED
   UNDER_TEST
@@ -389,7 +388,7 @@ enum BookingStatus {
   REJECTED
   EXPIRED
   EXPIRED_UNPAID
-  NO_SHOW
+  INTAKE_REJECTED
   CANCELLED
 
   @@map("booking_status")
@@ -456,18 +455,13 @@ enum PackageStatus {
 }
 
 enum CustodyEventType {
-  QR_ISSUED
-  LABELS_PRINTED
-  LABEL_REPRINTED
-  LABEL_VOIDED
-  SCAN_ACCEPTED
-  SCAN_REJECTED
-  MANUAL_LOOKUP
-  RECEIPT_SUBMITTED
-  RECEIPT_APPROVED
-  RECEIPT_ON_HOLD
-  SAMPLE_REJECTED
   REPORT_BOUND
+  SLIPS_PRINTED
+  DISPATCHED
+  INTAKE_ACCEPTED
+  INTAKE_ON_HOLD
+  INTAKE_REJECTED
+  CONSENT_GIVEN
 
   @@map("custody_event_type")
 }
@@ -727,4 +721,70 @@ enum NotifStatus {
   SUPPRESSED
 
   @@map("notif_status")
+}
+
+enum HazardClass {
+  NONE
+  FLAMMABLE
+  CORROSIVE
+  TOXIC
+  OTHER
+
+  @@map("hazard_class")
+}
+
+enum RetentionPreference {
+  RETURN
+  RETAIN
+  DISPOSE
+
+  @@map("retention_preference")
+}
+
+enum SampleStatus {
+  EXPECTED
+  RECEIVED
+  MISSING
+  IN_TEST
+  RETURNED
+  DISPOSED
+
+  @@map("sample_status")
+}
+
+enum DispatchMode {
+  IN_PERSON
+  COURIER
+
+  @@map("dispatch_mode")
+}
+
+enum IntakeOutcome {
+  ACCEPTED
+  AWAITING_CONSENT
+  ACCEPTED_WITH_DEVIATION
+  REPLACEMENT_REQUESTED
+  REJECTED
+  CANCELLED
+
+  @@map("intake_outcome")
+}
+
+enum BookingFlagType {
+  NOT_ARRIVED
+  PAYOUT_HOLD
+  ACCREDITATION_LAPSED
+
+  @@map("booking_flag_type")
+}
+
+enum AccreditationEventType {
+  GRANTED
+  RENEWED
+  EXPIRED
+  SUSPENDED
+  WITHDRAWN
+  SCOPE_REDUCED
+
+  @@map("accreditation_event_type")
 }

@@ -30,13 +30,15 @@ async function actAs(db: Db, actor: Actor): Promise<void> {
   if (actor.system) await setLocal(db, 'app.is_system', 'true');
 }
 
-const trf = (booking: Booking, user: string) => ({
+const dispatch = (booking: Booking, user: string) => ({
   ...booking.keys,
   version_no: 1,
-  schema_version: 'trf.v1',
-  form: { item: 'DEMO' },
-  conformity_required: false,
-  submitted_by_user_id: user,
+  mode: 'IN_PERSON',
+  dispatched_at: new Date(),
+  expected_arrival: '2026-12-01',
+  confirmed_sample_count: 1,
+  confirmed_batch_no: 'B-1',
+  recorded_by_user_id: user,
 });
 
 describe('row-level security (C-38, C-39: the tenant keys the policies rely on)', () => {
@@ -56,8 +58,8 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
       customerOrg: world.orgs.otherCustomer,
       lab: world.otherLab,
     });
-    await insert(client, 'trf', trf(a, world.users.customerAdmin));
-    await insert(client, 'trf', trf(b, world.users.otherCustomerAdmin));
+    await insert(client, 'dispatch', dispatch(a, world.users.customerAdmin));
+    await insert(client, 'dispatch', dispatch(b, world.users.otherCustomerAdmin));
 
     draftList = await insert(client, 'price_list', {
       organisation_id: world.orgs.lab,
@@ -128,7 +130,7 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
     inTx(async () => {
       await actAs(db(), { org: world.orgs.customer, user: world.users.customerAdmin });
       expect(await ids('booking')).toEqual([a.id]);
-      expect(await visible('trf')).toBe(1);
+      expect(await visible('dispatch')).toBe(1);
       expect(await visible('booking_line')).toBe(1);
       await db().query('RESET ROLE');
 
@@ -149,7 +151,7 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
       await setLocal(db(), 'app.user_id', '');
       await setLocal(db(), 'app.is_platform', '');
       expect(await visible('booking')).toBe(0);
-      expect(await visible('trf')).toBe(0);
+      expect(await visible('dispatch')).toBe(0);
       expect(await visible('app_user')).toBe(0);
     }),
   );
@@ -181,12 +183,12 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
       await actAs(db(), { org: world.orgs.customer, user: world.users.customerAdmin });
       // with the other booking's own keys: refused by the policy
       await expectPgError(db(), PG.privilege, () =>
-        insert(db(), 'trf', { ...trf(b, world.users.customerAdmin), version_no: 2 }),
+        insert(db(), 'dispatch', { ...dispatch(b, world.users.customerAdmin), version_no: 2 }),
       );
       // with its own organisation swapped in: refused by the tenant-key foreign key
       await expectPgError(db(), PG.foreignKey, () =>
-        insert(db(), 'trf', {
-          ...trf(b, world.users.customerAdmin),
+        insert(db(), 'dispatch', {
+          ...dispatch(b, world.users.customerAdmin),
           version_no: 2,
           customer_org_id: world.orgs.customer,
         }),

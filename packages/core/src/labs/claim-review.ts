@@ -505,7 +505,7 @@ function cleanNotes(notes: string | undefined): string | null {
 
 /**
  * `approveAdminLabClaim`: `PENDING_REVIEW` to `APPROVED`, the organisation to `CLAIMED`, and the
- * claimant the organisation's first `LAB_CHECKER`, in ONE transaction. Order of the checks, each
+ * claimant the organisation's first `LAB_USER`, in ONE transaction. Order of the checks, each
  * refusal writing nothing (the thrown error rolls the transaction back):
  *
  * 1. to 4. as `lockedPendingReview` (`403`, `404`, `409`, `412`);
@@ -517,7 +517,7 @@ function cleanNotes(notes: string | undefined): string | null {
  * 6. a `MANUAL` claim needs its letterhead: the file of this claim, `KYC_DOCUMENT`, ownerless,
  *    linked to the claim, and `CLEAN` (`422 FILE_NOT_CLEAN`; a missing file is `422
  *    VALIDATION_FAILED`, `reason: LETTERHEAD_MISSING`);
- * 7. the claimant becomes `LAB_CHECKER` through identity's `grantLabMembership`, assigned to the
+ * 7. the claimant becomes `LAB_USER` through identity's `grantLabMembership`, assigned to the
  *    site of the claim (RR-3). Refused with `422 VALIDATION_FAILED` and `meta.reason`:
  *    `CLAIMANT_NOT_ACTIVE`, `CLAIMANT_IS_PLATFORM_STAFF` (RR-5; this also stops an Ops user from
  *    approving a claim they started, if they ever became staff after starting it),
@@ -587,7 +587,7 @@ export async function approveLabClaim(
   const granted = await grantLabMembership(tx, {
     userId: claim.requestedByUserId,
     organisationId: claim.organisationId,
-    role: 'LAB_CHECKER',
+    role: 'LAB_USER',
     siteIds: [claim.labSiteId],
     grantedByUserId: actor.userId,
     now,
@@ -647,7 +647,7 @@ export async function approveLabClaim(
     after: {
       userId: claim.requestedByUserId,
       organisationId: claim.organisationId,
-      role: 'LAB_CHECKER',
+      role: 'LAB_USER',
       siteIds: [claim.labSiteId],
       source: 'lab_claim',
       claimId: claim.id,

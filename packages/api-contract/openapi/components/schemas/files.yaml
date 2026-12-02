@@ -139,9 +139,27 @@ DisputeEvidenceUploadUrlRequest:
           type: integer
           maximum: 10485760
 
-ReceiptPhotoUploadUrlRequest:
+IntakePhotoUploadUrlRequest:
   description: >-
-    A receipt photo to upload (FILES_AND_REPORTS §1, purpose `RECEIPT_PHOTO`): JPEG, PNG or HEIC
+    An intake photo to upload (FILES_AND_REPORTS §1, purpose `INTAKE_PHOTO`): JPEG, PNG or HEIC
+    (converted to JPEG), at most 10 MB.
+  allOf:
+    - $ref: '#/FileUploadUrlRequest'
+    - type: object
+      properties:
+        contentType:
+          type: string
+          enum:
+            - image/jpeg
+            - image/png
+            - image/heic
+        sizeBytes:
+          type: integer
+          maximum: 10485760
+
+DispatchPhotoUploadUrlRequest:
+  description: >-
+    A photo of the sealed package to upload (FILES_AND_REPORTS §1, purpose `DISPATCH_PHOTO`): JPEG, PNG or HEIC
     (converted to JPEG), at most 10 MB.
   allOf:
     - $ref: '#/FileUploadUrlRequest'

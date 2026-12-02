@@ -26,7 +26,7 @@ export function StageBadge({ version }: { version: LabReportVersion }) {
   return <Badge tone={STAGE_TONES[stage]}>{t(STAGE_KEYS[stage])}</Badge>;
 }
 
-/** One lab version: numbers, binding, conformity, and what the Checker said (F6, D3, M7). */
+/** One lab version: numbers, binding, conformity, and why it was reopened (F6, D3, M7). */
 export function LabVersionSummary({
   version,
   lineNames,
@@ -38,12 +38,11 @@ export function LabVersionSummary({
     [t('report.issueDate'), version.issueDate === null ? '—' : formatDate(version.issueDate)],
     [
       t('report.boundTo'),
-      version.boundPackage === null
+      version.boundSample === null
         ? '—'
-        : t('report.packageOf', {
-            seq: String(version.boundPackage.seqNo),
-            total: String(version.boundPackage.total),
-          }),
+        : [version.boundSample.sampleRef, version.boundSample.labSampleId]
+            .filter(Boolean)
+            .join(' · '),
     ],
     [
       t('report.verificationCode'),
@@ -165,11 +164,7 @@ export function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
               })
             : entry.custodyEventType === null
               ? '—'
-              : `${t(CUSTODY_EVENT_KEYS[entry.custodyEventType])}${
-                  entry.packageSeqNo === null
-                    ? ''
-                    : ` · ${t('report.packageShort', { seq: String(entry.packageSeqNo) })}`
-                }`;
+              : t(CUSTODY_EVENT_KEYS[entry.custodyEventType]);
         const who =
           entry.actorName ??
           (entry.actorRole === null ? null : t(`access.roles.${entry.actorRole}` as MessageKey));

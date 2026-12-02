@@ -7,7 +7,8 @@ import { Authorised } from '../identity/authorised.decorator.js';
 import { CurrentActor } from '../identity/current-actor.js';
 import {
   parseEmptyBody,
-  parseReportReturn,
+  parseReportRelease,
+  parseReportReopen,
   parseReportUploadRequest,
   parseReportVersionCreate,
   requireId,
@@ -40,7 +41,7 @@ export class ReportsController {
     @CurrentActor() actor: CurrentActor,
     @Res({ passthrough: true }) response: Response,
   ): Promise<FileUploadUrlBody> {
-    this.reports.assertMaker(actor);
+    this.reports.assertLabUser(actor);
     const bookingId = requireId(id, 'booking');
     const result = await this.reports.uploadUrl(actor, bookingId, parseReportUploadRequest(body));
     response.setHeader('Cache-Control', 'no-store');
@@ -59,7 +60,7 @@ export class ReportsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReportVersionBody> {
-    this.reports.assertMaker(actor);
+    this.reports.assertLabUser(actor);
     const bookingId = requireId(id, 'booking');
     const input = parseReportVersionCreate(body);
     return this.answer(
@@ -94,7 +95,7 @@ export class ReportsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReportVersionBody> {
-    this.reports.assertMaker(actor);
+    this.reports.assertLabUser(actor);
     const versionId = requireId(id, 'report version');
     const version = parseIfMatch(ifMatch);
     parseEmptyBody(body);
@@ -110,12 +111,12 @@ export class ReportsController {
     );
   }
 
-  /** `returnReportVersion` (T-20): a Checker who is not the Maker, with comments. */
-  @Post('report-versions/:id/return')
+  /** `reopenReportVersion` (T-20), with comments. */
+  @Post('report-versions/:id/reopen')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish' })
+  @Authorised({ permission: 'report.release' })
   @Idempotent()
-  async returnVersion(
+  async reopen(
     @Param('id') id: string,
     @Headers('if-match') ifMatch: string | string[] | undefined,
     @Body() body: unknown,
@@ -123,10 +124,10 @@ export class ReportsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReportVersionBody> {
-    this.reports.assertChecker(actor);
+    this.reports.assertLabUser(actor);
     const versionId = requireId(id, 'report version');
     const version = parseIfMatch(ifMatch);
-    const { comments } = parseReportReturn(body);
+    const { comments } = parseReportReopen(body);
     return this.answer(
       response,
       await this.reports.decide(
@@ -139,12 +140,12 @@ export class ReportsController {
     );
   }
 
-  /** `publishReportVersion` (T-21): a Checker who is not the Maker. */
-  @Post('report-versions/:id/publish')
+  /** `releaseReportVersion` (T-21): the signatory's review checklist. */
+  @Post('report-versions/:id/release')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish' })
+  @Authorised({ permission: 'report.release' })
   @Idempotent()
-  async publish(
+  async release(
     @Param('id') id: string,
     @Headers('if-match') ifMatch: string | string[] | undefined,
     @Body() body: unknown,
@@ -152,17 +153,17 @@ export class ReportsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReportVersionBody> {
-    this.reports.assertChecker(actor);
+    this.reports.assertLabUser(actor);
     const versionId = requireId(id, 'report version');
     const version = parseIfMatch(ifMatch);
-    parseEmptyBody(body);
+    const { reviewChecklist } = parseReportRelease(body);
     return this.answer(
       response,
       await this.reports.decide(
         actor,
         versionId,
         version,
-        { transitionId: 'T-21' },
+        { transitionId: 'T-21', reviewChecklist },
         requestMeta(request),
       ),
     );

@@ -26,18 +26,11 @@ export interface ReportVersionView {
   originalSha256: string | null;
   stampedSha256: string | null;
   verificationCode: string | null;
-  boundPackage: {
-    id: string;
-    seqNo: number;
-    total: number;
-    labelVersion: number;
-    isTopUp: boolean;
-    status: 'ISSUED' | 'RECEIVED' | 'MISSING' | 'VOIDED';
-  } | null;
+  boundSample: { id: string; seqNo: number; sampleRef: string; labSampleId: string | null } | null;
   parameterResults: ReportParameterResultView[];
-  makerUserId: string;
+  preparedByUserId: string;
   submittedAt: Date | null;
-  checkerUserId: string | null;
+  signedByUserId: string | null;
   decidedAt: Date | null;
   reviewComments: string | null;
   releasedAt: Date | null;
@@ -57,16 +50,7 @@ export interface ReportView {
 }
 
 const VERSION_INCLUDE = {
-  boundPackage: {
-    select: {
-      id: true,
-      seqNo: true,
-      totalPackages: true,
-      labelVersion: true,
-      isTopUp: true,
-      status: true,
-    },
-  },
+  boundSample: { select: { id: true, seqNo: true, sampleRef: true, labSampleId: true } },
   reportParameterResults: {
     select: { bookingLineId: true, conformity: true },
     orderBy: { createdAt: 'asc' as const },
@@ -79,7 +63,6 @@ const hex = (bytes: Uint8Array | null): string | null =>
   bytes === null ? null : Buffer.from(bytes).toString('hex');
 
 function toVersionView(row: VersionRow): ReportVersionView {
-  const pkg = row.boundPackage;
   return {
     id: row.id,
     reportId: row.reportId,
@@ -92,24 +75,14 @@ function toVersionView(row: VersionRow): ReportVersionView {
     originalSha256: hex(row.originalSha256),
     stampedSha256: hex(row.stampedSha256),
     verificationCode: row.verificationCode,
-    boundPackage:
-      pkg === null
-        ? null
-        : {
-            id: pkg.id,
-            seqNo: pkg.seqNo,
-            total: pkg.totalPackages,
-            labelVersion: pkg.labelVersion,
-            isTopUp: pkg.isTopUp,
-            status: pkg.status,
-          },
+    boundSample: row.boundSample,
     parameterResults: row.reportParameterResults.map((result) => ({
       bookingLineId: result.bookingLineId,
       conformity: result.conformity,
     })),
-    makerUserId: row.makerUserId,
+    preparedByUserId: row.preparedByUserId,
     submittedAt: row.submittedAt,
-    checkerUserId: row.checkerUserId,
+    signedByUserId: row.signedByUserId,
     decidedAt: row.decidedAt,
     reviewComments: row.reviewComments,
     releasedAt: row.releasedAt,

@@ -18,6 +18,7 @@ model LabSite {
   bookabilityReasons String[] @default([]) @map("bookability_reasons")
   ratingAvg Decimal? @map("rating_avg") @db.Decimal(3, 2)
   ratingCount Int @default(0) @map("rating_count")
+  missedSlaCount Int @default(0) @map("missed_sla_count")
   responsivenessScore Decimal? @map("responsiveness_score") @db.Decimal(5, 2)
   status MdStatus @default(ACTIVE)
   currentVersionNo Int @default(1) @map("current_version_no")
@@ -48,6 +49,7 @@ model LabSite {
   bookings Booking[] @relation("booking_lab_site_id_lab_org_id")
   custodyEvents CustodyEvent[] @relation("custody_event_lab_site_id")
   reports Report[] @relation("report_lab_site_id")
+  testPackages TestPackage[] @relation("test_package_lab_site_id")
 
   @@unique([siteCode])
   @@unique([id, organisationId])
@@ -101,6 +103,7 @@ model Accreditation {
   labSite LabSite @relation("accreditation_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   accreditationVersions AccreditationVersion[] @relation("accreditation_version_accreditation_id")
   scopeLines ScopeLine[] @relation("scope_line_accreditation_id_lab_site_id")
+  accreditationEvents AccreditationEvent[] @relation("accreditation_event_accreditation_id")
 
   @@unique([accreditationBodyId, certificateNo])
   @@unique([id, labSiteId])
@@ -176,6 +179,7 @@ model ScopeLine {
   scopeLineVersions ScopeLineVersion[] @relation("scope_line_version_scope_line_id")
   priceItems PriceItem[] @relation("price_item_scope_line_id")
   bookingLines BookingLine[] @relation("booking_line_scope_line_id")
+  testPackageLines TestPackageLine[] @relation("test_package_line_scope_line_id")
 
   @@unique([labSiteId, naturalKeyHash], map: "uq_scope_line_natural_key_active", where: { status: "ACTIVE" })
   @@unique([id, labSiteId])
@@ -495,4 +499,59 @@ model LabPenalty {
 
   @@index([labOrgId, occurredAt])
   @@map("lab_penalty")
+}
+
+model AccreditationEvent {
+  id String @id @db.Uuid
+  accreditationId String @map("accreditation_id") @db.Uuid
+  eventType AccreditationEventType @map("event_type")
+  occurredOn DateTime @map("occurred_on") @db.Date
+  details Json?
+  sourceRef String? @map("source_ref")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+
+  accreditation Accreditation @relation("accreditation_event_accreditation_id", fields: [accreditationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("accreditation_event_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([accreditationId, occurredOn])
+  @@map("accreditation_event")
+}
+
+model TestPackage {
+  id String @id @db.Uuid
+  organisationId String @map("organisation_id") @db.Uuid
+  labSiteId String @map("lab_site_id") @db.Uuid
+  name String @db.VarChar(200)
+  description String?
+  pricePaise BigInt @map("price_paise")
+  status MdStatus @default(ACTIVE)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+  lockVersion Int @default(0) @map("lock_version")
+
+  labSite LabSite @relation("test_package_lab_site_id", fields: [labSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  organisation Organisation @relation("test_package_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("test_package_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  testPackageLines TestPackageLine[] @relation("test_package_line_test_package_id")
+
+  @@index([labSiteId, status])
+  @@map("test_package")
+}
+
+model TestPackageLine {
+  id String @id @db.Uuid
+  testPackageId String @map("test_package_id") @db.Uuid
+  scopeLineId String @map("scope_line_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+
+  testPackage TestPackage @relation("test_package_line_test_package_id", fields: [testPackageId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  scopeLine ScopeLine @relation("test_package_line_scope_line_id", fields: [scopeLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdByUser AppUser? @relation("test_package_line_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([testPackageId, scopeLineId])
+  @@map("test_package_line")
 }

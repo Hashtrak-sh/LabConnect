@@ -1,2 +1,2 @@
-// Zod schemas: TRF (FR-BKG-02); imports, query params and config values come later.
-export * from './trf.js';
+// Zod schemas for imports, query parameters and config values come here.
+export {};

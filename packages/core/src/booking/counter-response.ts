@@ -1,6 +1,7 @@
 import { Prisma, uuidv7 } from '@labconnect/database';
 import { lockSlot, moveSlotPlace, readSlot, slotHasRoom } from '../labs/capacity.js';
 import { BookingError } from './errors.js';
+import { lineGstPaise } from './pricing.js';
 import { confirmSlotHold } from './lab-decisions.js';
 import type { TransitionRegistry } from './registry.js';
 import type { EffectContext, TransitionContext } from './types.js';
@@ -24,6 +25,7 @@ interface PendingOffer {
   proposedDropDate: Date | null;
   expiresAt: Date;
   perLineQuantity: { lineId: string; sampleQty: number; unitCode: string }[];
+  perLinePrice: { lineId: string; unitPricePaise: number }[];
 }
 
 async function pendingOffer(
@@ -44,6 +46,9 @@ async function pendingOffer(
     proposedDropDate: offer.proposedDropDate,
     expiresAt: offer.expiresAt,
     perLineQuantity: quantities,
+    perLinePrice: Array.isArray(offer.perLinePrice)
+      ? (offer.perLinePrice as unknown as PendingOffer['perLinePrice'])
+      : [],
   };
 }
 
@@ -86,14 +91,16 @@ export function registerCounterResponseRules(registry: TransitionRegistry): Tran
   });
 
   registry.addColumns('T-07', {
-    name: 'booking.counter-slot',
+    name: 'booking.counter-terms',
     async build(context) {
       const offer = await liveOffer(context);
       const target = movesTo(offer, context.booking);
-      if (target === null) return {};
       return {
-        slotId: target,
-        ...(offer.proposedDropDate !== null && { preferredDropDate: offer.proposedDropDate }),
+        ...(await agreedPrices(context, offer)),
+        ...(target !== null && {
+          slotId: target,
+          ...(offer.proposedDropDate !== null && { preferredDropDate: offer.proposedDropDate }),
+        }),
       };
     },
   });
@@ -138,6 +145,48 @@ export function registerCounterResponseRules(registry: TransitionRegistry): Tran
   });
 
   return registry;
+}
+
+/**
+ * The agreed prices are written to the lines while the booking is still COUNTERED (the database
+ * freezes them afterwards), and the new totals go into the UPDATE that accepts it. The lines are
+ * the booking's own copy: the lab's price of the test does not change.
+ */
+async function agreedPrices(
+  context: TransitionContext,
+  offer: PendingOffer,
+): Promise<{ subtotalPaise?: bigint; gstPaise?: bigint; totalPaise?: bigint }> {
+  if (offer.perLinePrice.length === 0) return {};
+  const { tx, booking } = context;
+  for (const price of offer.perLinePrice) {
+    const line = await tx.bookingLine.findFirst({
+      where: { id: price.lineId, bookingId: booking.id },
+      select: { id: true, samplePrepPaise: true, gstRateBp: true },
+    });
+    if (line === null) continue;
+    const unitPricePaise = BigInt(price.unitPricePaise);
+    const gstPaise = lineGstPaise(unitPricePaise + line.samplePrepPaise, line.gstRateBp);
+    await tx.bookingLine.update({
+      where: { id: line.id },
+      data: {
+        unitPricePaise,
+        gstPaise,
+        lineTotalPaise: unitPricePaise + line.samplePrepPaise + gstPaise,
+        lockVersion: { increment: 1 },
+      },
+    });
+  }
+  const lines = await tx.bookingLine.findMany({
+    where: { bookingId: booking.id },
+    select: { unitPricePaise: true, samplePrepPaise: true, gstPaise: true },
+  });
+  const subtotalPaise = lines.reduce((sum, l) => sum + l.unitPricePaise + l.samplePrepPaise, 0n);
+  const gstPaise = lines.reduce((sum, l) => sum + l.gstPaise, 0n);
+  return {
+    subtotalPaise,
+    gstPaise,
+    totalPaise: subtotalPaise + gstPaise + booking.platformFeePaise,
+  };
 }
 
 /**

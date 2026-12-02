@@ -9,6 +9,7 @@ import {
 import type { CurrentActor } from '../identity/actor.js';
 import { accreditationVerificationUrl } from '../labs/accreditation-url.js';
 import { BookingError } from './errors.js';
+import { type BookingSampleView, listBookingSamples } from './samples.js';
 import {
   type BookingSlotView,
   type BookingVisibility,
@@ -18,7 +19,7 @@ import {
 } from './queries.js';
 
 // `getBooking`, the part the booking module owns (I3-SHR-01): the booking, its lines, the current
-// TRF, the latest counter-offer, the status history and the snapshots, plus the customer-only
+// samples, the latest counter-offer, the status history and the snapshots, plus the customer-only
 // facts (requester, customer site, whether it was placed by the platform). The API adds what other
 // modules own: the hold case (custody), the ratings (disputes) and the lab contact (labs, read
 // under a system scope once the booking has been paid). Attachments come with their upload
@@ -95,11 +96,18 @@ export interface BookingCounterLineQuantityView {
   unitCode: string;
 }
 
+/** A price the lab proposes for one line, before tax. */
+export interface BookingCounterLinePriceView {
+  lineId: string;
+  unitPricePaise: number;
+}
+
 export interface BookingCounterOfferView {
   id: string;
   status: CounterStatus;
   proposedSlot: BookingSlotView | null;
   perLineQuantity: BookingCounterLineQuantityView[];
+  perLinePrice: BookingCounterLinePriceView[];
   message: string;
   expiresAt: Date;
   createdAt: Date;
@@ -134,16 +142,11 @@ export interface BookingDetailCommon {
   batchNo: string | null;
   slot: BookingSlotView | null;
   preferredDropDate: Date;
-  declaredPackageCount: number;
   lines: BookingLineView[];
-  trf: {
-    versionNo: number;
-    schemaVersion: string;
-    form: Record<string, unknown>;
-    conformityRequired: boolean;
-    decisionRule: string | null;
-    submittedAt: Date;
-  };
+  samples: BookingSampleView[];
+  conformityRequired: boolean;
+  decisionRule: string | null;
+  specialInstructions: string | null;
   subtotalPaise: bigint;
   gstPaise: bigint;
   platformFeePaise: bigint;
@@ -340,8 +343,9 @@ interface BookingRow {
   discipline_code: string | null;
   discipline_name: string | null;
   preferred_drop_date: Date;
-  declared_package_count: number;
-  current_trf_version: number;
+  conformity_required: boolean;
+  decision_rule: string | null;
+  special_instructions: string | null;
   subtotal_paise: bigint;
   gst_paise: bigint;
   platform_fee_paise: bigint;
@@ -421,6 +425,7 @@ interface CounterRow {
   id: string;
   status: CounterStatus;
   per_line_quantity: Json;
+  per_line_price: Json;
   message: string;
   expires_at: Date;
   created_at: Date;
@@ -491,6 +496,16 @@ function lineView(row: LineRow): BookingLineView {
     status: row.status,
     cancelledReason: row.cancelled_reason,
   };
+}
+
+function perLinePrice(value: Json): BookingCounterLinePriceView[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const object = objectOf(item);
+    const lineId = textOf(object?.lineId);
+    const price = nonNegativeNumber(object?.unitPricePaise);
+    return lineId === null || price === undefined ? [] : [{ lineId, unitPricePaise: price }];
+  });
 }
 
 function perLineQuantity(value: Json): BookingCounterLineQuantityView[] {
@@ -564,7 +579,7 @@ async function readBookingDetail(
            b.lab_snapshot, b.item_name, b.batch_no,
            sl.id::text AS slot_id, sl.slot_date, sl.starts_at AS slot_starts_at,
            sl.ends_at AS slot_ends_at, d.code AS discipline_code, d.name AS discipline_name,
-           b.preferred_drop_date, b.declared_package_count, b.current_trf_version,
+           b.preferred_drop_date, b.conformity_required, b.decision_rule, b.special_instructions,
            b.subtotal_paise, b.gst_paise, b.platform_fee_paise, b.total_paise,
            b.lab_decision_due_at, b.payment_due_at, b.drop_deadline_at, b.expected_report_date,
            b.report_released_at, b.dispute_window_ends_at, b.retain_until, b.completed_at,
@@ -618,12 +633,7 @@ async function readBookingDetail(
      WHERE bl.booking_id = ${row.id}::uuid
      ORDER BY bl.line_no`);
 
-  const trfs = await tx.trf.findMany({
-    where: { bookingId: row.id, versionNo: row.current_trf_version },
-    take: 1,
-  });
-  const trf = trfs[0];
-  if (trf === undefined) throw new Error(`booking ${row.id} has no current TRF`);
+  const samples = await listBookingSamples(tx, row.id);
 
   const history = await tx.bookingStatusHistory.findMany({
     where: { bookingId: row.id },
@@ -631,7 +641,7 @@ async function readBookingDetail(
   });
 
   const counters = await tx.$queryRaw<CounterRow[]>(Prisma.sql`
-    SELECT c.id::text AS id, c.status, c.per_line_quantity, c.message, c.expires_at, c.created_at,
+    SELECT c.id::text AS id, c.status, c.per_line_quantity, c.per_line_price, c.message, c.expires_at, c.created_at,
            c.responded_at, sl.id::text AS slot_id, sl.slot_date, sl.starts_at AS slot_starts_at,
            sl.ends_at AS slot_ends_at, d.code AS discipline_code, d.name AS discipline_name
       FROM counter_offer c
@@ -710,16 +720,11 @@ async function readBookingDetail(
     batchNo: row.batch_no,
     slot: slotFromColumns(row),
     preferredDropDate: row.preferred_drop_date,
-    declaredPackageCount: row.declared_package_count,
     lines: lines.map(lineView),
-    trf: {
-      versionNo: trf.versionNo,
-      schemaVersion: trf.schemaVersion,
-      form: objectOf(trf.form) ?? {},
-      conformityRequired: trf.conformityRequired,
-      decisionRule: trf.decisionRule,
-      submittedAt: trf.createdAt,
-    },
+    samples,
+    conformityRequired: row.conformity_required,
+    decisionRule: row.decision_rule,
+    specialInstructions: row.special_instructions,
     subtotalPaise: row.subtotal_paise,
     gstPaise: row.gst_paise,
     platformFeePaise: row.platform_fee_paise,
@@ -742,6 +747,7 @@ async function readBookingDetail(
             status: counter.status,
             proposedSlot: slotFromColumns(counter),
             perLineQuantity: perLineQuantity(counter.per_line_quantity),
+            perLinePrice: perLinePrice(counter.per_line_price),
             message: counter.message,
             expiresAt: counter.expires_at,
             createdAt: counter.created_at,

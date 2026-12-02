@@ -35,7 +35,7 @@ export default async function VerifyFormPage({
             {...fieldProps('verify-code', { required: true, help: t('verify.codeHelp'), error })}
             name="code"
             autoComplete="off"
-            maxLength={24}
+            maxLength={40}
             defaultValue={typed ?? ''}
             required
           />

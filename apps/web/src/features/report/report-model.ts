@@ -4,14 +4,11 @@ import type { Problem } from '@/features/common/problem';
 // Reports (I5-LAB-05, boards F6, M5, M6, D3, M7, M9, C7). The API decides every rule; this decides
 // what to offer and which refusal message fits.
 
-/** Who uploads, drafts and submits a report (`report.submit`): the lab's Maker. */
-export const REPORT_MAKER_ROLES: readonly RoleCode[] = ['LAB_MAKER'];
-/** Who returns or publishes a report (`report.publish`): the lab's Checker, never the Maker. */
-export const REPORT_CHECKER_ROLES: readonly RoleCode[] = ['LAB_CHECKER'];
+/** Who prepares, signs and releases a report (`report.submit`, `report.release`): the lab's user. */
+export const REPORT_ROLES: readonly RoleCode[] = ['LAB_USER'];
 /** Who downloads a report (`report.download`); the API narrows a requester to own bookings. */
 export const REPORT_DOWNLOAD_ROLES: readonly RoleCode[] = [
-  'LAB_MAKER',
-  'LAB_CHECKER',
+  'LAB_USER',
   'CUSTOMER_ADMIN',
   'CUSTOMER_FINANCE',
   'CUSTOMER_REQUESTER',
@@ -30,7 +27,7 @@ export type VersionStatus = 'DRAFT' | 'IN_REVIEW' | 'RETURNED' | 'RELEASED' | 'S
 
 /**
  * Where a version is, as the lab reads it. A version in review without its stamped copy is
- * "preparing" (FILES_AND_REPORTS §3): the Checker can read it, but publish waits.
+ * "preparing" (FILES_AND_REPORTS §3): "preparing" (FILES_AND_REPORTS §3): it can be read, but the release waits..
  */
 export type VersionStage =
   'draft' | 'preparing' | 'in-review' | 'returned' | 'released' | 'superseded';
@@ -66,7 +63,7 @@ export function canDraft(
   return bookingStatus === 'UNDER_TEST' && !hasOpenVersion(versions);
 }
 
-/** The latest returned version's comments, which the Maker fixes in the next draft (F6). */
+/** The latest reopened version's comments, which the next draft fixes (F6). */
 export function lastReturn(
   versions: readonly { status: VersionStatus; reviewComments: string | null; versionNo: number }[],
 ): { versionNo: number; comments: string } | null {
@@ -83,6 +80,14 @@ export function groupCode(code: string): string {
   return code.replace(/(.{4})(?=.)/g, '$1 ');
 }
 
+/** What the signatory confirms before the release (H-05). */
+export const REVIEW_CHECKLIST = [
+  'resultsMatchWorksheet',
+  'methodAndRangeInScope',
+  'sampleIdentityConfirmed',
+  'nablSymbolAndUlrPresent',
+] as const;
+
 export type ReportNotice =
   | 'changed'
   | 'state'
@@ -90,9 +95,7 @@ export type ReportNotice =
   | 'file-pending'
   | 'ulr-taken'
   | 'parameter'
-  | 'qr-invalid'
-  | 'package-voided'
-  | 'self'
+  | 'checklist'
   | 'forbidden'
   | 'not-found'
   | 'busy'
@@ -113,12 +116,6 @@ export function reportNotice(problem: Problem): ReportNotice {
       return 'ulr-taken';
     case 'REPORT_PARAMETER_NOT_BOOKED':
       return 'parameter';
-    case 'QR_INVALID_SIGNATURE':
-      return 'qr-invalid';
-    case 'PACKAGE_VOIDED':
-      return 'package-voided';
-    case 'SELF_APPROVAL_FORBIDDEN':
-      return 'self';
     case 'FORBIDDEN':
       return 'forbidden';
     case 'NOT_FOUND':
@@ -134,17 +131,12 @@ export function reportNotice(problem: Problem): ReportNotice {
 
 /** The custody events of the timeline, in the words of board C7. */
 export const CUSTODY_EVENT_KEYS = {
-  QR_ISSUED: 'report.eventQrIssued',
-  LABELS_PRINTED: 'report.eventLabelsPrinted',
-  LABEL_REPRINTED: 'report.eventLabelReprinted',
-  LABEL_VOIDED: 'report.eventLabelVoided',
-  SCAN_ACCEPTED: 'report.eventScanAccepted',
-  SCAN_REJECTED: 'report.eventScanRejected',
-  MANUAL_LOOKUP: 'report.eventManualLookup',
-  RECEIPT_SUBMITTED: 'report.eventReceiptSubmitted',
-  RECEIPT_APPROVED: 'report.eventReceiptApproved',
-  RECEIPT_ON_HOLD: 'report.eventReceiptOnHold',
-  SAMPLE_REJECTED: 'report.eventSampleRejected',
+  SLIPS_PRINTED: 'report.eventSlipsPrinted',
+  DISPATCHED: 'report.eventDispatched',
+  INTAKE_ACCEPTED: 'report.eventIntakeAccepted',
+  INTAKE_ON_HOLD: 'report.eventIntakeOnHold',
+  INTAKE_REJECTED: 'report.eventIntakeRejected',
+  CONSENT_GIVEN: 'report.eventConsentGiven',
   REPORT_BOUND: 'report.eventReportBound',
 } as const;
 

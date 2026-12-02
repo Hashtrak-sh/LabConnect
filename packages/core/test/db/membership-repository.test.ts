@@ -108,7 +108,7 @@ describe('MembershipRepository', () => {
     const actor = await asActor(lab.checker, lab.organisationId);
     const members = await t.scope().run(actor, (tx) => new MembershipRepository(tx, actor).list());
     const checker = members.find((member) => member.userId === lab.checker);
-    expect(checker?.roles).toEqual(['LAB_CHECKER']);
+    expect(checker?.roles).toEqual(['LAB_USER']);
     expect([...(checker?.siteIds ?? [])].sort()).toEqual([...lab.siteIds].sort());
   });
 

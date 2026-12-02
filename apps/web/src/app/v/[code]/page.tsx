@@ -1,7 +1,6 @@
 import type { components } from '@labconnect/api-contract';
 import { Alert, Badge, Card, formatDate } from '@labconnect/ui';
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import Link from 'next/link';
 import { CompareCopy } from '@/features/verify/CompareCopy';
 import { groupVerificationCode, readVerificationCode } from '@/features/verify/verify-model';
@@ -27,9 +26,7 @@ function siteLine(site: { name: string; city: string }): string {
 /**
  * The public verification page `/v/<code>` (board B3, QR_AND_VERIFICATION §5): no sign-in, never
  * indexed. Genuine (current or superseded), not found, or revoked, with the report's numbers, the
- * lab and the approving Checker only; never the customer, the item or the results. The visitor's
- * address is passed on (the last `X-Forwarded-For` entry, which the proxy sets) for the API's
- * hashed lookup record.
+ * lab and the signatory only; never the customer, the item or the results.
  */
 export default async function VerifyPage({ params }: { params: Promise<{ code: string }> }) {
   // A malformed escape (/v/%E0%A4) is just not a code: "Not found", not an error page.
@@ -43,17 +40,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
   let outcome: { kind: 'ok'; body: Verification } | { kind: 'not-found' | 'limited' | 'error' };
   if (code === null) outcome = { kind: 'not-found' };
   else {
-    const incoming = await headers();
-    const forwarded = incoming.get('x-forwarded-for')?.split(',').at(-1)?.trim();
-    const agent = incoming.get('user-agent');
     try {
-      const { data, response } = await api().GET('/public/verify/{verificationCode}', {
-        params: { path: { verificationCode: code } },
-        // The visitor's address and browser, for the API's lookup record (hashed; family only).
-        headers: {
-          ...(forwarded === undefined || forwarded === '' ? {} : { 'X-Forwarded-For': forwarded }),
-          ...(agent === null ? {} : { 'User-Agent': agent }),
-        },
+      const { data, response } = await api().GET('/public/verify/{code}', {
+        params: { path: { code } },
       });
       if (data !== undefined) outcome = { kind: 'ok', body: data };
       else if (response.status === 429) outcome = { kind: 'limited' };

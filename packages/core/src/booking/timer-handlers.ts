@@ -1,4 +1,4 @@
-import type { Prisma, TimerType } from '@labconnect/database';
+import { type Prisma, type TimerType, uuidv7 } from '@labconnect/database';
 import type { BookingStatus, TransitionId } from '@labconnect/shared';
 import type { OutboxService } from '../platform/outbox.js';
 import type { DueTimer, TimerHandler, TimerHandlerRegistry } from '../platform/timers.js';
@@ -16,7 +16,6 @@ const EXPIRY_TIMERS: Readonly<
   LAB_DECISION_DUE: { transition: 'T-06', from: 'REQUESTED' }, // ExpireDecision
   COUNTER_RESPONSE_DUE: { transition: 'T-08', from: 'COUNTERED' }, // ExpireCounter
   PAYMENT_DUE: { transition: 'T-10', from: 'ACCEPTED' }, // ExpirePayment
-  NO_SHOW_DUE: { transition: 'T-12', from: 'HANDOVER_SET' }, // MarkNoShow
   DISPUTE_WINDOW_END: { transition: 'T-23', from: 'REPORT_RELEASED' }, // CompleteBooking
 };
 
@@ -34,7 +33,6 @@ const REMINDER_TIMERS: Readonly<
   PAYMENT_REMINDER: { status: 'ACCEPTED', event: 'payment.window_ending' },
   DROP_REMINDER: { status: 'HANDOVER_SET', event: 'handover.deadline_approaching' },
   DROP_DEADLINE: { status: 'HANDOVER_SET', event: 'handover.overdue' },
-  RECEIPT_APPROVAL_REMINDER: { status: 'SAMPLE_RECORDED', event: 'approval.sla_reminder' },
   REPORT_APPROVAL_REMINDER: { status: 'REPORT_IN_REVIEW', event: 'approval.sla_reminder' },
   HOLD_DECISION_DUE: { status: 'ON_HOLD', event: 'hold.escalated' },
 };
@@ -91,7 +89,49 @@ export function createBookingTimerHandlers(deps: BookingTimerHandlerDeps): Booki
   ][]) {
     handlers[type] = (tx, timer) => remind(deps.outbox, tx, timer, rule);
   }
+  handlers.ARRIVAL_WATCH = (tx, timer) => watchArrival(deps.outbox, tx, timer);
   return handlers;
+}
+
+/**
+ * F-06, E30: the sample has not reached the lab by the deadline or the expected arrival plus the
+ * grace. The booking keeps its state; it gets a `NOT_ARRIVED` flag and both parties and Ops are told.
+ */
+async function watchArrival(
+  outbox: OutboxService,
+  tx: Prisma.TransactionClient,
+  timer: DueTimer,
+): Promise<void> {
+  if (timer.aggregate.type !== BOOKING_AGGREGATE) return;
+  const booking = await tx.booking.findUnique({
+    where: { id: timer.aggregate.id },
+    select: { id: true, status: true, customerOrgId: true, labOrgId: true },
+  });
+  if (booking === null || (booking.status !== 'HANDOVER_SET' && booking.status !== 'SHIPPED')) {
+    return;
+  }
+  const open = await tx.bookingFlag.findFirst({
+    where: { bookingId: booking.id, flagType: 'NOT_ARRIVED', releasedAt: null },
+    select: { id: true },
+  });
+  if (open === null) {
+    await tx.bookingFlag.create({
+      data: {
+        id: uuidv7(),
+        bookingId: booking.id,
+        customerOrgId: booking.customerOrgId,
+        labOrgId: booking.labOrgId,
+        flagType: 'NOT_ARRIVED',
+        placedAt: timer.dueAt,
+      },
+    });
+  }
+  await outbox.enqueue(tx, {
+    type: 'sample.not_arrived',
+    aggregate: { type: BOOKING_AGGREGATE, id: booking.id },
+    actor: 'SYSTEM',
+    data: { bookingId: booking.id, status: booking.status, timerType: timer.type },
+  });
 }
 
 async function remind(
