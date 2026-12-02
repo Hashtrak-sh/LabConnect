@@ -160,68 +160,12 @@ describe('authorisation over HTTP on a real database', () => {
   });
 
   describe('MFA-required roles', () => {
-    it('a partial session (sign-in not finished) is refused on every protected route, also the open one', async () => {
-      const c = await newCustomer();
-      const first = await t.signIn(c.finance.email);
-      expect(first.mfaRequired).toBe(true);
-      for (const route of ['open', 'class-level', 'forgotten']) {
-        const response = await t.probe.get(`/v1/guard-probe/${route}`, bearer(first.accessToken));
-        expect(response.status, route).toBe(401);
-        expect(response.body, route).toMatchObject({ code: 'UNAUTHENTICATED' });
-      }
-    });
-
     it('after MFA the same user is served', async () => {
       const c = await newCustomer();
-      const { accessToken } = await t.signInWithMfa(c.finance.email);
+      const { accessToken } = await t.signIn(c.finance.email);
       const response = await t.probe.get('/v1/guard-probe/class-level', bearer(accessToken));
       expect(response.status).toBe(200);
       expect(actorOf(response).roles).toEqual(['CUSTOMER_FINANCE']);
-    });
-
-    it('a role gained after sign-in cannot be used until MFA is done in the session: 401 STEP_UP_REQUIRED', async () => {
-      const c = await newCustomer();
-      // Requester: MFA optional, so the session is full without MFA.
-      const { accessToken } = await t.signIn(c.requester.email);
-      expect((await t.probe.get('/v1/guard-probe/class-level', bearer(accessToken))).status).toBe(
-        200,
-      );
-      // The membership is then given a role that requires MFA (the session is not revoked here).
-      await t.db().query(
-        `INSERT INTO membership_role (id, membership_id, role)
-         SELECT gen_random_uuid(), id, 'CUSTOMER_FINANCE' FROM membership WHERE user_id = $1`,
-        [c.requester.id],
-      );
-      const refused = await t.probe.get('/v1/guard-probe/class-level', bearer(accessToken));
-      expect(refused.status).toBe(401);
-      expect(refused.body).toMatchObject({
-        code: 'STEP_UP_REQUIRED',
-        meta: { reason: 'MFA_REQUIRED_FOR_ROLE' },
-      });
-    });
-  });
-
-  describe('step-up MFA with a real session', () => {
-    it('refund approval needs a fresh MFA: 401 STEP_UP_REQUIRED after 5 minutes, served again after a step-up', async () => {
-      const team = await t.owner((tx) => createPlatformTeam(tx));
-      const finance = await t.personOf(team.finance);
-      const signedIn = await t.signInWithMfa(finance.email);
-      const approve = (token: string) => t.probe.post('/v1/guard-probe/refund', bearer(token));
-      expect((await approve(signedIn.accessToken)).status).toBe(200);
-
-      t.clock.advance(6 * 60_000);
-      const stale = await approve(signedIn.accessToken);
-      expect(stale.status).toBe(401);
-      expect(stale.body).toMatchObject({ code: 'STEP_UP_REQUIRED', meta: { maxAgeSeconds: 300 } });
-
-      // The client answers with /auth/mfa/verify on its full session, then retries.
-      const stepUp = await t.api.post('/v1/auth/mfa/verify', {
-        token: signedIn.accessToken,
-        body: { code: t.totpNow(signedIn.secret) },
-      });
-      expect(stepUp.status).toBe(200);
-      const fresh = (stepUp.body as { accessToken: string }).accessToken;
-      expect((await approve(fresh)).status).toBe(200);
     });
   });
 
@@ -230,7 +174,7 @@ describe('authorisation over HTTP on a real database', () => {
       const team = await t.owner((tx) => createPlatformTeam(tx));
       const customer = await newCustomer();
       const ops = await t.personOf(team.ops);
-      const { accessToken } = await t.signInWithMfa(ops.email);
+      const { accessToken } = await t.signIn(ops.email);
       const who = await t.probe.get('/v1/guard-probe/open', bearer(accessToken));
       expect(actorOf(who)).toMatchObject({
         isPlatform: true,

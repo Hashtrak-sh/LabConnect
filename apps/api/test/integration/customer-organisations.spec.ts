@@ -187,7 +187,7 @@ describe('customer sign-up: POST /v1/customer/organisations', () => {
 
   it('refuses platform staff (RR-5) and anonymous callers', async () => {
     const { platform } = await t.fixtures();
-    const staff = await t.signInWithMfa(platform.ops.email);
+    const staff = await t.signIn(platform.ops.email);
     const refused = await create(staff.accessToken, {
       customerSegment: 'INDIVIDUAL',
       legalName: 'Staff',

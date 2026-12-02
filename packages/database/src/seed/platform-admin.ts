@@ -42,8 +42,7 @@ export interface PlatformAdminResult {
 }
 
 /**
- * `seed:platform-admin`: the first PLATFORM_ADMIN. The user signs in with an email OTP;
- * `mfa_enrolled_at` is empty, so MFA enrolment is forced on the first login. Safe to
+ * `seed:platform-admin`: the first PLATFORM_ADMIN. The user signs in with an email OTP. Safe to
  * run again: it adds only what is missing.
  */
 export async function seedPlatformAdmin(

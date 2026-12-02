@@ -124,7 +124,6 @@ describe('the API task definition', () => {
       'API_DATABASE_URL',
       'AUTH_JWT_PRIVATE_KEY',
       'AUTH_HASH_SECRET',
-      'AUTH_ENCRYPTION_KEY',
       'PAYMENT_PAYLOAD_ENCRYPTION_KEY',
       'PAYMENT_FAKE_WEBHOOK_SECRET',
     ]) {
@@ -281,7 +280,6 @@ describe('the worker task definition', () => {
       'DATABASE_URL',
       'AUTH_JWT_PRIVATE_KEY',
       'AUTH_HASH_SECRET',
-      'AUTH_ENCRYPTION_KEY',
     ]) {
       expect(worker.names.has(name), name).toBe(false);
     }

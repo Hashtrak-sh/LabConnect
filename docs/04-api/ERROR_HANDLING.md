@@ -23,8 +23,6 @@ Content type: `application/problem+json`. `detail` is safe for end users. It nev
 |---|---|---|
 | `VALIDATION_FAILED` | 422 | Schema validation errors in `errors[]` |
 | `UNAUTHENTICATED` | 401 | No or invalid token |
-| `STEP_UP_REQUIRED` | 401 | Fresh MFA needed (`meta.maxAgeSeconds`) |
-| `MFA_ENROLMENT_REQUIRED` | 403 | The role needs MFA and the user hasn't enrolled |
 | `FORBIDDEN` | 403 | Role doesn't permit the action |
 | `SELF_APPROVAL_FORBIDDEN` | 403 | The Checker was the Maker |
 | `FOUR_EYES_REQUIRED` | 403 | Master-data approver equals preparer |

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backticked,
   bodySchemas,
-  describeResponse,
   listOperations,
   loadBundledDocument,
   parametersOf,
@@ -80,17 +78,6 @@ describe('lab operations (API_CONTRACTS §6)', () => {
         .map((p) => `${key}: ${p.in} ${p.name}`),
     ]);
     expect(taken).toEqual([]);
-  });
-
-  it('require a step-up MFA to add bank details (AUTHENTICATION §2)', () => {
-    const stepUp = ['POST /lab/bank-accounts'];
-    for (const key of stepUp) {
-      const op = labOperations.find((o) => o.key === key);
-      const unauthenticated = op?.operation.responses['401'];
-      expect(unauthenticated, key).toBeDefined();
-      if (!unauthenticated) continue;
-      expect(backticked(describeResponse(doc, unauthenticated)), key).toContain('STEP_UP_REQUIRED');
-    }
   });
 
   it('act as the active lab membership, except a claim, which comes before one', () => {

@@ -26,7 +26,7 @@ describe('permission matrix with a guard that allows a role the map does not', (
   });
   let world: World;
   let routes: RouteDeclaration[];
-  const clients = clientFactory(t, { withMfa: true });
+  const clients = clientFactory(t);
 
   beforeAll(async () => {
     world = await buildWorld(t);

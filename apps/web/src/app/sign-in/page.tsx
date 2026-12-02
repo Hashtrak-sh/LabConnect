@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n';
 
 export const metadata: Metadata = { title: `${t('auth.title')} · ${t('app.name')}` };
 
-/** Sign in (board G1): email, the emailed code, and the authenticator step when the role needs it. */
+/** Sign in (board G1): email, then the emailed code. */
 export default async function SignInPage() {
   if ((await currentUser()) !== null) redirect('/');
   return (

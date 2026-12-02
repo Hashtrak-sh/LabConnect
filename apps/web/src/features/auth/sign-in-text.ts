@@ -26,17 +26,6 @@ const KEYS = [
   'rateLimitedNoTime',
   'emailInvalid',
   'failed',
-  'mfaTitle',
-  'mfaIntro',
-  'mfaLabel',
-  'mfaHelp',
-  'mfaSubmit',
-  'mfaInvalid',
-  'mfaLockedTitle',
-  'mfaLocked',
-  'mfaLockedNoTime',
-  'enrolTitle',
-  'enrolText',
 ] as const;
 
 /** The text of the sign-in steps (board G1), for the sign-in and sign-up pages. */

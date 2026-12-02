@@ -6,10 +6,8 @@ import {
   constantTimeEqual,
   generateDigits,
   generateOpaqueToken,
-  generateRecoveryCode,
   hashRefreshToken,
   IdentityHasher,
-  normaliseRecoveryCode,
   parseSecretBytes,
 } from './hasher.js';
 
@@ -82,20 +80,10 @@ describe('IdentityHasher', () => {
     expect(hasher.otpCode('c1', '123456')).not.toEqual(hasher.otpCode('c2', '123456'));
     expect(hasher.otpCode('c1', '123456')).not.toEqual(hasher.otpCode('c1', '123457'));
     expect(hasher.destination('123456')).not.toEqual(hasher.otpCode('', '123456'));
-    expect(hasher.recoveryCode('u1', 'ABCDE-FGHJK')).not.toEqual(
-      hasher.recoveryCode('u2', 'ABCDE-FGHJK'),
-    );
   });
 
   it('does not let a field boundary move (no ambiguity between parts)', () => {
     expect(hasher.otpCode('ab', 'c')).not.toEqual(hasher.otpCode('a', 'bc'));
-  });
-
-  it('treats recovery codes without regard to case, dashes and spaces', () => {
-    expect(hasher.recoveryCode('u', 'abcde-fghjk')).toEqual(
-      hasher.recoveryCode('u', 'ABCDE FGHJK'),
-    );
-    expect(normaliseRecoveryCode(' ab-cd ')).toBe('ABCD');
   });
 
   it('will not use a short secret', () => {
@@ -134,11 +122,6 @@ describe('random values', () => {
     const one = generateOpaqueToken();
     expect(one).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(generateOpaqueToken()).not.toBe(one);
-  });
-
-  it('makes recovery codes of 10 characters from a clear alphabet', () => {
-    const code = generateRecoveryCode();
-    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
   });
 
   it('hashes refresh tokens to 32 bytes that differ per token', () => {

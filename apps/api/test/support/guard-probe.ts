@@ -22,7 +22,6 @@ import { Authorised } from '../../src/modules/identity/authorised.decorator.js';
 import { CurrentActor } from '../../src/modules/identity/current-actor.js';
 import { IdentityModule } from '../../src/modules/identity/identity.module.js';
 import { MembershipGuard } from '../../src/modules/identity/membership.guard.js';
-import { MfaGuard } from '../../src/modules/identity/mfa.guard.js';
 import { PermissionGuard } from '../../src/modules/identity/permission.guard.js';
 import { PlatformModule } from '../../src/modules/platform/platform.module.js';
 
@@ -61,28 +60,21 @@ export class GuardProbeController {
 
   @Post('publish')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish', stepUp: true })
+  @Authorised({ permission: 'report.publish' })
   publish(@CurrentActor() actor: CurrentActor): ActorSummary {
     return summary(actor);
   }
 
   @Post('refund')
   @HttpCode(200)
-  @Authorised({ permission: 'refund.approve', stepUp: true })
+  @Authorised({ permission: 'refund.approve' })
   refund(@CurrentActor() actor: CurrentActor): ActorSummary {
-    return summary(actor);
-  }
-
-  @Post('publish-fresh')
-  @HttpCode(200)
-  @Authorised({ permission: 'report.publish', stepUp: 30 })
-  publishFresh(@CurrentActor() actor: CurrentActor): ActorSummary {
     return summary(actor);
   }
 
   /** The guards without a permission declaration: the route a developer forgot to protect. */
   @Get('forgotten')
-  @UseGuards(AuthGuard, MembershipGuard, PermissionGuard, MfaGuard)
+  @UseGuards(AuthGuard, MembershipGuard, PermissionGuard)
   forgotten(@CurrentActor() actor: CurrentActor): ActorSummary {
     return summary(actor);
   }

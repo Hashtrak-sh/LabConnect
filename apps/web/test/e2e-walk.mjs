@@ -2,7 +2,6 @@
 // the way a browser without JavaScript does: a cookie jar, redirects followed by hand, and every
 // server-action form posted from the hidden fields the server rendered. Run by hand, not part of
 // the unit tests. Sequential on purpose, except the one deliberate double submit.
-import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 const WEB = process.env.WEB_URL ?? 'http://localhost:57300';
@@ -192,36 +191,6 @@ const formWith = (html, url, needle) =>
       f.buttons.some((b) => b.text.includes(needle) || b.value === needle),
   );
 
-// ---- TOTP (RFC 6238: HMAC-SHA1, 30 s, 6 digits) -------------------------------------------------
-function base32(text) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of text.replaceAll(/[\s=]/g, '').toUpperCase())
-    bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8)
-    bytes.push(Number.parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-function totp(secret, stepOffset = 0, now = Date.now()) {
-  const counter = Math.floor(now / 1000 / 30) + stepOffset;
-  const message = Buffer.alloc(8);
-  message.writeBigUInt64BE(BigInt(counter));
-  const hmac = createHmac('sha1', base32(secret)).update(message).digest();
-  const offset = hmac[hmac.length - 1] & 0xf;
-  const value =
-    ((hmac[offset] & 0x7f) << 24) |
-    (hmac[offset + 1] << 16) |
-    (hmac[offset + 2] << 8) |
-    hmac[offset + 3];
-  return String(value % 1_000_000).padStart(6, '0');
-}
-// RFC 6238 appendix B, SHA-1, T = 59 s: 94287082 (8 digits) -> last six are 287082.
-check(
-  totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 0, 59_000) === '287082',
-  "the walk's own TOTP matches the RFC 6238 test vector",
-);
-
 function psql(sql) {
   try {
     return execFileSync(
@@ -247,105 +216,6 @@ async function signInUntilCode(browser, email, referer) {
   if (!codeForm)
     throw new Error(`no code step for ${email}: ${textOf(afterEmail.html).slice(0, 300)}`);
   return submit(browser, codeForm, { set: { code: CODE }, button: 'verify' });
-}
-
-async function enrol(browser, label) {
-  const why = await browser.go('GET', '/sign-in/authenticator');
-  check(
-    why.status === 200 && textOf(why.html).includes('Your role needs a second step'),
-    `${label}: the enrolment page opens from the sign-in step`,
-  );
-  check(
-    /no-store/.test(why.headers.get('cache-control') ?? ''),
-    `${label}: enrolment page is no-store`,
-    why.headers.get('cache-control') ?? '',
-  );
-  await browser.go('GET', '/sign-in/authenticator');
-  await browser.go('GET', '/sign-in/authenticator');
-  check(!/otpauth|setup-key/.test(why.html), `${label}: opening the page shows no secret`);
-  const userRows = psql(
-    `select count(*) from mfa_factor f join app_user u on u.id=f.user_id where u.email='${label}'`,
-  );
-  check(
-    userRows === null || userRows === '0',
-    `${label}: three page loads made no factor`,
-    `rows=${String(userRows)}`,
-  );
-  const scan = await submit(
-    browser,
-    forms(why.html, why.url).find((f) => f.buttons.some((b) => b.value === 'start')),
-    { button: 'start' },
-  );
-  const key = /id="setup-key"[^>]*>([^<]+)</.exec(scan.html)?.[1]?.replaceAll(/\s/g, '');
-  check(key !== undefined && /^[A-Z2-7]{16,}$/.test(key), `${label}: setup key shown as text`);
-  check(
-    /<svg[^>]*role="img"[\s\S]*?<path d="M/.test(scan.html),
-    `${label}: QR code is an inline SVG`,
-  );
-  check(
-    /no-store/.test(scan.headers.get('cache-control') ?? ''),
-    `${label}: the response with the secret is no-store`,
-    scan.headers.get('cache-control') ?? '(none)',
-  );
-  const confirmForm = formWith(scan.html, scan.url, 'Confirm');
-  const wrong = await submit(browser, confirmForm, {
-    set: { code: totp(key, 0) === '000000' ? '111111' : '000000' },
-    button: 'confirm',
-  });
-  check(
-    textOf(wrong.html).includes("That code didn't match"),
-    `${label}: a wrong code says so (no count of tries)`,
-  );
-  check(!/tries left/i.test(wrong.html), `${label}: no "N tries left"`);
-  const confirmAgain = formWith(wrong.html, wrong.url, 'Confirm');
-  const codes = await submit(browser, confirmAgain, {
-    set: { code: totp(key, 0) },
-    button: 'confirm',
-  });
-  const recovery = [...codes.html.matchAll(/<li>([A-Za-z0-9]{5}-[A-Za-z0-9]{5})<\/li>/g)].map(
-    (m) => m[1],
-  );
-  check(
-    recovery.length === 10,
-    `${label}: ten recovery codes shown once`,
-    `found ${recovery.length}`,
-  );
-  check(
-    /no-store/.test(codes.headers.get('cache-control') ?? ''),
-    `${label}: the response with the recovery codes is no-store`,
-    codes.headers.get('cache-control') ?? '(none)',
-  );
-  // A reload re-posts the confirm form: the codes must not come back.
-  const reload = await submit(browser, confirmAgain, {
-    set: { code: totp(key, 0) },
-    button: 'confirm',
-  });
-  check(
-    !/[A-Za-z0-9]{5}-[A-Za-z0-9]{5}<\/li>/.test(reload.html) &&
-      textOf(reload.html).includes('Nothing to confirm'),
-    `${label}: a reload does not show the codes again`,
-  );
-  const finishForm = formWith(codes.html, codes.url, 'saved my recovery');
-  const notSaved = await submit(browser, finishForm, { button: 'finish' });
-  check(
-    notSaved.status === 200 || notSaved.status === 303,
-    `${label}: finishing without the box ticked is handled`,
-  );
-  const done = await submit(browser, finishForm, { set: { saved: 'on' }, button: 'finish' });
-  check(
-    done.url.endsWith('/sign-in') && !browser.cookies.has('lc_mfa'),
-    `${label}: "I saved them" leads to sign-in and drops the partial session`,
-  );
-  return key;
-}
-
-async function mfaStep(browser, email, key, referer) {
-  const afterCode = await signInUntilCode(browser, email, referer);
-  const mfaForm = formWith(afterCode.html, afterCode.url, 'Verify and continue');
-  if (!mfaForm) throw new Error(`no authenticator step: ${textOf(afterCode.html).slice(0, 300)}`);
-  // The code used to confirm the enrolment cannot be used again: take the next step's code (inside the +-1 window).
-  const result = await submit(browser, mfaForm, { set: { code: totp(key, 1) }, button: 'mfa' });
-  return result;
 }
 
 const noPersonalData = (browser, label) => {
@@ -635,20 +505,12 @@ let formB2;
   );
 }
 
-step('C. Ops: enrolment, sign-in with the authenticator, claims list');
-let opsKey;
+step('C. Ops: sign-in, claims list');
 {
-  const afterCode = await signInUntilCode(ops, OPS, `${WEB}/sign-in`);
-  check(
-    afterCode.html.includes('href="/sign-in/authenticator"'),
-    'the sign-in "enrol" step links to the enrolment page',
-  );
-  check(ops.cookies.has('lc_mfa'), 'the partial session is in lc_mfa');
-  opsKey = await enrol(ops, OPS);
-  const result = await mfaStep(ops, OPS, opsKey, `${WEB}/sign-in`);
+  const result = await signInUntilCode(ops, OPS, `${WEB}/sign-in`);
   check(
     ops.cookies.has('lc_access'),
-    'the authenticator step gives a full session',
+    'the emailed code gives a session',
     textOf(result.html).slice(0, 200),
   );
   noPersonalData(ops, 'ops sign-in');
@@ -1040,8 +902,7 @@ step('D. the claimant after approval');
   check(
     staleText.includes('Approved') &&
       staleText.includes('LabConnect approved your claim') &&
-      /Sign in again/.test(staleText) &&
-      /authenticator/.test(staleText),
+      /Sign in again/.test(staleText),
     'the claimant (old session) reads the claim as Approved, with what happens next',
     staleText.slice(0, 300),
   );
@@ -1055,16 +916,10 @@ step('D. the claimant after approval');
   );
   customer.cookies.delete('lc_access');
   customer.cookies.delete('lc_web_refresh');
-  const afterCode = await signInUntilCode(customer, CUSTOMER, `${WEB}/lab/claim`);
-  check(
-    afterCode.html.includes('href="/sign-in/authenticator"'),
-    'the new Checker is sent to enrolment at the next sign-in',
-  );
-  const key = await enrol(customer, CUSTOMER);
-  const result = await mfaStep(customer, CUSTOMER, key, `${WEB}/lab/claim`);
+  const result = await signInUntilCode(customer, CUSTOMER, `${WEB}/lab/claim`);
   check(
     result.url.endsWith('/lab/claim'),
-    'after the authenticator step the claimant returns to the page asked for',
+    'after the code the claimant returns to the page asked for',
     result.url,
   );
   const page = await customer.go('GET', '/lab/claim');

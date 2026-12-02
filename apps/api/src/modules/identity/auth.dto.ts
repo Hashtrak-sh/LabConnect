@@ -73,15 +73,6 @@ export function parseOtpVerify(body: unknown): { email: string; code: string } {
   return { email, code };
 }
 
-/** `MfaCodeRequest`: `{ code }`. */
-export function parseMfaCode(body: unknown): { code: string } {
-  const object = asObject(body);
-  const issues = noOtherFields(object, ['code']);
-  const code = codeField(object, issues);
-  if (issues.length > 0) fail(issues);
-  return { code };
-}
-
 /** `ActiveMembershipRequest`: `{ membershipId }`. */
 export function parseActiveMembership(body: unknown): { membershipId: string } {
   const object = asObject(body);

@@ -1,6 +1,5 @@
 import { isIP } from 'node:net';
 import { type Prisma, uuidv7 } from '@labconnect/database';
-import type { Clock } from '../platform/clock.js';
 import { auditMeta, IdentityError, type RequestMeta } from './errors.js';
 import { generateOpaqueToken, hashRefreshToken } from './hasher.js';
 import { loadMemberships, type MembershipView } from './memberships.js';
@@ -23,7 +22,6 @@ export const REVOKE_REASONS = {
   LOGOUT: 'LOGOUT',
   LOGOUT_ALL: 'LOGOUT_ALL',
   REFRESH_REUSE: 'REFRESH_REUSE',
-  MFA_COMPLETED: 'MFA_COMPLETED',
   USER_DISABLED: 'USER_DISABLED',
 } as const;
 
@@ -35,8 +33,6 @@ export interface SessionRecord {
   sessionId: string;
   userId: string;
   activeMembershipId: string | null;
-  /** When MFA last succeeded in this session; the step-up clock. */
-  mfaVerifiedAt: Date | null;
   /** When the sign-in began. */
   startedAt: Date;
   expiresAt: Date;
@@ -44,8 +40,8 @@ export interface SessionRecord {
 
 export interface IssuedSession {
   session: SessionRecord;
-  /** The clear refresh token, to put in the cookie. `null` for a partial session: it has none. */
-  refreshToken: string | null;
+  /** The clear refresh token, to put in the cookie. */
+  refreshToken: string;
 }
 
 function ipOf(meta: RequestMeta): string | null {
@@ -57,7 +53,6 @@ const sessionSelect = {
   tokenFamilyId: true,
   userId: true,
   activeMembershipId: true,
-  mfaVerifiedAt: true,
   createdAt: true,
   expiresAt: true,
 } as const;
@@ -70,7 +65,6 @@ function toRecord(row: SessionRow): SessionRecord {
     sessionId: row.tokenFamilyId,
     userId: row.userId,
     activeMembershipId: row.activeMembershipId,
-    mfaVerifiedAt: row.mfaVerifiedAt,
     startedAt: row.createdAt,
     expiresAt: row.expiresAt,
   };
@@ -86,16 +80,10 @@ export function fullSessionExpiry(startedAt: Date, now: Date): Date {
 export interface CreateSessionInput {
   userId: string;
   activeMembershipId: string | null;
-  mfaVerifiedAt: Date | null;
-  /** A session that still owes MFA: it gets no refresh token and lives 10 minutes. */
-  partial: boolean;
   meta: RequestMeta;
 }
 
-/**
- * Starts a session. A partial session has no refresh token: the column is NOT NULL, so it
- * holds the hash of a random token that is thrown away, which no request can ever present.
- */
+/** Starts a session. */
 export async function createSession(
   tx: Prisma.TransactionClient,
   deps: Pick<IdentityDeps, 'clock'>,
@@ -103,9 +91,7 @@ export async function createSession(
 ): Promise<IssuedSession> {
   const now = deps.clock.now();
   const token = generateOpaqueToken();
-  const expiresAt = input.partial
-    ? new Date(now.getTime() + IDENTITY_POLICY.partialSessionTtlSeconds * 1000)
-    : fullSessionExpiry(now, now);
+  const expiresAt = fullSessionExpiry(now, now);
   const row = await tx.userSession.create({
     data: {
       id: uuidv7(now.getTime()),
@@ -113,7 +99,6 @@ export async function createSession(
       activeMembershipId: input.activeMembershipId,
       refreshTokenHash: hashRefreshToken(token),
       tokenFamilyId: uuidv7(now.getTime()),
-      mfaVerifiedAt: input.mfaVerifiedAt,
       ipAddress: ipOf(input.meta),
       userAgent: input.meta.userAgent?.slice(0, 1000) ?? null,
       expiresAt,
@@ -121,7 +106,7 @@ export async function createSession(
     },
     select: sessionSelect,
   });
-  return { session: toRecord(row), refreshToken: input.partial ? null : token };
+  return { session: toRecord(row), refreshToken: token };
 }
 
 /**
@@ -211,7 +196,6 @@ export async function rotateRefreshToken(
       activeMembershipId: row.activeMembershipId,
       refreshTokenHash: hashRefreshToken(token),
       tokenFamilyId: row.tokenFamilyId,
-      mfaVerifiedAt: row.mfaVerifiedAt,
       ipAddress: ipOf(input.meta),
       userAgent: input.meta.userAgent?.slice(0, 1000) ?? null,
       expiresAt: fullSessionExpiry(row.createdAt, now),
@@ -303,21 +287,6 @@ export async function revokeAllSessions(
   return result.count;
 }
 
-/** Records a fresh MFA on the live row: the step-up clock (`mfa_verified_at`). `null` if the session is no longer live. */
-export async function recordMfaVerified(
-  tx: Prisma.TransactionClient,
-  deps: Pick<IdentityDeps, 'clock'>,
-  session: SessionRecord,
-): Promise<SessionRecord | null> {
-  const now = deps.clock.now();
-  const result = await tx.userSession.updateMany({
-    where: { id: session.rowId, revokedAt: null },
-    data: { mfaVerifiedAt: now },
-  });
-  // Returned, not thrown, when the session was revoked meanwhile: the caller still commits.
-  return result.count === 1 ? { ...session, mfaVerifiedAt: now } : null;
-}
-
 /**
  * Switches the membership a session acts as. The target must be one of the user's own active
  * memberships (found through the user's rows, not by an id from the request alone), else
@@ -350,22 +319,4 @@ export async function setActiveMembership(
     ...auditMeta(meta),
   });
   return { session: { ...session, activeMembershipId: membershipId }, memberships };
-}
-
-/**
- * Step-up (FR-IAM-04): passes only if MFA succeeded in this session no more than
- * `maxAgeSeconds` ago (default 5 minutes), else throws `STEP_UP_REQUIRED` with
- * `meta.maxAgeSeconds`. A time in the future also fails. The caller reads the session from
- * the database, never from the token alone.
- */
-export function assertStepUp(
-  session: Pick<SessionRecord, 'mfaVerifiedAt'>,
-  clock: Clock,
-  maxAgeSeconds: number = IDENTITY_POLICY.stepUpMaxAgeSeconds,
-): void {
-  const verifiedAt = session.mfaVerifiedAt;
-  const age = verifiedAt ? clock.now().getTime() - verifiedAt.getTime() : Number.POSITIVE_INFINITY;
-  if (age < 0 || age > maxAgeSeconds * 1000) {
-    throw new IdentityError('STEP_UP_REQUIRED', { meta: { maxAgeSeconds } });
-  }
 }

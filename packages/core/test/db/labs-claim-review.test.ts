@@ -2,18 +2,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   type AdminLabClaimView,
   approveLabClaim,
-  buildCurrentActor,
   type CurrentActor,
   IdentityError,
   isStale,
   listLabClaimsForReview,
   loadMemberships,
   rejectLabClaim,
-  requiresMfa,
   startLabClaim,
   verifyLabClaimOtp,
 } from '../../src/index.js';
-import { START } from './identity-support.js';
 import { gate } from './support.js';
 import { CLAIM_META } from './labs-claims-support.js';
 import { DAY_MS, useClaimReviewWorld } from './labs-claim-review-support.js';
@@ -488,45 +485,6 @@ describe('lab claim review (Ops)', () => {
           [claim.siteId],
         );
       expect(site.rows[0]).toEqual({ listing_status: 'LISTED', status: 'ACTIVE' });
-    });
-
-    it('forces MFA through the role: the new Checker needs MFA to sign in and cannot act without it', async () => {
-      const claim = await w.reviewable();
-      const noMfaBefore = await w.asUser(claim.claimant.id, (tx) =>
-        loadMemberships(tx, claim.claimant.id),
-      );
-      expect(requiresMfa(noMfaBefore)).toBe(false);
-      await approve(claim.claimId, 1);
-      const memberships = await w.asUser(claim.claimant.id, (tx) =>
-        loadMemberships(tx, claim.claimant.id),
-      );
-      expect(memberships).toHaveLength(1);
-      expect(memberships[0]?.roles).toEqual(['LAB_CHECKER']);
-      // Sign-in: any membership with an MFA-required role makes the session partial.
-      expect(requiresMfa(memberships)).toBe(true);
-      // An actor built from the new membership without a completed MFA is STEP_UP_REQUIRED, so a
-      // Checker-only permission cannot be used until MFA is enrolled and verified.
-      const built = (mfaVerifiedAt: Date | null) =>
-        buildCurrentActor(
-          { userId: claim.claimant.id, sessionId: 'session', mfaVerifiedAt },
-          {
-            id: memberships[0]?.id ?? '',
-            organisationId: claim.organisationId,
-            orgType: 'LAB',
-            orgStatus: 'ACTIVE',
-            roles: ['LAB_CHECKER'],
-            siteIds: [claim.siteId],
-          },
-        );
-      expect(() => built(null)).toThrow(
-        expect.objectContaining({
-          code: 'STEP_UP_REQUIRED',
-          meta: { reason: 'MFA_REQUIRED_FOR_ROLE' },
-        }) as Error,
-      );
-      const actor = built(new Date(START));
-      expect(actor.permissions.has('booking.decide')).toBe(true);
-      expect(actor.siteIds).toEqual([claim.siteId]);
     });
 
     it('approves a MANUAL claim whose letterhead is clean, and the Checker is assigned to the claim site', async () => {

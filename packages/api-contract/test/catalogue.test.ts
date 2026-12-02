@@ -38,9 +38,9 @@ describe('parseRow', () => {
   });
 
   it('reads paths separated by · (§1)', () => {
-    expect(keys('POST', '`/auth/mfa/enrol` · `/auth/mfa/enrol/confirm`')).toEqual([
-      'POST /auth/mfa/enrol',
-      'POST /auth/mfa/enrol/confirm',
+    expect(keys('POST', '`/auth/logout` · `/auth/logout-all`')).toEqual([
+      'POST /auth/logout',
+      'POST /auth/logout-all',
     ]);
   });
 

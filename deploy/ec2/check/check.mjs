@@ -267,8 +267,7 @@ if (REHEARSAL) {
   console.log(`
 ################################################################################
 # REHEARSAL: this plays the whole story and USES UP THE DEMO DATA.             #
-# Afterwards the Platform Ops account is enrolled with an authenticator secret #
-# that NOBODY holds, and labs are claimed. You MUST run  ./reset-demo.sh #
+# Afterwards labs are claimed and decided. You MUST run  ./reset-demo.sh       #
 # before the real demonstration. The safe check below runs first.              #
 ################################################################################`);
 }

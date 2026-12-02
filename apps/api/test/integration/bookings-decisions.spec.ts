@@ -6,7 +6,6 @@ import {
   type BookingFixture,
   loadReference,
 } from '@labconnect/database/test-utils';
-import { ROLES } from '@labconnect/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { useIdentityApp } from '../support/identity-app.js';
 import { buildWorld, type TenantUser, type World } from '../support/isolation/world.js';
@@ -41,10 +40,7 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
   const tokenOf = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const session =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? await t.signInWithMfa(user.email)
-        : await t.signIn(user.email);
+    const session = await t.signIn(user.email);
     tokens.set(user.id, session.accessToken);
     return session.accessToken;
   };

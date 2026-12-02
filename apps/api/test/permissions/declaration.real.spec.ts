@@ -43,13 +43,6 @@ describe('route declarations of the real app', () => {
     expect(category('GET /v1/health')).toBe('public');
     expect(category('POST /v1/auth/otp/verify')).toBe('public');
     expect(category('GET /v1/me')).toBe('authenticated');
-    expect(category('POST /v1/auth/mfa/verify')).toBe('authenticated');
-    expect(routes.find((route) => route.key === 'POST /v1/auth/mfa/verify')).toMatchObject({
-      allowPartialSession: true,
-    });
-    expect(routes.find((route) => route.key === 'GET /v1/me')).toMatchObject({
-      allowPartialSession: false,
-    });
   });
 
   it('fails when the reader finds no routes at all', () => {
@@ -58,7 +51,7 @@ describe('route declarations of the real app', () => {
     }).toThrow(/no routes at all/);
   });
 
-  it('declares who may call every route (rules A, B, C and D)', () => {
+  it('declares who may call every route (rules A, B and C)', () => {
     const violations = checkDeclarations(routes, {
       publicRoutes: PUBLIC_ROUTES,
       contractInfoOf: contractInfoFrom(contract),
@@ -104,32 +97,5 @@ describe('route declarations of the real app', () => {
       expect(key).toMatch(/^[A-Z]+ \/admin\//);
     }
     expect(new Set(KNOWN_ADMIN_DIFFERENCES).size).toBe(KNOWN_ADMIN_DIFFERENCES.length);
-  });
-
-  it('finds the step-up operations in the contract: the seven admin ones, bank accounts and report publish', () => {
-    const info = contractInfoFrom(contract);
-    const stepUp = contract.operations
-      .filter((op) => {
-        const found = info({
-          method: op.method,
-          path: op.servedPath.replace(/\{[^}]+\}/g, ':p'),
-        } as RouteDeclaration);
-        return found?.stepUp === true;
-      })
-      .map((op) => `${op.method} ${op.pathTemplate}`)
-      .sort();
-    expect(stepUp).toEqual(
-      [
-        'POST /admin/break-glass/report-access/{id}/approve',
-        'POST /admin/break-glass/report-access/{id}/download-url',
-        'POST /admin/payouts/{id}/release',
-        'POST /admin/refunds/{id}/approve',
-        'POST /admin/users',
-        'PATCH /admin/users/{id}',
-        'PUT /admin/users/{id}/platform-roles',
-        'POST /lab/bank-accounts',
-        'POST /report-versions/{id}/publish',
-      ].sort(),
-    );
   });
 });

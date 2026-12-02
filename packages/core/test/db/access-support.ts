@@ -140,7 +140,6 @@ export function useAccess() {
       userId,
       sessionId: `sid-${userId}`,
       activeMembershipId,
-      mfaVerifiedAt: options.mfa === false ? null : MFA_AT,
     };
     return scope().runAsUser(userId, (tx) => loadCurrentActor(tx, session, options.requested));
   };

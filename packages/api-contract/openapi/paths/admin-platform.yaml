@@ -197,8 +197,7 @@ users:
     description: >-
       Adds a platform staff user with a membership of the platform organisation and at least one
       platform role. A platform user can't hold customer or lab memberships (RR-5), so an email
-      that already belongs to a customer or lab user is refused. Granting platform roles needs a
-      step-up MFA within the last 5 minutes (AUTHENTICATION §2). Audited. Roles:
+      that already belongs to a customer or lab user is refused. Audited. Roles:
       `PLATFORM_ADMIN`.
     x-roles:
       - PLATFORM_ADMIN
@@ -227,9 +226,6 @@ users:
         $ref: '../components/responses.yaml#/BadRequest'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): no MFA in the last 5
-          minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the caller is not `PLATFORM_ADMIN`.'
@@ -294,9 +290,7 @@ user:
     description: >-
       Changes a platform user's name or designation, or deactivates (`DISABLED`) or reactivates
       (`ACTIVE`) them. Users are never deleted. Deactivation also deactivates the membership and
-      revokes the user's sessions (AUTHENTICATION §4). A change of `status` grants or removes
-      platform access, so it needs a step-up MFA within the last 5 minutes, like a role change
-      (AUTHENTICATION §2). Audited. Roles: `PLATFORM_ADMIN`.
+      revokes the user's sessions (AUTHENTICATION §4). Audited. Roles: `PLATFORM_ADMIN`.
     x-roles:
       - PLATFORM_ADMIN
     parameters:
@@ -325,9 +319,6 @@ user:
         $ref: '../components/responses.yaml#/BadRequest'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): `status` changes and
-          the caller has no MFA in the last 5 minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the caller is not `PLATFORM_ADMIN`.'
@@ -355,8 +346,7 @@ user-platform-roles:
     description: >-
       Replaces the platform roles of a platform user. Removed roles are revoked (`revokedAt`), not
       deleted; added roles record who granted them. The user's sessions are revoked
-      (AUTHENTICATION §4). Needs a step-up MFA within the last 5 minutes (AUTHENTICATION §2:
-      platform role changes). Audited. Roles: `PLATFORM_ADMIN`.
+      (AUTHENTICATION §4). Audited. Roles: `PLATFORM_ADMIN`.
     x-roles:
       - PLATFORM_ADMIN
     parameters:
@@ -385,9 +375,6 @@ user-platform-roles:
         $ref: '../components/responses.yaml#/BadRequest'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): no MFA in the last 5
-          minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the caller is not `PLATFORM_ADMIN`.'

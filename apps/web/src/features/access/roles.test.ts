@@ -21,7 +21,6 @@ function me(
       fullName: 'Test User',
       designation: null,
       locale: 'en-IN',
-      mfaEnrolled: true,
     },
     memberships: memberships.map(([name, orgType, roles], index) => ({
       id: `m${String(index)}`,

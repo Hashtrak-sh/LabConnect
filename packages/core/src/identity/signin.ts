@@ -1,7 +1,7 @@
 import { type Prisma, uuidv7 } from '@labconnect/database';
 import { emailLocalPart, normaliseEmail } from './email.js';
 import { auditMeta, type RequestMeta } from './errors.js';
-import { hasVerifiedTotp, loadMemberships, requiresMfa } from './memberships.js';
+import { loadMemberships } from './memberships.js';
 import type { IdentityDeps } from './ports.js';
 import { createSession, type IssuedSession } from './sessions.js';
 
@@ -12,9 +12,6 @@ export type SignInOutcome =
       ok: true;
       userId: string;
       userCreated: boolean;
-      /** True when the session is partial: an active membership has a role that requires MFA. */
-      mfaRequired: boolean;
-      mfaEnrolled: boolean;
       issued: IssuedSession;
     };
 
@@ -23,10 +20,7 @@ export type SignInOutcome =
  * first sign-in (customer self-signup: `ACTIVE`, email verified, the part of the address before
  * the `@` as a placeholder name), then starts a session.
  *
- * If any active membership holds a role that requires MFA, the session is *partial* (10
- * minutes, no refresh token): the user must enrol or verify TOTP before a full session is
- * issued. Otherwise it is a full session. The session starts on the user's oldest active
- * membership, or on none if they have none yet.
+ * The session starts on the user's oldest active membership, or on none if they have none yet.
  *
  * A `DISABLED` user gets no session. An `INVITED` user may sign in (the OTP proves they own
  * the address) but stays `INVITED`: accepting the invitation activates them (OQ-86).
@@ -78,13 +72,9 @@ export async function signInWithVerifiedEmail(
   }
 
   const memberships = await loadMemberships(tx, user.id);
-  const mfaRequired = requiresMfa(memberships);
-  const mfaEnrolled = await hasVerifiedTotp(tx, user.id);
   const issued = await createSession(tx, deps, {
     userId: user.id,
     activeMembershipId: memberships[0]?.id ?? null,
-    mfaVerifiedAt: null,
-    partial: mfaRequired,
     meta: input.meta,
   });
 
@@ -103,52 +93,8 @@ export async function signInWithVerifiedEmail(
     action: 'auth.signin',
     entityType: 'user_session',
     entityId: issued.session.sessionId,
-    after: { method: 'email_otp', mfaPending: mfaRequired },
+    after: { method: 'email_otp' },
     ...auditMeta(input.meta),
   });
-  return { ok: true, userId: user.id, userCreated, mfaRequired, mfaEnrolled, issued };
-}
-
-/**
- * Turns a partial session into a full one once MFA succeeded: the partial session is revoked
- * (`MFA_COMPLETED`, so its token stops working) and a new full session starts with
- * `mfa_verified_at` set, on the same membership, for the same device.
- */
-export async function completeMfaSignIn(
-  tx: Prisma.TransactionClient,
-  deps: IdentityDeps,
-  input: {
-    partial: {
-      rowId: string;
-      sessionId: string;
-      userId: string;
-      activeMembershipId: string | null;
-    };
-    meta: RequestMeta;
-  },
-): Promise<IssuedSession | null> {
-  const now = deps.clock.now();
-  const revoked = await tx.userSession.updateMany({
-    where: { id: input.partial.rowId, revokedAt: null },
-    data: { revokedAt: now, revokedReason: 'MFA_COMPLETED' },
-  });
-  // Another request ended this partial session first (a sign-out, say): it cannot be used now.
-  // Returned, not thrown: the caller must still commit the TOTP step that was just used.
-  if (revoked.count !== 1) return null;
-  const issued = await createSession(tx, deps, {
-    userId: input.partial.userId,
-    activeMembershipId: input.partial.activeMembershipId,
-    mfaVerifiedAt: now,
-    partial: false,
-    meta: input.meta,
-  });
-  await deps.audit.record(tx, {
-    actor: { userId: input.partial.userId },
-    action: 'auth.mfa_verified',
-    entityType: 'user_session',
-    entityId: issued.session.sessionId,
-    after: { method: 'totp', completedSignIn: true },
-    ...auditMeta(input.meta),
-  });
-  return issued;
+  return { ok: true, userId: user.id, userCreated, issued };
 }

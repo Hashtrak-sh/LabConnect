@@ -134,7 +134,7 @@ claim-approve:
     summary: Approve a lab claim
     description: >-
       Ops approves a claim waiting in `PENDING_REVIEW` (AUTHENTICATION §5). The claimant becomes
-      the organisation's first `LAB_CHECKER`, with MFA enrolment forced, and the organisation
+      the organisation's first `LAB_CHECKER` and the organisation
       becomes `CLAIMED`. Audited. Roles: `PLATFORM_OPS`.
     x-roles:
       - PLATFORM_OPS

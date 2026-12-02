@@ -34,8 +34,6 @@ describe('sessions and refresh tokens', () => {
       createSession(tx, deps, {
         userId,
         activeMembershipId: membershipId,
-        mfaVerifiedAt: null,
-        partial: false,
         meta: META,
       }),
     );
@@ -53,7 +51,7 @@ describe('sessions and refresh tokens', () => {
         refresh_token_hash: Buffer;
       }>('SELECT * FROM user_session WHERE token_family_id = $1 ORDER BY id', [sessionId])
     ).rows;
-  const token = (issued: IssuedSession): string => issued.refreshToken ?? '';
+  const token = (issued: IssuedSession): string => issued.refreshToken;
 
   describe('starting a session', () => {
     it('lives 12 hours idle, stores only a hash of the refresh token and records the device', async () => {
@@ -128,17 +126,12 @@ describe('sessions and refresh tokens', () => {
         createSession(tx, deps, {
           userId,
           activeMembershipId: membership.id,
-          mfaVerifiedAt: clock.now(),
-          partial: false,
           meta: META,
         }),
       );
       clock.advance(HOUR);
       const outcome = await refresh(token(issued));
       expect(outcome.ok && outcome.session.activeMembershipId).toBe(membership.id);
-      expect(outcome.ok && outcome.session.mfaVerifiedAt?.toISOString()).toBe(
-        issued.session.mfaVerifiedAt?.toISOString(),
-      );
     });
 
     it('answers UNKNOWN for a token that was never issued', async () => {
@@ -330,8 +323,6 @@ describe('sessions and refresh tokens', () => {
         createSession(tx, deps, {
           userId: mine.userId,
           activeMembershipId: null,
-          mfaVerifiedAt: null,
-          partial: true,
           meta: META,
         }),
       );
@@ -452,6 +443,5 @@ describe('sessions and refresh tokens', () => {
     expect(IDENTITY_POLICY.sessionIdleSeconds).toBe(12 * 3600);
     expect(IDENTITY_POLICY.sessionAbsoluteSeconds).toBe(7 * 24 * 3600);
     expect(IDENTITY_POLICY.otpMaxAttempts).toBe(5);
-    expect(IDENTITY_POLICY.stepUpMaxAgeSeconds).toBe(300);
   });
 });

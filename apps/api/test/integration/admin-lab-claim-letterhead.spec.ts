@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { FixedClock, type FilesConfig, InMemoryObjectStorage } from '@labconnect/core';
 import { uuidv7, withDbContext } from '@labconnect/database';
 import { addMember } from '@labconnect/database/test-utils';
-import { ROLES } from '@labconnect/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FILES_CONFIG, OBJECT_STORAGE } from '../../src/modules/files/files.module.js';
 import { useClaimLabs, type ClaimableLab } from '../support/claim-labs.js';
@@ -39,10 +38,7 @@ describe('Ops read of a claim letterhead: POST /v1/admin/claims/{id}/letterhead/
   const tokenOfUser = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const token =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? (await t.signInWithMfa(user.email)).accessToken
-        : (await t.signIn(user.email)).accessToken;
+    const token = (await t.signIn(user.email)).accessToken;
     tokens.set(user.id, token);
     return token;
   };
@@ -262,7 +258,7 @@ describe('Ops read of a claim letterhead: POST /v1/admin/claims/{id}/letterhead/
     it('answers 403 to a member of the lab once it is claimed: the approved claimant is a Checker, not Ops', async () => {
       const claim = await inReview();
       expect((await decide(await opsToken(), claim.claimId, 'approve')).status).toBe(200);
-      const checker = await t.signInWithMfa(claim.claimantEmail);
+      const checker = await t.signIn(claim.claimantEmail);
       await expectNoTrace(claim.claimId, async () => {
         const response = await letterhead(checker.accessToken, claim.claimId);
         expect(response.status).toBe(403);

@@ -92,7 +92,7 @@ validate_env() {
   [[ -z "$code" || "$code" =~ ^[0-9]{6}$ ]] || die "DEMO_OTP_CODE must be exactly six digits (or absent)."
   add_storage_secrets
   local key value
-  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET AUTH_ENCRYPTION_KEY PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET QR_SIGNING_LOCAL_KEY GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN FILES_S3_SECRET_KEY; do
+  for key in POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AUTH_JWT_PRIVATE_KEY AUTH_HASH_SECRET PAYMENT_PAYLOAD_ENCRYPTION_KEY PAYMENT_FAKE_WEBHOOK_SECRET QR_SIGNING_LOCAL_KEY GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN FILES_S3_SECRET_KEY; do
     value=$(envval "$key")
     [[ -n "$value" ]] || die "$key is empty in .env.$([[ "$key" == QR_SIGNING_LOCAL_KEY ]] && echo " Add a line QR_SIGNING_LOCAL_KEY=<output of: openssl rand -hex 32> (the API and the worker sign QR codes with it).")"
   done

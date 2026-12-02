@@ -106,7 +106,7 @@ export function useClaimWorld() {
     return {
       id,
       email,
-      actor: actorWithoutMembership({ userId: id, sessionId: randomUUID(), mfaVerifiedAt: null }),
+      actor: actorWithoutMembership({ userId: id, sessionId: randomUUID() }),
     };
   };
 
@@ -119,7 +119,7 @@ export function useClaimWorld() {
     return {
       id,
       email,
-      actor: actorWithoutMembership({ userId: id, sessionId: randomUUID(), mfaVerifiedAt: null }),
+      actor: actorWithoutMembership({ userId: id, sessionId: randomUUID() }),
     };
   };
 

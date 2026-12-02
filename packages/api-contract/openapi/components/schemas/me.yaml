@@ -8,7 +8,6 @@ UserProfile:
     - fullName
     - designation
     - locale
-    - mfaEnrolled
   additionalProperties: false
   properties:
     id:
@@ -26,9 +25,6 @@ UserProfile:
       description: BCP 47 locale, for example `en-IN`.
       examples:
         - en-IN
-    mfaEnrolled:
-      type: boolean
-      description: Whether the user has a verified TOTP factor.
 
 OrganisationSummary:
   type: object

@@ -204,16 +204,13 @@ describe('reports', () => {
       await expectPgError(db(), PG.check, () =>
         update(db(), 'report_version', submitted, { status: 'RETURNED' }),
       );
-      // releasing needs the checker, the MFA time and the stamped copy
+      // releasing needs the checker and the stamped copy
       await expectPgError(db(), PG.check, () =>
         update(db(), 'report_version', submitted, { status: 'RELEASED' }),
       );
       const release = await releaseValues(db(), world);
       await expectPgError(db(), PG.check, () =>
         update(db(), 'report_version', submitted, { ...release, stamped_file_id: null }),
-      );
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'report_version', submitted, { ...release, checker_mfa_at: null }),
       );
       await update(db(), 'report_version', submitted, release);
     }),

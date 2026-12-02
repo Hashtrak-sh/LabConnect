@@ -1,9 +1,7 @@
 'use client';
 
 import { Alert, Button, Field, fieldProps, Input } from '@labconnect/ui';
-import Link from 'next/link';
 import { type ReactNode, useActionState, useEffect, useState } from 'react';
-import { t } from '@/lib/i18n';
 import { type SignInState, signInAction } from './sign-in-actions';
 
 export type SignInText = Record<
@@ -30,18 +28,7 @@ export type SignInText = Record<
   | 'rateLimited'
   | 'rateLimitedNoTime'
   | 'emailInvalid'
-  | 'failed'
-  | 'mfaTitle'
-  | 'mfaIntro'
-  | 'mfaLabel'
-  | 'mfaHelp'
-  | 'mfaSubmit'
-  | 'mfaInvalid'
-  | 'mfaLockedTitle'
-  | 'mfaLocked'
-  | 'mfaLockedNoTime'
-  | 'enrolTitle'
-  | 'enrolText',
+  | 'failed',
   string
 >;
 
@@ -85,8 +72,7 @@ function CodeInput({
 }
 
 /**
- * The sign-in steps of board G1: email, the emailed code (with resend after a minute), and the
- * authenticator step for roles that need it. Every state of the board has its notice; notices
+ * The sign-in steps of board G1: email, then the emailed code (with resend after a minute). Every state of the board has its notice; notices
  * are announced. The tokens never reach this component: the server action keeps them in
  * HTTP-only cookies and redirects back to where the user came from.
  */
@@ -130,55 +116,9 @@ export function SignInFlow({
       <Alert tone="warning" title={text.rateLimitedTitle}>
         {retry === undefined ? text.rateLimitedNoTime : fill(text.rateLimited, retry)}
       </Alert>
-    ) : state.notice === 'mfa-locked' ? (
-      <Alert tone="danger" title={text.mfaLockedTitle}>
-        {retry === undefined ? text.mfaLockedNoTime : fill(text.mfaLocked, retry)}
-      </Alert>
     ) : state.notice === 'failed' ? (
       <Alert tone="danger">{text.failed}</Alert>
     ) : null;
-
-  if (state.step === 'enrol') {
-    return (
-      <Alert tone="warning" title={t('enrol.signInTitle')}>
-        <p>{t('enrol.signInText')}</p>
-        <Button asChild className="self-start">
-          <Link href="/sign-in/authenticator">{t('enrol.signInLink')}</Link>
-        </Button>
-      </Alert>
-    );
-  }
-
-  if (state.step === 'mfa') {
-    const error = state.notice === 'mfa-invalid' ? text.mfaInvalid : undefined;
-    return (
-      <form action={action} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">{text.mfaTitle}</h2>
-          <p className="text-text-muted">{text.mfaIntro}</p>
-        </div>
-        {banner}
-        <input type="hidden" name="email" value={state.email} />
-        <Field
-          id="mfa-code"
-          label={text.mfaLabel}
-          help={text.mfaHelp}
-          {...(error === undefined ? {} : { error })}
-          required
-        >
-          <CodeInput
-            id="mfa-code"
-            help={text.mfaHelp}
-            {...(error === undefined ? {} : { error })}
-            autoComplete="one-time-code"
-          />
-        </Field>
-        <Button type="submit" name="intent" value="mfa" loading={pending} className="self-start">
-          {pending ? text.verifying : text.mfaSubmit}
-        </Button>
-      </form>
-    );
-  }
 
   if (state.step === 'code') {
     const error =

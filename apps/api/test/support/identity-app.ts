@@ -3,7 +3,7 @@ import { randomBytes, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { INestApplication, ModuleMetadata } from '@nestjs/common';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import type { Server } from 'node:http';
-import { base32Decode, FixedClock, InMemoryOtpMailer, totpAt } from '@labconnect/core';
+import { FixedClock, InMemoryOtpMailer } from '@labconnect/core';
 import type { Prisma } from '@labconnect/database';
 import { addMember, createCustomer, createPlatformTeam } from '@labconnect/database/test-utils';
 import type { Response } from 'supertest';
@@ -29,7 +29,6 @@ export function testIdentityEnv(): IdentityEnv {
   return {
     AUTH_JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
     AUTH_HASH_SECRET: randomBytes(32).toString('base64'),
-    AUTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     AUTH_ALLOWED_ORIGINS: `${ORIGIN}, https://other.labconnect.test/`,
   };
 }
@@ -62,7 +61,7 @@ export interface Person {
 }
 
 export interface Fixtures {
-  /** A customer organisation: optional-MFA admin, requester and an MFA-required finance user. */
+  /** A customer organisation: admin, requester and finance user. */
   customer: { organisationId: string; admin: Person; requester: Person; finance: Person };
   /** An individual customer organisation, to give a user a second membership. */
   individual: { organisationId: string; admin: Person };
@@ -190,53 +189,7 @@ export function useIdentityApp(
     return {
       response,
       accessToken: (response.body as { accessToken: string }).accessToken,
-      mfaRequired: (response.body as { mfaRequired: boolean }).mfaRequired,
       ...(cookie !== undefined && { cookie }),
-    };
-  };
-
-  /** The TOTP code for the current time of the test clock. */
-  const totpNow = (secretBase32: string, offsetSteps = 0): string =>
-    totpAt(base32Decode(secretBase32), clock.now().getTime() + offsetSteps * 30_000);
-
-  /** Enrols a user's MFA through the API with a partial or full token, and returns the secret. */
-  const enrol = async (token: string) => {
-    const started = await api.post('/v1/auth/mfa/enrol', { token });
-    const secret = (started.body as { secret: string }).secret;
-    const confirmed = await api.post('/v1/auth/mfa/enrol/confirm', {
-      token,
-      body: { code: totpNow(secret) },
-    });
-    return {
-      secret,
-      started,
-      confirmed,
-      recoveryCodes: (confirmed.body as { recoveryCodes?: string[] }).recoveryCodes ?? [],
-    };
-  };
-
-  /** Signs in an MFA-required user and finishes MFA: a full session with MFA done. */
-  const signInWithMfa = async (email: string, secret?: string) => {
-    const first = await signIn(email);
-    let key = secret;
-    let recoveryCodes: string[] = [];
-    if (key === undefined) {
-      const enrolment = await enrol(first.accessToken);
-      key = enrolment.secret;
-      recoveryCodes = enrolment.recoveryCodes;
-      clock.advance(30_000);
-    }
-    const verified = await api.post('/v1/auth/mfa/verify', {
-      token: first.accessToken,
-      body: { code: totpNow(key) },
-    });
-    const body = verified.body as { accessToken: string };
-    return {
-      secret: key,
-      recoveryCodes,
-      response: verified,
-      accessToken: body.accessToken,
-      cookie: refreshCookie(verified)?.value,
     };
   };
 
@@ -304,9 +257,6 @@ export function useIdentityApp(
     newEmail,
     requestCode,
     signIn,
-    signInWithMfa,
-    enrol,
-    totpNow,
     sessionRows,
     addMember,
     personOf,

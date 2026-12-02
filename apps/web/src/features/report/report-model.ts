@@ -93,10 +93,6 @@ export type ReportNotice =
   | 'qr-invalid'
   | 'package-voided'
   | 'self'
-  | 'step-up'
-  | 'mfa-invalid'
-  | 'mfa-locked'
-  | 'mfa-enrol'
   | 'forbidden'
   | 'not-found'
   | 'busy'
@@ -123,8 +119,6 @@ export function reportNotice(problem: Problem): ReportNotice {
       return 'package-voided';
     case 'SELF_APPROVAL_FORBIDDEN':
       return 'self';
-    case 'STEP_UP_REQUIRED':
-      return 'step-up';
     case 'FORBIDDEN':
       return 'forbidden';
     case 'NOT_FOUND':

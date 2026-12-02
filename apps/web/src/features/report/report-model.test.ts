@@ -50,7 +50,6 @@ describe('report model', () => {
   it('maps the catalogued refusals to their messages', () => {
     expect(reportNotice({ status: 400, code: 'ULR_NOT_UNIQUE' })).toBe('ulr-taken');
     expect(reportNotice({ status: 400, code: 'SELF_APPROVAL_FORBIDDEN' })).toBe('self');
-    expect(reportNotice({ status: 400, code: 'STEP_UP_REQUIRED' })).toBe('step-up');
     expect(reportNotice({ status: 400, code: 'FILE_NOT_CLEAN' })).toBe('file-pending');
     expect(reportNotice({ status: 400, code: 'SOMETHING_ELSE' })).toBe('failed');
   });

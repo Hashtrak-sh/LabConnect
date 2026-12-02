@@ -5,7 +5,7 @@
 server-action form posted from the hidden fields the server rendered. It is run by hand; it is not
 part of `pnpm test`. It is sequential on purpose (one deliberate double submit aside).
 
-It covers: a signed-out visitor, the return page after sign-in, access denied for a customer and for a lab Checker on the Ops pages; a claim by certificate number (not found, wrong code, a stale `If-Match` that reloads the claim from the API, a new code, two tabs entering the code, the cap of 3 open claims, already in review, already claimed); the old `lc_claims` cookie being deleted and none being set; Ops enrolment with a TOTP computed from the setup key (RFC 6238), sign-in with the authenticator, the claims list and detail with the lab and the masked claimant, a stale `If-Match` and a missing note on a rejection, a post from another origin, a rejection with HTML-like text of 2,000 characters read by the claimant as text, a decision made while another Ops form was open, a double click on approve, the warning that an approval will be refused for a claimant who belongs to a lab; the claimant reading **approved** and **rejected with the reason** (also from a second device, a fresh cookie jar), another user's claim id being "we can't find this claim", a list of more than one page (30 rejected claims are inserted with `docker exec` + psql), and, when `FAULT_URL` is set, a `503` on the claim reads. It also checks `Cache-Control: no-store` on the pages and on the responses that carry the setup key and the recovery codes, that no redirect carries an e-mail address, and that no e-mail address on an Ops or claim page is shown in full.
+It covers: a signed-out visitor, the return page after sign-in, access denied for a customer and for a lab Checker on the Ops pages; a claim by certificate number (not found, wrong code, a stale `If-Match` that reloads the claim from the API, a new code, two tabs entering the code, the cap of 3 open claims, already in review, already claimed); the old `lc_claims` cookie being deleted and none being set; Ops sign-in, the claims list and detail with the lab and the masked claimant, a stale `If-Match` and a missing note on a rejection, a post from another origin, a rejection with HTML-like text of 2,000 characters read by the claimant as text, a decision made while another Ops form was open, a double click on approve, the warning that an approval will be refused for a claimant who belongs to a lab; the claimant reading **approved** and **rejected with the reason** (also from a second device, a fresh cookie jar), another user's claim id being "we can't find this claim", a list of more than one page (30 rejected claims are inserted with `docker exec` + psql), and, when `FAULT_URL` is set, a `503` on the claim reads. It also checks `Cache-Control: no-store` on the pages, that no redirect carries an e-mail address, and that no e-mail address on an Ops or claim page is shown in full.
 
 ## Run it
 
@@ -24,10 +24,10 @@ node apps/web/test/e2e-walk.mjs
 ```
 
 Settings (environment): `WEB_URL` (default `http://localhost:57300`), `DB_CONTAINER` (the Postgres
-container, used once to show that opening the enrolment page makes no authenticator factor; the check
-is skipped if `docker` is not available), `DEMO_OTP_CODE` (default `444444`), `FAULT_URL` (optional: the address of `fault-proxy.mjs`, see below).
+container, used to insert rows; those checks
+are skipped if `docker` is not available), `DEMO_OTP_CODE` (default `444444`), `FAULT_URL` (optional: the address of `fault-proxy.mjs`, see below).
 
-The walk needs a **fresh** database: the Ops demo user must not be enrolled yet, the demo labs
+The walk needs a **fresh** database: the demo labs
 `DEMO-TC-0005-1` to `DEMO-TC-0009-1` must be unclaimed, and the demo claimant `lab.owner.demo1` must hold no membership. It exits 1 if any check fails.
 
 ## The 503 states (optional)

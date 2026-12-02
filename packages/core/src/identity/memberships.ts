@@ -1,5 +1,5 @@
 import { type Prisma, uuidv7 } from '@labconnect/database';
-import { type RoleCode, roleRequiresMfa } from '@labconnect/shared';
+import type { RoleCode } from '@labconnect/shared';
 
 export interface OrganisationSummary {
   id: string;
@@ -43,23 +43,6 @@ export async function loadMemberships(
       ? []
       : [{ id: membership.id, organisation: membership.organisation, roles: own }];
   });
-}
-
-/** True when any active membership holds a role that cannot be used without MFA (FR-IAM-03). */
-export function requiresMfa(memberships: readonly MembershipView[]): boolean {
-  return memberships.some((membership) => membership.roles.some(roleRequiresMfa));
-}
-
-/** True when the user has a verified, unrevoked TOTP factor. */
-export async function hasVerifiedTotp(
-  tx: Prisma.TransactionClient,
-  userId: string,
-): Promise<boolean> {
-  const factor = await tx.mfaFactor.findFirst({
-    where: { userId, factorType: 'TOTP', verifiedAt: { not: null }, revokedAt: null },
-    select: { id: true },
-  });
-  return factor !== null;
 }
 
 /**

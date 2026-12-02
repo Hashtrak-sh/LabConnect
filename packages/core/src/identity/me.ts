@@ -1,7 +1,7 @@
 import type { Prisma } from '@labconnect/database';
 import { type PermissionCode, permissionsOf } from '@labconnect/shared';
 import { IdentityError } from './errors.js';
-import { hasVerifiedTotp, loadMemberships, type MembershipView } from './memberships.js';
+import { loadMemberships, type MembershipView } from './memberships.js';
 
 export interface MeUser {
   id: string;
@@ -9,7 +9,6 @@ export interface MeUser {
   fullName: string;
   designation: string | null;
   locale: string;
-  mfaEnrolled: boolean;
 }
 
 /** The contract's `Me`. */
@@ -63,7 +62,7 @@ export async function loadMe(
     ...new Set((active?.roles ?? []).flatMap((role) => permissionsOf(role))),
   ].sort();
   return {
-    user: { ...user, mfaEnrolled: await hasVerifiedTotp(tx, input.userId) },
+    user,
     memberships,
     activeMembershipId,
     permissions,

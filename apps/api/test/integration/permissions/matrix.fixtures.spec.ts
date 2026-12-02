@@ -26,7 +26,7 @@ describe('permission matrix over the fixture routes', () => {
   const t = useIdentityApp({ imports: [PermissionFixtureModule] });
   let world: World;
   let routes: RouteDeclaration[];
-  const clients = clientFactory(t, { withMfa: true });
+  const clients = clientFactory(t);
 
   beforeAll(async () => {
     world = await buildWorld(t);

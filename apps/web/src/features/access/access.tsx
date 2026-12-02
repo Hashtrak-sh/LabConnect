@@ -32,8 +32,7 @@ export type Access =
 
 /**
  * The signed-in user from `GET /me`, once per request. The proxy has already refreshed the
- * access token for this request. 401 and 403 mean there is no usable session (also a partial
- * session, which only the enrolment page may use); anything else that is not a 200 is "the
+ * access token for this request. 401 and 403 mean there is no usable session ; anything else that is not a 200 is "the
  * service did not answer", which is not the same as signed out and is not shown as such.
  */
 export const loadAccess = cache(async (): Promise<Access> => {

@@ -1,12 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
-  assertStepUp,
   AuditService,
   authenticateSession,
   type Clock,
   type CurrentActor,
-  completeMfaSignIn,
-  confirmTotpEnrolment,
   consumeLoginOtp,
   IDENTITY_POLICY,
   IdentityError,
@@ -17,17 +14,13 @@ import {
   type OtpMailer,
   type RequestMeta,
   requestLoginOtp,
-  recordMfaVerified,
   revokeAllSessions,
   revokeSession,
   rotateRefreshToken,
   type SessionRecord,
   setActiveMembership,
   signInWithVerifiedEmail,
-  startTotpEnrolment,
   TenantScope,
-  verifyUserTotp,
-  type TotpEnrolment,
 } from '@labconnect/core';
 import type { Prisma } from '@labconnect/database';
 import { CLOCK } from '../platform/platform.providers.js';
@@ -35,23 +28,10 @@ import { IdentityRuntime } from './identity.runtime.js';
 import { OTP_MAILER } from './otp-mailer.js';
 
 /** The session behind a verified access token. */
-export interface AuthenticatedSession extends SessionRecord {
-  /** The token is a partial (pre-MFA) one: it may call only `/auth/mfa/*` and `/auth/logout`. */
-  partial: boolean;
-}
+export type AuthenticatedSession = SessionRecord;
 
 /** `Session` of the contract. */
 export interface SessionBody {
-  mfaRequired: false;
-  accessToken: string;
-  tokenType: 'Bearer';
-  expiresIn: number;
-}
-
-/** `MfaChallenge` of the contract. */
-export interface MfaChallengeBody {
-  mfaRequired: true;
-  mfaEnrolled: boolean;
   accessToken: string;
   tokenType: 'Bearer';
   expiresIn: number;
@@ -65,12 +45,7 @@ export interface RefreshCookie {
 
 export interface SessionResult {
   body: SessionBody;
-  refresh?: RefreshCookie;
-}
-
-export interface VerifyOtpResult {
-  body: SessionBody | MfaChallengeBody;
-  refresh?: RefreshCookie;
+  refresh: RefreshCookie;
 }
 
 /**
@@ -84,7 +59,7 @@ export interface VerifyOtpResult {
  * sign-in, refresh, the token lookup of the guard) the work runs as `system`, the context
  * the schema names for this ("finding a session by its token"). Once the access token has
  * identified the user, it runs as that user alone, with no organisation, so the policies
- * on `user_session`, `mfa_factor` and `membership` apply.
+ * on `user_session` and `membership` apply.
  */
 @Injectable()
 export class IdentityService {
@@ -103,7 +78,6 @@ export class IdentityService {
       clock: this.clock,
       audit: this.audit,
       hasher: this.runtime.hasher,
-      cipher: this.runtime.cipher,
       demoOtp: this.runtime.demoOtp,
     };
   }
@@ -148,11 +122,11 @@ export class IdentityService {
     }
   }
 
-  /** `verifyOtp`: a full session, or the partial session of a user who still owes MFA. */
+  /** `verifyOtp`: a session. */
   async verifyOtp(
     input: { email: string; code: string },
     meta: RequestMeta,
-  ): Promise<VerifyOtpResult> {
+  ): Promise<SessionResult> {
     const deps = this.deps();
     const outcome = await this.scope.runAsSystem(
       'OTP verification and sign-in: no user is known yet',
@@ -169,86 +143,7 @@ export class IdentityService {
 
     const { signIn } = outcome;
     const { session, refreshToken } = signIn.issued;
-    if (signIn.mfaRequired) {
-      const { token, expiresIn } = await this.runtime.tokens.sign({
-        userId: signIn.userId,
-        sessionId: session.sessionId,
-        amr: ['otp'],
-        partial: true,
-      });
-      return {
-        body: {
-          mfaRequired: true,
-          mfaEnrolled: signIn.mfaEnrolled,
-          accessToken: token,
-          tokenType: 'Bearer',
-          expiresIn,
-        },
-      };
-    }
-    return this.fullSession(session, refreshToken);
-  }
-
-  // ---------------------------------------------------------------- MFA
-
-  /**
-   * `verifyMfa`. With a partial session it completes the sign-in (a new full session, the
-   * partial one is revoked). With a full session it is a step-up: `mfa_verified_at` is set to
-   * now and a new access token carries it.
-   */
-  async verifyMfa(
-    session: AuthenticatedSession,
-    input: { code: string },
-    meta: RequestMeta,
-  ): Promise<SessionResult> {
-    const deps = this.deps();
-    const outcome = await this.asUser(session.userId, async (tx) => {
-      const check = await verifyUserTotp(tx, deps, {
-        userId: session.userId,
-        code: input.code,
-        meta,
-      });
-      if (!check.ok) return { kind: 'failed' as const, check };
-      if (session.partial) {
-        const issued = await completeMfaSignIn(tx, deps, { partial: session, meta });
-        return issued ? { kind: 'signed-in' as const, issued } : { kind: 'revoked' as const };
-      }
-      const updated = await recordMfaVerified(tx, deps, session);
-      return updated
-        ? { kind: 'stepped-up' as const, session: updated }
-        : { kind: 'revoked' as const };
-    });
-
-    switch (outcome.kind) {
-      case 'failed':
-        throw mfaFailure(outcome.check);
-      case 'revoked':
-        throw new IdentityError('UNAUTHENTICATED');
-      case 'signed-in':
-        return this.fullSession(outcome.issued.session, outcome.issued.refreshToken);
-      case 'stepped-up':
-        return this.fullSession(outcome.session, null);
-    }
-  }
-
-  /** `startMfaEnrolment`: the secret and URI of a new pending factor. */
-  startMfaEnrolment(session: AuthenticatedSession, meta: RequestMeta): Promise<TotpEnrolment> {
-    return this.asUser(session.userId, (tx) =>
-      startTotpEnrolment(tx, this.deps(), { userId: session.userId, meta }),
-    );
-  }
-
-  /** `confirmMfaEnrolment`: activates the factor and returns the recovery codes, once. */
-  async confirmMfaEnrolment(
-    session: AuthenticatedSession,
-    input: { code: string },
-    meta: RequestMeta,
-  ): Promise<{ recoveryCodes: string[] }> {
-    const outcome = await this.asUser(session.userId, (tx) =>
-      confirmTotpEnrolment(tx, this.deps(), { userId: session.userId, code: input.code, meta }),
-    );
-    if (!outcome.ok) throw mfaFailure(outcome);
-    return { recoveryCodes: outcome.recoveryCodes };
+    return this.startedSession(session, refreshToken);
   }
 
   // ---------------------------------------------------------------- sessions
@@ -259,7 +154,7 @@ export class IdentityService {
       rotateRefreshToken(tx, this.deps(), { refreshToken, meta }),
     );
     if (!outcome.ok) throw new IdentityError('UNAUTHENTICATED');
-    return this.fullSession(outcome.session, outcome.refreshToken);
+    return this.startedSession(outcome.session, outcome.refreshToken);
   }
 
   async logout(session: AuthenticatedSession, meta: RequestMeta): Promise<void> {
@@ -290,7 +185,7 @@ export class IdentityService {
       authenticateSession(tx, { clock: this.clock }, claims),
     );
     if (!record) throw new IdentityError('UNAUTHENTICATED');
-    return { ...record, partial: claims.partial };
+    return record;
   }
 
   /**
@@ -305,11 +200,6 @@ export class IdentityService {
     return this.asUser(session.userId, (tx) =>
       loadCurrentActor(tx, session, requestedMembershipId),
     );
-  }
-
-  /** Step-up (`MfaGuard`): `STEP_UP_REQUIRED` unless MFA succeeded within `maxAgeSeconds`. */
-  assertStepUp(session: AuthenticatedSession, maxAgeSeconds?: number): void {
-    assertStepUp(session, this.clock, maxAgeSeconds);
   }
 
   // ---------------------------------------------------------------- /me
@@ -340,25 +230,21 @@ export class IdentityService {
 
   // ---------------------------------------------------------------- tokens
 
-  /** An access token for a full session and, when a refresh token was issued, its cookie. */
-  private async fullSession(
+  /** An access token for the session and the cookie of its refresh token. */
+  private async startedSession(
     session: SessionRecord,
-    refreshToken: string | null,
+    refreshToken: string,
   ): Promise<SessionResult> {
     const { token, expiresIn } = await this.runtime.tokens.sign({
       userId: session.userId,
       sessionId: session.sessionId,
-      amr: session.mfaVerifiedAt ? ['otp', 'totp'] : ['otp'],
-      mfaAt: session.mfaVerifiedAt,
-      partial: false,
+      amr: ['otp'],
     });
     const body: SessionBody = {
-      mfaRequired: false,
       accessToken: token,
       tokenType: 'Bearer',
       expiresIn,
     };
-    if (refreshToken === null) return { body };
     const maxAgeSeconds = Math.max(
       1,
       Math.floor((session.expiresAt.getTime() - this.clock.now().getTime()) / 1000),
@@ -381,25 +267,4 @@ function otpFailure(reason: 'INVALID' | 'EXPIRED' | 'LOCKED'): IdentityError {
     });
   }
   return new IdentityError('OTP_INVALID', { detail: 'The code is not valid.' });
-}
-
-function mfaFailure(
-  outcome:
-    | { reason: 'NOT_ENROLLED' }
-    | { reason: 'INVALID' }
-    | { reason: 'LOCKED'; retryAfterSeconds: number },
-): IdentityError {
-  switch (outcome.reason) {
-    case 'NOT_ENROLLED':
-      return new IdentityError('MFA_ENROLMENT_REQUIRED', {
-        detail: 'Set up an authenticator app first.',
-      });
-    case 'LOCKED':
-      return new IdentityError('OTP_LOCKED', {
-        detail: 'Too many wrong codes. Try again later.',
-        retryAfterSeconds: outcome.retryAfterSeconds,
-      });
-    case 'INVALID':
-      return new IdentityError('OTP_INVALID', { detail: 'The code is not valid.' });
-  }
 }

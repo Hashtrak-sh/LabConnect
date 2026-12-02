@@ -100,7 +100,6 @@ export class ComputeStack extends cdk.Stack {
       workerLogin: imported(original.workerLogin, 'WorkerLogin'),
       authJwtPrivateKey: imported(original.authJwtPrivateKey, 'AuthJwtPrivateKey'),
       authHashSecret: imported(original.authHashSecret, 'AuthHashSecret'),
-      authEncryptionKey: imported(original.authEncryptionKey, 'AuthEncryptionKey'),
       paymentPayloadEncryptionKey: imported(
         original.paymentPayloadEncryptionKey,
         'PaymentPayloadEncryptionKey',
@@ -223,7 +222,6 @@ export class ComputeStack extends cdk.Stack {
       API_DATABASE_URL: ecs.Secret.fromSecretsManager(secrets.apiDatabaseUrl),
       AUTH_JWT_PRIVATE_KEY: ecs.Secret.fromSecretsManager(secrets.authJwtPrivateKey),
       AUTH_HASH_SECRET: ecs.Secret.fromSecretsManager(secrets.authHashSecret),
-      AUTH_ENCRYPTION_KEY: ecs.Secret.fromSecretsManager(secrets.authEncryptionKey),
     };
 
     const queueUrls: Record<string, string> = {};

@@ -45,7 +45,7 @@ LabClaim:
   type: object
   description: >-
     A claim request of the caller (SCHEMA_SPECIFICATION §5.7). On approval by `PLATFORM_OPS` the
-    claimant becomes the organisation's first `LAB_CHECKER` (MFA enrolment forced) and the
+    claimant becomes the organisation's first `LAB_CHECKER` and the
     organisation becomes `CLAIMED`; the new membership then appears in `GET /me`.
   required:
     - id
@@ -383,7 +383,6 @@ LabUser:
     - role
     - status
     - sites
-    - mfaEnrolled
     - lockVersion
   additionalProperties: false
   properties:
@@ -405,8 +404,6 @@ LabUser:
       type: array
       items:
         $ref: './common.yaml#/LabSiteRef'
-    mfaEnrolled:
-      type: boolean
     lockVersion:
       description: The membership's lock version.
       $ref: './common.yaml#/LockVersion'

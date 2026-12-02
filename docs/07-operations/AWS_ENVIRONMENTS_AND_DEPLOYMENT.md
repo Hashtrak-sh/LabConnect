@@ -72,7 +72,7 @@ AWS Budgets with alerts per environment. UAT scales to zero at night (web, api, 
 | `AUTH_JWT_KEY_ID=k1` | api | constant |
 | `API_DATABASE_URL` | api | secret `labconnect/uat/api-database-url` (login `labconnect_api`) |
 | `AUTH_JWT_PRIVATE_KEY` | api | secret `labconnect/uat/auth-jwt-private-key`: **a placeholder until a person stores the real key** |
-| `AUTH_HASH_SECRET`, `AUTH_ENCRYPTION_KEY` | api | secrets, generated (32 bytes as hex). The AES key stays until the KMS adapter exists (OQ-94). |
+| `AUTH_HASH_SECRET` | api | secret, generated (32 bytes as hex). |
 | `PAYMENT_GATEWAY=fake` | api, worker | constant |
 | `PAYMENT_PAYLOAD_ENCRYPTION_KEY`, `PAYMENT_FAKE_WEBHOOK_SECRET` | api, worker | secrets, generated |
 | `MAIL_FROM` | api, worker | parameter `sesFromAddress` |

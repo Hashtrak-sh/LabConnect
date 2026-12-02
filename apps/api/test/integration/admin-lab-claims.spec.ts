@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { FixedClock, type FilesConfig, InMemoryObjectStorage, maskEmail } from '@labconnect/core';
 import { withDbContext } from '@labconnect/database';
-import { ROLES } from '@labconnect/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FILES_CONFIG, OBJECT_STORAGE } from '../../src/modules/files/files.module.js';
 import { useClaimLabs, type ClaimableLab } from '../support/claim-labs.js';
@@ -40,10 +39,7 @@ describe('Ops lab claims: GET /v1/admin/claims and POST /v1/admin/claims/{id}/(a
   const tokenOfUser = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const token =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? (await t.signInWithMfa(user.email)).accessToken
-        : (await t.signIn(user.email)).accessToken;
+    const token = (await t.signIn(user.email)).accessToken;
     tokens.set(user.id, token);
     return token;
   };
@@ -467,10 +463,7 @@ describe('Ops lab claims: GET /v1/admin/claims and POST /v1/admin/claims/{id}/(a
       expect(await claimStatusOf(claim.lab.organisationId)).toBe('CLAIMED');
       expect(await membersOf(claim.lab.organisationId)).toEqual([{ user_id: claim.claimantId }]);
 
-      // "MFA enrolment forced": the next sign-in is a partial session, until MFA is set up.
-      const signedIn = await t.signIn(claim.claimantEmail);
-      expect(signedIn.mfaRequired).toBe(true);
-      const full = await t.signInWithMfa(claim.claimantEmail);
+      const full = await t.signIn(claim.claimantEmail);
       const me = await t.api.get('/v1/me', { token: full.accessToken });
       expect(me.status).toBe(200);
       expect(JSON.stringify(me.body)).toContain('LAB_CHECKER');

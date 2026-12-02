@@ -11,7 +11,6 @@ import { AuthGuard } from '../../../src/modules/identity/auth.guard.js';
 import { Authorised } from '../../../src/modules/identity/authorised.decorator.js';
 import { IdentityModule } from '../../../src/modules/identity/identity.module.js';
 import { MembershipGuard } from '../../../src/modules/identity/membership.guard.js';
-import { MfaGuard, RequireStepUp } from '../../../src/modules/identity/mfa.guard.js';
 import {
   NoPermissionRequired,
   PermissionGuard,
@@ -82,7 +81,7 @@ export class FixtureGoodController {
 
   @Post('publish')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish', stepUp: true })
+  @Authorised({ permission: 'report.publish' })
   publish(@Body() body: unknown): { ok: true } {
     return validated(body);
   }
@@ -105,7 +104,7 @@ export class FixtureBadController {
 
   /** B: all four guards, no declaration. */
   @Get('forgotten')
-  @UseGuards(AuthGuard, MembershipGuard, PermissionGuard, MfaGuard)
+  @UseGuards(AuthGuard, MembershipGuard, PermissionGuard)
   forgotten(): { ok: true } {
     return OK;
   }
@@ -120,25 +119,9 @@ export class FixtureBadController {
 
   /** B: the guards are stacked in the wrong order. */
   @Get('wrong-order')
-  @UseGuards(MembershipGuard, AuthGuard, PermissionGuard, MfaGuard)
+  @UseGuards(MembershipGuard, AuthGuard, PermissionGuard)
   @NoPermissionRequired()
   wrongOrder(): { ok: true } {
-    return OK;
-  }
-
-  /** D: the contract (fake map of the test) says step-up, the route declares none. */
-  @Post('no-step-up')
-  @Authorised({ permission: 'report.publish' })
-  noStepUp(): { ok: true } {
-    return OK;
-  }
-
-  /** D: step-up declared, MfaGuard not applied. */
-  @Post('step-up-unenforced')
-  @UseGuards(AuthGuard, MembershipGuard, PermissionGuard)
-  @RequirePermission('report.publish')
-  @RequireStepUp()
-  stepUpUnenforced(): { ok: true } {
     return OK;
   }
 

@@ -6,7 +6,6 @@
  * - `lc_access`: the 10-minute access JWT, sent to the API as `Authorization: Bearer`.
  * - `lc_web_refresh`: the API's rotating refresh token (the API sets it as `lc_refresh` on its own
  *   domain; we receive it server-to-server and keep it on ours).
- * - `lc_mfa`: a partial session between the code and the authenticator step (G1 step 3).
  * - `lc_return`: the page to come back to after sign-in (G1: "kept in the session, never in the
  *   address").
  *
@@ -16,7 +15,6 @@
 
 export const ACCESS_COOKIE = 'lc_access';
 export const REFRESH_COOKIE = 'lc_web_refresh';
-export const MFA_COOKIE = 'lc_mfa';
 export const RETURN_COOKIE = 'lc_return';
 
 /** The API's refresh cookie name (apps/api identity/refresh-cookie.ts). */

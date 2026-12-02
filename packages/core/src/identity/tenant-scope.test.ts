@@ -12,7 +12,7 @@ import { dbContextFor, TenantScope } from './tenant-scope.js';
 
 function actor(role: RoleCode, orgId = 'org-a'): CurrentActor {
   return buildCurrentActor(
-    { userId: 'user-1', sessionId: 'sid', mfaVerifiedAt: new Date('2026-11-25T10:00:00Z') },
+    { userId: 'user-1', sessionId: 'sid' },
     {
       id: 'm-1',
       organisationId: orgId,
@@ -63,7 +63,7 @@ describe('dbContextFor', () => {
   });
 
   it('has no context for a user with no membership (403), and never a system one', async () => {
-    const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's', mfaVerifiedAt: null });
+    const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's' });
     expect(() => dbContextFor(nobody)).toThrow(IdentityError);
     await expect(codeOf(() => dbContextFor(nobody))).resolves.toBe('FORBIDDEN');
   });
@@ -72,7 +72,7 @@ describe('dbContextFor', () => {
 describe('TenantScope refusals before any transaction opens', () => {
   it('run: a user with no membership is 403', async () => {
     const { scope, transaction } = scopeWithSpy();
-    const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's', mfaVerifiedAt: null });
+    const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's' });
     await expect(codeOf(scope.run(nobody, () => Promise.resolve(1)))).resolves.toBe('FORBIDDEN');
     expect(transaction).not.toHaveBeenCalled();
   });

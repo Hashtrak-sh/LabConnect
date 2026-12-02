@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { FixedClock, type FilesConfig, InMemoryObjectStorage, maskEmail } from '@labconnect/core';
-import { ROLES } from '@labconnect/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FILES_CONFIG, OBJECT_STORAGE } from '../../src/modules/files/files.module.js';
 import { claimRoleUsers, type ClaimRoleUsers } from '../support/claim-roles.js';
@@ -36,10 +35,7 @@ describe('lab claim reads: GET /v1/lab/claims, GET /v1/lab/claims/{id}, GET /v1/
   const tokenOfUser = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const token =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? (await t.signInWithMfa(user.email)).accessToken
-        : (await t.signIn(user.email)).accessToken;
+    const token = (await t.signIn(user.email)).accessToken;
     tokens.set(user.id, token);
     return token;
   };

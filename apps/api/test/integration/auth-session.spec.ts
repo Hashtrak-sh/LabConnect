@@ -33,7 +33,6 @@ describe('sessions over HTTP', () => {
       const response = await refresh(first.cookie);
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
-        mfaRequired: false,
         tokenType: 'Bearer',
         expiresIn: 600,
       });
@@ -323,7 +322,6 @@ describe('sessions over HTTP', () => {
         id: customer.requester.id,
         email,
         locale: 'en-IN',
-        mfaEnrolled: false,
       });
       expect(me.memberships.map((m) => m.organisation.id)).toEqual([
         customer.organisationId,
@@ -504,14 +502,8 @@ describe('sessions over HTTP', () => {
   describe('secrets at rest', () => {
     it('keeps every token, code and secret out of the audit log, the outbox and the session table', async () => {
       const f = await known();
-      const signedIn = await t.signInWithMfa(f.customer.finance.email);
-      const secrets = [
-        signedIn.secret,
-        signedIn.accessToken,
-        signedIn.cookie ?? '',
-        ...signedIn.recoveryCodes,
-      ];
-      expect(signedIn.recoveryCodes).toHaveLength(10);
+      const signedIn = await t.signIn(f.customer.finance.email);
+      const secrets = [signedIn.accessToken, signedIn.cookie ?? ''];
       expect(secrets.every((secret) => secret.length > 8)).toBe(true);
       const every = async (table: string): Promise<string> =>
         (

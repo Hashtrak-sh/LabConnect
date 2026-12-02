@@ -139,10 +139,10 @@ export class ReportsController {
     );
   }
 
-  /** `publishReportVersion` (T-21): a Checker who is not the Maker, with MFA in the last 5 minutes. */
+  /** `publishReportVersion` (T-21): a Checker who is not the Maker. */
   @Post('report-versions/:id/publish')
   @HttpCode(200)
-  @Authorised({ permission: 'report.publish', stepUp: true })
+  @Authorised({ permission: 'report.publish' })
   @Idempotent()
   async publish(
     @Param('id') id: string,

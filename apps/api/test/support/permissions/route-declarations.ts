@@ -3,7 +3,7 @@
 // `registeredRoutes()` (contract harness) lists the Express routes the app serves, but an Express
 // layer does not know which controller method it belongs to. This reads the Nest side: every
 // controller of every module, its handlers, their guards and the declarations the guards read
-// (`permissionRequirementOf`, `stepUpOf`, `allowsPartialSession`), then joins the two by
+// (`permissionRequirementOf`), then joins the two by
 // method + path. A served route with no handler found is reported, never skipped: a route the
 // coverage rules cannot see is a route nobody checked.
 import 'reflect-metadata';
@@ -11,9 +11,8 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { RequestMethod } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
-import { allowsPartialSession, AuthGuard } from '../../../src/modules/identity/auth.guard.js';
+import { AuthGuard } from '../../../src/modules/identity/auth.guard.js';
 import { MembershipGuard } from '../../../src/modules/identity/membership.guard.js';
-import { stepUpOf } from '../../../src/modules/identity/mfa.guard.js';
 import {
   type PermissionRequirement,
   permissionRequirementOf,
@@ -27,7 +26,7 @@ const GUARDS_METADATA = '__guards__';
 export type RouteCategory =
   /** No `AuthGuard`: anyone may call it. Must be in the reviewed allow-list. */
   | 'public'
-  /** `AuthGuard` only: a signed-in user, no membership questions (`/me`, `/auth/mfa/*`). */
+  /** `AuthGuard` only: a signed-in user, no membership questions (`/me`). */
   | 'authenticated'
   /** `MembershipGuard` and a declaration: `permission` (all), `anyPermission` or none required. */
   | 'authorised-all'
@@ -48,9 +47,6 @@ export interface RouteDeclaration {
   category: RouteCategory;
   guards: readonly string[];
   requirement: PermissionRequirement | undefined;
-  /** Declared step-up: `maxAgeSeconds` is `undefined` for the default of 5 minutes. */
-  stepUp: { maxAgeSeconds: number | undefined } | undefined;
-  allowPartialSession: boolean;
   /** Names of the path parameters, in order. */
   pathParameters: string[];
 }
@@ -117,8 +113,6 @@ interface Handler {
   handler: string;
   guards: Type[];
   requirement: PermissionRequirement | undefined;
-  stepUp: { maxAgeSeconds: number | undefined } | undefined;
-  allowPartialSession: boolean;
 }
 
 function handlersOf(app: INestApplication, prefix: string, accept: (n: string) => boolean) {
@@ -152,8 +146,6 @@ function handlersOf(app: INestApplication, prefix: string, accept: (n: string) =
                 handler: name,
                 guards: guardsOf(handler, controller),
                 requirement: permissionRequirementOf(handler, controller),
-                stepUp: stepUpOf(handler, controller),
-                allowPartialSession: allowsPartialSession(handler, controller),
               });
             }
           }
@@ -214,8 +206,6 @@ export function describeRoutes(
       category: categoryOf(handler.guards, handler.requirement),
       guards: handler.guards.map((guard) => guard.name),
       requirement: handler.requirement,
-      stepUp: handler.stepUp,
-      allowPartialSession: handler.allowPartialSession,
       pathParameters: [...route.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => m[1] ?? ''),
     });
   }
@@ -262,6 +252,5 @@ export function summariseRoutes(routes: readonly RouteDeclaration[]): string {
       (category) => `${category}: ${String(routes.filter((r) => r.category === category).length)}`,
     )
     .join(', ');
-  const stepUp = routes.filter((route) => route.stepUp !== undefined).length;
-  return `${String(routes.length)} routes (${counts}); step-up declared: ${String(stepUp)}`;
+  return `${String(routes.length)} routes (${counts})`;
 }

@@ -34,7 +34,6 @@ export interface AppSecrets {
   workerLogin: secretsmanager.ISecret;
   authJwtPrivateKey: secretsmanager.ISecret;
   authHashSecret: secretsmanager.ISecret;
-  authEncryptionKey: secretsmanager.ISecret;
   paymentPayloadEncryptionKey: secretsmanager.ISecret;
   paymentFakeWebhookSecret: secretsmanager.ISecret;
   /** `{ username, password }`; only when OpenSearch is enabled. */
@@ -333,14 +332,7 @@ export class DataStack extends cdk.Stack {
       authHashSecret: generated(
         'AuthHashSecret',
         'auth-hash-secret',
-        'HMAC key of OTP and recovery-code hashes (32 bytes, hex)',
-        hex32,
-      ),
-      // Until the KMS adapter exists (OQ-94) the TOTP secrets are encrypted with this key.
-      authEncryptionKey: generated(
-        'AuthEncryptionKey',
-        'auth-encryption-key',
-        'AES-256-GCM key of TOTP secrets (32 bytes, hex); replaced by KMS later (OQ-94)',
+        'HMAC key of OTP hashes (32 bytes, hex)',
         hex32,
       ),
       paymentPayloadEncryptionKey: generated(

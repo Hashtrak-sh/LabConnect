@@ -58,7 +58,7 @@ describe('demo one-time codes over HTTP', () => {
     const response = await verifyCode(email, CODE);
     return {
       response,
-      body: response.body as { mfaRequired: boolean; mfaEnrolled?: boolean; accessToken: string },
+      body: response.body as { accessToken: string },
       cookie: refreshCookie(response),
     };
   };
@@ -69,7 +69,7 @@ describe('demo one-time codes over HTTP', () => {
     const before = t.mailer.sent.length;
     const { response, body, cookie } = await demoSignIn(customer.admin.email);
     expect(response.status).toBe(200);
-    expect(body).toMatchObject({ mfaRequired: false, tokenType: 'Bearer' });
+    expect(body).toMatchObject({ tokenType: 'Bearer' });
     expect(cookie).not.toBeNull();
     expect(t.mailer.sent).toHaveLength(before);
     expect(t.mailer.claimSent).toHaveLength(0);
@@ -134,63 +134,6 @@ describe('demo one-time codes over HTTP', () => {
     const sixth = await requestCode(email);
     expect(sixth.status).toBe(429);
     expect(sixth.body).toMatchObject({ code: 'RATE_LIMITED' });
-  });
-
-  describe('the authenticator step is still required', () => {
-    it('gives a demo Customer Finance user and a demo Ops user only a partial session', async () => {
-      const { customer, platform } = await known();
-      for (const person of [customer.finance, platform.ops]) {
-        const { response, body, cookie } = await demoSignIn(person.email);
-        expect(response.status).toBe(200);
-        expect(body).toMatchObject({ mfaRequired: true, mfaEnrolled: false });
-        expect(cookie).toBeNull();
-        // The partial token opens nothing but the authenticator routes.
-        expect((await t.api.get('/v1/me', { token: body.accessToken })).status).toBe(401);
-      }
-    });
-
-    it('needs a real authenticator code: a wrong one is refused, the right one completes the sign-in', async () => {
-      const { platform } = await known();
-      const { body } = await demoSignIn(platform.ops.email);
-      const enrolment = await t.enrol(body.accessToken);
-      expect(enrolment.confirmed.status).toBe(200);
-      t.clock.advance(30_000);
-
-      // The fixed one-time code is not a TOTP code, and a wrong authenticator code gets nowhere.
-      for (const code of [CODE, wrong(t.totpNow(enrolment.secret))]) {
-        const refused = await t.api.post('/v1/auth/mfa/verify', {
-          token: body.accessToken,
-          body: { code },
-        });
-        expect(refused.status).toBe(422);
-        expect(refused.body).toMatchObject({ code: 'OTP_INVALID' });
-        expect(refreshCookie(refused)).toBeNull();
-      }
-      const verified = await t.api.post('/v1/auth/mfa/verify', {
-        token: body.accessToken,
-        body: { code: t.totpNow(enrolment.secret) },
-      });
-      expect(verified.status).toBe(200);
-      const full = (verified.body as { accessToken: string }).accessToken;
-      expect((await t.api.get('/v1/me', { token: full })).status).toBe(200);
-    });
-
-    it('locks the authenticator after five wrong codes, as for any user', async () => {
-      const { customer } = await known();
-      const { body } = await demoSignIn(customer.finance.email);
-      await t.enrol(body.accessToken);
-      t.clock.advance(30_000);
-      const responses = [];
-      for (let attempt = 0; attempt < 5; attempt++) {
-        responses.push(
-          await t.api.post('/v1/auth/mfa/verify', {
-            token: body.accessToken,
-            body: { code: '000000' },
-          }),
-        );
-      }
-      expect(responses.at(-1)?.body).toMatchObject({ code: 'OTP_LOCKED' });
-    });
   });
 
   describe('other addresses', () => {

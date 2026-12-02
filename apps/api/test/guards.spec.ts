@@ -1,17 +1,11 @@
-// AuthGuard, MembershipGuard, PermissionGuard and MfaGuard over HTTP (P3-04), with a faked identity
+// AuthGuard, MembershipGuard and PermissionGuard over HTTP (P3-04), with a faked identity
 // service (no database) and test-only controllers. The real app's routes stay those of the
 // contract. The same guards against real memberships are tested in test/integration/.
 import 'reflect-metadata';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
-import {
-  assertStepUp,
-  buildCurrentActor,
-  FixedClock,
-  IdentityError,
-  type CurrentActor,
-} from '@labconnect/core';
+import { buildCurrentActor, FixedClock, IdentityError, type CurrentActor } from '@labconnect/core';
 import { ROLES, type RoleCode } from '@labconnect/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../src/app.config.js';
@@ -24,40 +18,27 @@ import { GuardProbeController, type ActorSummary } from './support/guard-probe.j
 
 const NOW = '2026-11-25T10:00:00Z';
 const clock = new FixedClock(NOW);
-const minutesAgo = (minutes: number): Date => new Date(clock.now().getTime() - minutes * 60_000);
 
 interface Persona {
   userId: string;
-  mfaAt: Date | null;
-  partial?: boolean;
   /** Memberships by id; the first is the session's. Empty: a user with no membership. */
   memberships: { id: string; orgId: string; role: RoleCode; siteIds?: string[] }[];
 }
-const persona = (
-  userId: string,
-  role: RoleCode,
-  mfaAt: Date | null = minutesAgo(1),
-  extra: Partial<Persona> = {},
-): Persona => ({
+const persona = (userId: string, role: RoleCode, extra: Partial<Persona> = {}): Persona => ({
   userId,
-  mfaAt,
   memberships: [{ id: `m-${userId}`, orgId: `org-of-${userId}`, role, siteIds: ['site-1'] }],
   ...extra,
 });
 
 /** Tokens are persona names. Everything else about identity is the real core code. */
 const PERSONAS: Record<string, Persona> = {
-  maker: persona('maker', 'LAB_MAKER', null),
-  'checker-fresh': persona('checker-fresh', 'LAB_CHECKER', minutesAgo(1)),
-  'checker-stale': persona('checker-stale', 'LAB_CHECKER', minutesAgo(10)),
-  'checker-nomfa': persona('checker-nomfa', 'LAB_CHECKER', null),
-  'checker-partial': persona('checker-partial', 'LAB_CHECKER', null, { partial: true }),
-  customer: persona('customer', 'CUSTOMER_ADMIN', null),
-  ops: persona('ops', 'PLATFORM_OPS', minutesAgo(1)),
-  nobody: { userId: 'nobody', mfaAt: null, memberships: [] },
+  maker: persona('maker', 'LAB_MAKER'),
+  'checker-fresh': persona('checker-fresh', 'LAB_CHECKER'),
+  customer: persona('customer', 'CUSTOMER_ADMIN'),
+  ops: persona('ops', 'PLATFORM_OPS'),
+  nobody: { userId: 'nobody', memberships: [] },
   consultant: {
     userId: 'consultant',
-    mfaAt: null,
     memberships: [
       { id: 'm-org-a', orgId: 'org-a', role: 'CUSTOMER_REQUESTER' },
       { id: 'm-org-b', orgId: 'org-b', role: 'CUSTOMER_REQUESTER' },
@@ -74,10 +55,8 @@ class FakeIdentity {
       sessionId: `sid-${found.userId}`,
       userId: found.userId,
       activeMembershipId: found.memberships[0]?.id ?? null,
-      mfaVerifiedAt: found.mfaAt,
       startedAt: clock.now(),
       expiresAt: clock.now(),
-      partial: found.partial === true,
     });
   }
 
@@ -106,10 +85,6 @@ class FakeIdentity {
       return Promise.reject(error instanceof Error ? error : new Error('unknown'));
     }
   }
-
-  assertStepUp(session: AuthenticatedSession, maxAgeSeconds?: number): void {
-    assertStepUp(session, clock, maxAgeSeconds);
-  }
 }
 
 function buildCurrentActorWithoutMembership(session: AuthenticatedSession): CurrentActor {
@@ -123,7 +98,6 @@ function buildCurrentActorWithoutMembership(session: AuthenticatedSession): Curr
     permissions: new Set(),
     siteIds: [],
     allSites: false,
-    mfaVerifiedAt: session.mfaVerifiedAt,
     isPlatform: false,
   };
 }
@@ -176,12 +150,6 @@ describe('guards over HTTP', () => {
     it('answers 401 before it can answer 403: an anonymous caller learns nothing about permissions', async () => {
       const response = await http().get('/v1/guard-probe/decide');
       expect(response.body).toMatchObject({ status: 401 });
-    });
-
-    it('401 for a partial (pre-MFA) session on a protected route', async () => {
-      const response = await http().get('/v1/guard-probe/decide', as('checker-partial'));
-      expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' });
     });
   });
 
@@ -240,58 +208,6 @@ describe('guards over HTTP', () => {
     it('refuses a user with no membership on a route that declares a permission', async () => {
       const response = await http().get('/v1/guard-probe/class-level', as('nobody'));
       expect(response.status).toBe(403);
-    });
-  });
-
-  describe('step-up MFA (MfaGuard)', () => {
-    it('401 STEP_UP_REQUIRED, with the age that is accepted, when MFA is too old', async () => {
-      const response = await http().post('/v1/guard-probe/publish', as('checker-stale'));
-      expect(response.status).toBe(401);
-      expectProblemResponse(response);
-      expect(response.body).toMatchObject({
-        code: 'STEP_UP_REQUIRED',
-        meta: { maxAgeSeconds: 300 },
-      });
-    });
-
-    it('lets a fresh MFA through', async () => {
-      expect((await http().post('/v1/guard-probe/publish', as('checker-fresh'))).status).toBe(200);
-    });
-
-    it('honours the maximum age of the route', async () => {
-      // MFA was 1 minute ago; the route accepts 30 seconds.
-      const response = await http().post('/v1/guard-probe/publish-fresh', as('checker-fresh'));
-      expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({
-        code: 'STEP_UP_REQUIRED',
-        meta: { maxAgeSeconds: 30 },
-      });
-    });
-
-    it('asks for permission before it asks for step-up: a Maker is 403, not 401', async () => {
-      const response = await http().post('/v1/guard-probe/publish', as('maker'));
-      expect(response.status).toBe(403);
-    });
-  });
-
-  describe('MFA-required roles (AuthGuard full-session rule, and the actor as the second line)', () => {
-    it('a full session of a Checker who never did MFA gets no actor: 401 STEP_UP_REQUIRED, on every route', async () => {
-      for (const route of ['decide', 'open', 'class-level']) {
-        const response = await http().get(`/v1/guard-probe/${route}`, as('checker-nomfa'));
-        expect(response.status, route).toBe(401);
-        expect(response.body, route).toMatchObject({ code: 'STEP_UP_REQUIRED' });
-      }
-    });
-
-    it('a partial session never reaches the membership guard at all', async () => {
-      const response = await http().get('/v1/guard-probe/open', as('checker-partial'));
-      expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' });
-    });
-
-    it('a role that does not require MFA works without it', async () => {
-      expect((await http().get('/v1/guard-probe/open', as('maker'))).status).toBe(200);
-      expect((await http().get('/v1/guard-probe/open', as('customer'))).status).toBe(200);
     });
   });
 

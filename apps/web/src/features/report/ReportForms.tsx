@@ -36,10 +36,6 @@ function Notice({
     'qr-invalid': text.noticeQrInvalid,
     'package-voided': text.noticePackageVoided,
     self: text.noticeSelf,
-    'step-up': text.noticeStepUp,
-    'mfa-invalid': text.noticeMfaInvalid,
-    'mfa-locked': text.noticeMfaLocked,
-    'mfa-enrol': text.noticeMfaEnrol,
     forbidden: text.noticeForbidden,
     'not-found': text.noticeNotFound,
     busy: text.noticeBusy,
@@ -326,7 +322,7 @@ export function ReturnForm(props: VersionCommon & { cancelHref: string }) {
   );
 }
 
-/** "Publish report" with the authenticator code (T-21, board D3 "Confirm it's you"). */
+/** "Publish report" (T-21, board D3). */
 export function PublishForm(props: VersionCommon & { reportNo: string }) {
   const [state, action, pending] = useActionState<ReportFormState, FormData>(publishVersionAction, {
     key: props.initialKey,
@@ -336,22 +332,6 @@ export function PublishForm(props: VersionCommon & { reportNo: string }) {
       <VersionHidden {...props} stateKey={state.key} />
       <Notice notice={state.notice} text={props.text} reloadHref={props.reloadHref} />
       <p className="text-sm">{props.text.publishEffect}</p>
-      <Field
-        id="report-mfa"
-        label={props.text.mfaLabel}
-        help={props.text.mfaHint.replace('{reportNo}', props.reportNo)}
-        required
-      >
-        <Input
-          {...fieldProps('report-mfa', { required: true, help: props.text.mfaHint })}
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="\d{6}"
-          maxLength={6}
-          required
-        />
-      </Field>
       <div>
         <Button type="submit" disabled={pending}>
           {props.text.publishButton}

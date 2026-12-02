@@ -7,7 +7,6 @@ import {
   createUser,
 } from '@labconnect/database/test-utils';
 import {
-  AesGcmSecretCipher,
   AuditService,
   FixedClock,
   type IdentityDeps,
@@ -36,7 +35,6 @@ export function useIdentity() {
     clock,
     audit: new AuditService(clock),
     hasher: new IdentityHasher(randomBytes(32)),
-    cipher: new AesGcmSecretCipher(randomBytes(32)),
   };
 
   /** Runs `work` as the API role with the `system` context: OTP, sign-in, refresh, token lookup. */

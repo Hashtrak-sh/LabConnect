@@ -228,11 +228,6 @@ export class ReportsService {
         version: { reportVersionId, expectedVersionLock: ifMatch },
       };
       if (command.transitionId === 'T-20') input.comments = command.comments;
-      if (command.transitionId === 'T-21') {
-        // The step-up the route checked (≤ 5 minutes), recorded on the version (C-55).
-        if (actor.mfaVerifiedAt === null) throw new Error('The step-up guard let no MFA through.');
-        input.checkerMfaAt = actor.mfaVerifiedAt;
-      }
       await this.engine.transition(tx, {
         bookingId,
         transitionId: command.transitionId,

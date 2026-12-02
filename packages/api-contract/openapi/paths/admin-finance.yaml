@@ -181,8 +181,7 @@ refund-approve:
     description: >-
       `REQUESTED` → `APPROVED` (PAYMENTS_AND_LEDGER §4); the refund is then submitted to the
       gateway through the `PaymentGateway` interface. Refunds above the configured threshold
-      (`refund.approval_threshold_paise`) need `PLATFORM_FINANCE` and a step-up MFA within the last
-      5 minutes (AUTHENTICATION §2); `PLATFORM_OPS` may approve only refunds up to the threshold
+      (`refund.approval_threshold_paise`) need `PLATFORM_FINANCE`; `PLATFORM_OPS` may approve only refunds up to the threshold
       (ROLES_AND_PERMISSIONS §2 note 8). Audited. Roles: `PLATFORM_FINANCE`, `PLATFORM_OPS` (up to
       the threshold).
     x-roles:
@@ -207,9 +206,6 @@ refund-approve:
               $ref: '../components/schemas/admin-finance.yaml#/AdminRefund'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): the refund is above the
-          threshold and the caller has no MFA in the last 5 minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
@@ -293,8 +289,7 @@ payout-release:
     summary: Release a payout
     description: >-
       `ELIGIBLE` → `RELEASED` (PAYMENTS_AND_LEDGER §5): records who released the payout and when,
-      and posts the ledger journal. Needs a step-up MFA within the last 5 minutes
-      (AUTHENTICATION §2). The mechanism is undecided (ADR-009); until then the transfer is made
+      and posts the ledger journal. The mechanism is undecided (ADR-009); until then the transfer is made
       outside the platform from the exported payout file and `externalRef` records its
       reference. Audited. Roles: `PLATFORM_FINANCE`.
     x-roles:
@@ -326,9 +321,6 @@ payout-release:
         $ref: '../components/responses.yaml#/BadRequest'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): no MFA in the last 5
-          minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the caller is not `PLATFORM_FINANCE`.'

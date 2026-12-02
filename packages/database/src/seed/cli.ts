@@ -54,7 +54,7 @@ async function main(): Promise<void> {
         // The email address is personal data and is not printed.
         console.log(
           result.created
-            ? 'Platform administrator created. MFA enrolment is required at first sign-in.'
+            ? 'Platform administrator created.'
             : 'The platform administrator already exists. Nothing changed.',
         );
         break;

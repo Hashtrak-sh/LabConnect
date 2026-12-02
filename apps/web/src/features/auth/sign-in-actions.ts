@@ -11,7 +11,6 @@ import {
   ACCESS_COOKIE,
   apiRefreshCookieHeader,
   cookieOptions,
-  MFA_COOKIE,
   readApiRefreshCookie,
   REFRESH_COOKIE,
   RETURN_COOKIE,
@@ -20,7 +19,7 @@ import {
 
 /** Where the sign-in flow is (board G1), and what to tell the user. */
 export interface SignInState {
-  step: 'email' | 'code' | 'mfa' | 'enrol';
+  step: 'email' | 'code';
   email: string;
   notice?:
     | 'email-invalid'
@@ -29,8 +28,6 @@ export interface SignInState {
     | 'code-expired'
     | 'locked'
     | 'rate-limited'
-    | 'mfa-invalid'
-    | 'mfa-locked'
     | 'failed';
   /** For locked and rate-limited: when to try again, "10:58 AM IST". */
   retryAt?: string;
@@ -44,8 +41,6 @@ interface Problem {
 }
 
 interface SessionBody {
-  mfaRequired: boolean;
-  mfaEnrolled?: boolean;
   accessToken: string;
   expiresIn: number;
 }
@@ -107,13 +102,12 @@ async function homeOf(accessToken: string): Promise<string> {
   }
 }
 
-/** Stores a full session and returns to the page the user came from. Never returns. */
+/** Stores a session and returns to the page the user came from. Never returns. */
 async function startSession(response: Response, body: SessionBody): Promise<never> {
   const jar = await cookies();
   jar.set(ACCESS_COOKIE, body.accessToken, cookieOptions(body.expiresIn));
   const refresh = readApiRefreshCookie(response.headers.getSetCookie());
   if (refresh !== null) jar.set(REFRESH_COOKIE, refresh.value, cookieOptions(refresh.maxAge));
-  jar.delete(MFA_COOKIE);
   const back = safeReturnPath(jar.get(RETURN_COOKIE)?.value);
   jar.delete(RETURN_COOKIE);
   redirect(back === '/' ? await homeOf(body.accessToken) : back);
@@ -141,10 +135,7 @@ async function verifyCode(email: string, code: string): Promise<SignInState> {
   if (!CODE.test(code)) return { step: 'code', email, notice: 'code-invalid' };
   const response = await post('/auth/otp/verify', { email, code });
   if (response.status === 200) {
-    const body = (await response.json()) as SessionBody;
-    if (!body.mfaRequired) return startSession(response, body);
-    (await cookies()).set(MFA_COOKIE, body.accessToken, cookieOptions(body.expiresIn));
-    return { step: body.mfaEnrolled === false ? 'enrol' : 'mfa', email };
+    return startSession(response, (await response.json()) as SessionBody);
   }
   const problem = await problemCode(response);
   if (problem === 'OTP_EXPIRED') return { step: 'code', email, notice: 'code-expired' };
@@ -165,34 +156,9 @@ async function verifyCode(email: string, code: string): Promise<SignInState> {
   return { step: 'code', email, notice: 'failed' };
 }
 
-async function verifyMfa(email: string, code: string): Promise<SignInState> {
-  const partial = (await cookies()).get(MFA_COOKIE)?.value;
-  if (partial === undefined) return { step: 'email', email, notice: 'code-expired' };
-  if (!CODE.test(code)) return { step: 'mfa', email, notice: 'mfa-invalid' };
-  const response = await post('/auth/mfa/verify', { code }, { Authorization: `Bearer ${partial}` });
-  if (response.status === 200)
-    return startSession(response, (await response.json()) as SessionBody);
-  if (response.status === 401) {
-    (await cookies()).delete(MFA_COOKIE);
-    return { step: 'email', email, notice: 'code-expired' };
-  }
-  if (response.status === 429) {
-    const at = retryAt(response);
-    return {
-      step: 'mfa',
-      email,
-      notice: 'mfa-locked',
-      ...(at === undefined ? {} : { retryAt: at }),
-    };
-  }
-  if (response.status === 422) return { step: 'mfa', email, notice: 'mfa-invalid' };
-  return { step: 'mfa', email, notice: 'failed' };
-}
-
 /**
  * The sign-in steps of board G1, one server action. `intent` says which button was pressed:
- * `send` (email step), `resend` (a new code), `verify` (the emailed code), `mfa` (the
- * authenticator code) or `restart` (use another email).
+ * `send` (email step), `resend` (a new code), `verify` (the emailed code) or `restart` (use another email).
  */
 export async function signInAction(previous: SignInState, form: FormData): Promise<SignInState> {
   const field = (name: string): string => {
@@ -212,10 +178,7 @@ export async function signInAction(previous: SignInState, form: FormData): Promi
       return sendCode(email);
     case 'verify':
       return verifyCode(email, field('code').replaceAll(/\s/g, ''));
-    case 'mfa':
-      return verifyMfa(email, field('code').replaceAll(/\s/g, ''));
     case 'restart':
-      (await cookies()).delete(MFA_COOKIE);
       return { step: 'email', email: '' };
     default:
       return previous;
@@ -239,6 +202,5 @@ export async function signOutAction(): Promise<never> {
   }
   jar.delete(ACCESS_COOKIE);
   jar.delete(REFRESH_COOKIE);
-  jar.delete(MFA_COOKIE);
   redirect('/');
 }

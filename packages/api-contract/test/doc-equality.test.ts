@@ -23,7 +23,7 @@ import {
 // To cover another section, add one line: its heading prefix, its number of table rows, and the
 // number of `METHOD /path` combinations its rows allow. A wrong count fails with the real one.
 const coveredSections: [heading: string, rows: number, operations: number][] = [
-  ['## 1. Auth and identity', 10, 14],
+  ['## 1. Auth and identity', 8, 11],
   ['## 2. Public', 10, 10],
   ['## 5. Payments', 6, 6],
   ['## 9. Disputes', 4, 6],

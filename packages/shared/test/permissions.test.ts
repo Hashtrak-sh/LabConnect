@@ -13,24 +13,12 @@ import {
   permissionsOf,
   ROLE_CODES,
   ROLES,
-  roleRequiresMfa,
 } from '../src/permissions.js';
 
 describe('roles', () => {
   it('have unique abbreviations', () => {
     const abbreviations = ROLE_CODES.map((code) => ROLES[code].abbreviation);
     expect(new Set(abbreviations).size).toBe(ROLE_CODES.length);
-  });
-
-  it('require MFA for finance, lab checker and every platform role only', () => {
-    expect(ROLE_CODES.filter(roleRequiresMfa)).toEqual([
-      'CUSTOMER_FINANCE',
-      'LAB_CHECKER',
-      'PLATFORM_OPS',
-      'PLATFORM_DATA_STEWARD',
-      'PLATFORM_FINANCE',
-      'PLATFORM_ADMIN',
-    ]);
   });
 
   it('isRoleCode accepts only role codes', () => {

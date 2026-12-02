@@ -507,7 +507,6 @@ export async function releaseValues(db: Db, world: World): Promise<Row> {
   return {
     status: 'RELEASED',
     checker_user_id: world.users.checker,
-    checker_mfa_at: new Date(),
     decided_at: new Date(),
     released_at: new Date(),
     stamped_file_id: stamped,

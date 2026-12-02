@@ -1,32 +1,23 @@
 import 'reflect-metadata';
 import type { ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { IdentityError } from '@labconnect/core';
 import { describe, expect, it } from 'vitest';
 import { DomainError } from '../../common/domain-error.js';
-import { AllowPartialSession, AuthGuard } from './auth.guard.js';
+import { AuthGuard } from './auth.guard.js';
 import type { AuthenticatedSession, IdentityService } from './identity.service.js';
 
-const session = (partial: boolean): AuthenticatedSession => ({
+const session = (): AuthenticatedSession => ({
   rowId: 'row',
   sessionId: 'sid',
   userId: 'user',
   activeMembershipId: null,
-  mfaVerifiedAt: null,
   startedAt: new Date(0),
   expiresAt: new Date(1),
-  partial,
 });
 
 class Plain {
   handler(): void {
-    /* a route that does not accept a partial session */
-  }
-}
-class Lenient {
-  @AllowPartialSession()
-  handler(): void {
-    /* a route that does */
+    /* a route */
   }
 }
 
@@ -49,7 +40,7 @@ function contextFor(
 }
 
 function guardWith(authenticate: (token: string) => Promise<AuthenticatedSession>) {
-  return new AuthGuard({ authenticate } as unknown as IdentityService, new Reflector());
+  return new AuthGuard({ authenticate } as unknown as IdentityService);
 }
 
 const codeOf = async (promise: Promise<unknown>): Promise<string> => {
@@ -62,18 +53,18 @@ const codeOf = async (promise: Promise<unknown>): Promise<string> => {
 };
 
 describe('AuthGuard', () => {
-  it('lets a valid full session through and stores it on the request', async () => {
-    const guard = guardWith(() => Promise.resolve(session(false)));
+  it('lets a valid session through and stores it on the request', async () => {
+    const guard = guardWith(() => Promise.resolve(session()));
     const { context, request } = contextFor(Plain, { authorization: 'Bearer abc.def.ghi' });
     await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(request.authSession).toMatchObject({ userId: 'user', partial: false });
+    expect(request.authSession).toMatchObject({ userId: 'user' });
   });
 
   it('passes the bare token, not the header, to the identity service', async () => {
     let seen = '';
     const guard = guardWith((token) => {
       seen = token;
-      return Promise.resolve(session(false));
+      return Promise.resolve(session());
     });
     await guard.canActivate(contextFor(Plain, { authorization: 'Bearer abc.def.ghi' }).context);
     expect(seen).toBe('abc.def.ghi');
@@ -83,7 +74,7 @@ describe('AuthGuard', () => {
     let asked = false;
     const guard = guardWith(() => {
       asked = true;
-      return Promise.resolve(session(false));
+      return Promise.resolve(session());
     });
     for (const headers of [
       {},
@@ -111,18 +102,8 @@ describe('AuthGuard', () => {
     ).rejects.toThrow('database down');
   });
 
-  it('refuses a partial session except on routes that allow it', async () => {
-    const guard = guardWith(() => Promise.resolve(session(true)));
-    expect(
-      await codeOf(guard.canActivate(contextFor(Plain, { authorization: 'Bearer x' }).context)),
-    ).toBe('UNAUTHENTICATED');
-    const { context, request } = contextFor(Lenient, { authorization: 'Bearer x' });
-    await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(request.authSession).toMatchObject({ partial: true });
-  });
-
   it('does not store a session when it refuses', async () => {
-    const guard = guardWith(() => Promise.resolve(session(true)));
+    const guard = guardWith(() => Promise.reject(new IdentityError('UNAUTHENTICATED')));
     const { context, request } = contextFor(Plain, { authorization: 'Bearer x' });
     await codeOf(guard.canActivate(context));
     expect(request.authSession).toBeUndefined();

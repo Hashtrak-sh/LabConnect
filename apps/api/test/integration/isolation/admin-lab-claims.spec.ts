@@ -260,7 +260,7 @@ describe('tenant isolation on the Ops claim routes', () => {
     const approved = await approve(claimId)(ops);
     expect(approved.status).toBe(200);
     // The new Checker (MFA through sign-in) is a lab user: the admin routes are not theirs.
-    const checker = await t.signInWithMfa(claimantEmail);
+    const checker = await t.signIn(claimantEmail);
     const otherResource: Tenant = {
       ...resource,
       label: 'the other claimed lab',

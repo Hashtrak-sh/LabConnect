@@ -7,7 +7,6 @@ import { AuthGuard } from './auth.guard.js';
 import { Authorised } from './authorised.decorator.js';
 import { IdentityErrorInterceptor } from './identity-errors.js';
 import { MembershipGuard } from './membership.guard.js';
-import { MfaGuard } from './mfa.guard.js';
 import {
   NoPermissionRequired,
   type PermissionRequirement,
@@ -24,18 +23,6 @@ class Probe {
   @Get('decide')
   @Authorised({ permission: 'booking.decide' })
   decide(): void {
-    /* a route */
-  }
-
-  @Get('publish')
-  @Authorised({ permission: 'report.publish', stepUp: true })
-  publish(): void {
-    /* a route */
-  }
-
-  @Get('fresh')
-  @Authorised({ permission: 'report.publish', stepUp: 60 })
-  fresh(): void {
     /* a route */
   }
 
@@ -65,18 +52,14 @@ const handler = (name: keyof Probe): (() => void) => {
 const requirementOf = (name: keyof Probe): PermissionRequirement | undefined =>
   Reflect.getMetadata('identity:permissionRequirement', handler(name)) as
     PermissionRequirement | undefined;
-const stepUpOf = (name: keyof Probe): { maxAgeSeconds: number | undefined } | undefined =>
-  Reflect.getMetadata('identity:stepUp', handler(name)) as
-    { maxAgeSeconds: number | undefined } | undefined;
 
 describe('@Authorised', () => {
-  it('applies the guards in the documented order: auth, membership, permission, step-up', () => {
-    for (const name of ['decide', 'publish', 'both', 'either', 'open'] as const) {
+  it('applies the guards in the documented order: auth, membership, permission', () => {
+    for (const name of ['decide', 'both', 'either', 'open'] as const) {
       expect(Reflect.getMetadata(GUARDS, handler(name)), name).toEqual([
         AuthGuard,
         MembershipGuard,
         PermissionGuard,
-        MfaGuard,
       ]);
     }
   });
@@ -103,12 +86,6 @@ describe('@Authorised', () => {
     expect(requirementOf('open')).toEqual({ mode: 'NONE', codes: [] });
   });
 
-  it('declares step-up only when asked, with the default or its own age', () => {
-    expect(stepUpOf('decide')).toBeUndefined();
-    expect(stepUpOf('publish')).toEqual({ maxAgeSeconds: undefined });
-    expect(stepUpOf('fresh')).toEqual({ maxAgeSeconds: 60 });
-  });
-
   it('applies to a whole controller', () => {
     @Authorised({ permission: 'lab_inbox.view' })
     @Controller('inbox')
@@ -117,7 +94,6 @@ describe('@Authorised', () => {
       AuthGuard,
       MembershipGuard,
       PermissionGuard,
-      MfaGuard,
     ]);
   });
 });

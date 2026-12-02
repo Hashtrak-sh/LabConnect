@@ -3,7 +3,6 @@ import type { PermissionCode } from '@labconnect/shared';
 import { AuthGuard } from './auth.guard.js';
 import { IdentityErrorInterceptor } from './identity-errors.js';
 import { MembershipGuard } from './membership.guard.js';
-import { MfaGuard, RequireStepUp } from './mfa.guard.js';
 import {
   NoPermissionRequired,
   PermissionGuard,
@@ -11,28 +10,18 @@ import {
   RequirePermission,
 } from './permission.guard.js';
 
-interface CommonOptions {
-  /**
-   * Needs a fresh MFA (`401 STEP_UP_REQUIRED`): `true` for the default of 5 minutes, or the
-   * maximum age in seconds.
-   */
-  stepUp?: true | number;
-}
-
 /**
  * Exactly one way to say who may call a route. The union has no empty member, so a route cannot
  * be `@Authorised()` without deciding.
  */
-export type AuthorisedOptions = CommonOptions &
-  (
-    | { permission: PermissionCode | readonly [PermissionCode, ...PermissionCode[]] }
-    | { anyPermission: readonly [PermissionCode, ...PermissionCode[]] }
-    | { noPermissionRequired: true }
-  );
+export type AuthorisedOptions =
+  | { permission: PermissionCode | readonly [PermissionCode, ...PermissionCode[]] }
+  | { anyPermission: readonly [PermissionCode, ...PermissionCode[]] }
+  | { noPermissionRequired: true };
 
 /**
- * Protects a route: `AuthGuard` → `MembershipGuard` → `PermissionGuard` → `MfaGuard`, in that
- * order (AUTHENTICATION_AND_AUTHORISATION.md section 3), plus the mapping of core errors to
+ * Protects a route: `AuthGuard` → `MembershipGuard` → `PermissionGuard`, in that order
+ * (AUTHENTICATION_AND_AUTHORISATION.md section 3), plus the mapping of core errors to
  * problem responses. Controllers use this instead of stacking guards by hand, so the order cannot
  * be wrong.
  *
@@ -40,9 +29,6 @@ export type AuthorisedOptions = CommonOptions &
  * @Post(':id/accept')
  * @Authorised({ permission: 'booking.decide' })
  * accept(@CurrentActor() actor: CurrentActor, @Param('id') id: string) { ... }
- *
- * @Post(':id/publish')
- * @Authorised({ permission: 'report.publish', stepUp: true })
  * ```
  *
  * `permission` with several codes needs all of them; `anyPermission` needs one;
@@ -59,11 +45,8 @@ export function Authorised(options: AuthorisedOptions): MethodDecorator & ClassD
   } else {
     decorators.push(NoPermissionRequired());
   }
-  if (options.stepUp !== undefined) {
-    decorators.push(RequireStepUp(options.stepUp === true ? undefined : options.stepUp));
-  }
   return applyDecorators(
-    UseGuards(AuthGuard, MembershipGuard, PermissionGuard, MfaGuard),
+    UseGuards(AuthGuard, MembershipGuard, PermissionGuard),
     UseInterceptors(IdentityErrorInterceptor),
     ...decorators,
   );

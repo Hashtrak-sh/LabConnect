@@ -19,24 +19,8 @@ export const IDENTITY_POLICY = {
 
   /** Access token lifetime (10 minutes). */
   accessTokenTtlSeconds: 600,
-  /** A partial (pre-MFA) session lives as long as one access token. */
-  partialSessionTtlSeconds: 600,
   /** A full session expires after 12 hours without a refresh... */
   sessionIdleSeconds: 12 * 60 * 60,
   /** ...and in any case 7 days after it started. */
   sessionAbsoluteSeconds: 7 * 24 * 60 * 60,
-
-  /** TOTP, RFC 6238: 30 second steps, 6 digits, one step either side. */
-  totpPeriodSeconds: 30,
-  totpDigits: 6,
-  totpWindowSteps: 1,
-  /** Consecutive wrong TOTP codes before the factor locks, and for how long. */
-  mfaMaxFailedAttempts: 5,
-  mfaLockSeconds: 900,
-  recoveryCodeCount: 10,
-
-  /** Step-up: MFA no older than 5 minutes (FR-IAM-04). */
-  stepUpMaxAgeSeconds: 300,
 } as const;
-
-export const TOTP_ISSUER = 'LabConnect';

@@ -1,13 +1,11 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   AccessTokens,
-  AesGcmSecretCipher,
   type Clock,
   type DemoOtpSettings,
   IdentityHasher,
   parseDemoOtpSettings,
   parseSecretBytes,
-  type SecretCipher,
 } from '@labconnect/core';
 import { CLOCK } from '../platform/platform.providers.js';
 
@@ -37,9 +35,7 @@ function pem(value: string): string {
  * - `AUTH_JWT_PRIVATE_KEY`: PKCS#8 PEM of an Ed25519 key, signs the access tokens.
  *   Optional `AUTH_JWT_KEY_ID`, `AUTH_JWT_PREVIOUS_PUBLIC_KEY` (SPKI PEM) and
  *   `AUTH_JWT_PREVIOUS_KEY_ID` while a key rotation settles; `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE`.
- * - `AUTH_HASH_SECRET`: at least 32 bytes (base64 or hex), the key of the OTP and recovery code HMACs.
- * - `AUTH_ENCRYPTION_KEY`: 32 bytes (base64 or hex), AES-256-GCM key for TOTP secrets (local
- *   and test; deployed environments use the KMS adapter, task P3-11).
+ * - `AUTH_HASH_SECRET`: at least 32 bytes (base64 or hex), the key of the OTP HMACs.
  * - `AUTH_ALLOWED_ORIGINS`: comma separated origins that may call `/auth/refresh`.
  * - `DEMO_OTP_CODE` and `DEMO_OTP_EMAIL_DOMAIN`: demo one-time codes, UAT only. Unlike the secrets
  *   above these are checked when the API starts, and production refuses them.
@@ -47,7 +43,6 @@ function pem(value: string): string {
 @Injectable()
 export class IdentityRuntime implements OnModuleInit {
   private hasherInstance: IdentityHasher | undefined;
-  private cipherInstance: SecretCipher | undefined;
   private tokensInstance: AccessTokens | undefined;
   private readonly logger = new Logger(IdentityRuntime.name);
 
@@ -61,13 +56,6 @@ export class IdentityRuntime implements OnModuleInit {
       parseSecretBytes(required(this.env, 'AUTH_HASH_SECRET'), 'AUTH_HASH_SECRET'),
     );
     return this.hasherInstance;
-  }
-
-  get cipher(): SecretCipher {
-    this.cipherInstance ??= new AesGcmSecretCipher(
-      parseSecretBytes(required(this.env, 'AUTH_ENCRYPTION_KEY'), 'AUTH_ENCRYPTION_KEY'),
-    );
-    return this.cipherInstance;
   }
 
   get tokens(): AccessTokens {

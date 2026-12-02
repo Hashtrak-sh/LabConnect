@@ -1,13 +1,11 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { actionGate } from '@/features/access/access';
 import type { RoleCode } from '@/features/access/roles';
 import { cleanEtag, formKey, isUuid, readProblem } from '@/features/common/problem';
-import { api, apiBaseUrl } from '@/lib/api';
-import { ACCESS_COOKIE, cookieOptions, readApiRefreshCookie, REFRESH_COOKIE } from '@/lib/session';
+import { api } from '@/lib/api';
 import { loadPackages } from './report-data';
 import {
   checkReportFile,
@@ -25,7 +23,6 @@ export interface ReportFormState {
 
 const CONFORMITY = new Set(['CONFORMS', 'DOES_NOT_CONFORM', 'NOT_STATED', 'NOT_APPLICABLE']);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const CODE = /^\d{6}$/;
 
 function field(form: FormData, name: string): string {
   const value = form.get(name);
@@ -192,21 +189,7 @@ export async function returnVersionAction(
   redirect(`/lab/bookings/${bookingId}/report?done=returned`);
 }
 
-/** Why `verifyMfa` refused the step-up, in the words of board D3. */
-function stepUpNotice(status: number, code: string | undefined): ReportNotice {
-  if (status === 401) return 'signed-out';
-  if (status === 429) return 'mfa-locked';
-  if (code === 'MFA_ENROLMENT_REQUIRED') return 'mfa-enrol';
-  if (code === 'REQUEST_IN_PROGRESS') return 'busy';
-  if (status === 422 && code !== 'IDEMPOTENCY_KEY_REUSED') return 'mfa-invalid';
-  return 'failed';
-}
-
-/**
- * `publishReportVersion` (T-21) after a step-up: the Checker's authenticator code is verified first
- * (`verifyMfa` with the full session, which records a fresh MFA and gives a new access token), and
- * the publish then runs with that token, well inside the 5 minutes.
- */
+/** `publishReportVersion` (T-21): releases the report to the customer. */
 export async function publishVersionAction(
   _previous: ReportFormState,
   form: FormData,
@@ -216,37 +199,9 @@ export async function publishVersionAction(
   const { versionId, bookingId, etag } = versionFields(form);
   if (!isUuid(versionId) || !isUuid(bookingId)) return ready.fail('not-found');
   if (etag === null) return ready.fail('changed');
-  const code = field(form, 'code').replaceAll(/\s/g, '');
-  if (!CODE.test(code)) return ready.fail('mfa-invalid');
-
-  let verified: Response;
-  try {
-    verified = await fetch(`${apiBaseUrl()}/auth/mfa/verify`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${ready.token}`,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': randomUUID(),
-      },
-      body: JSON.stringify({ code }),
-      cache: 'no-store',
-    });
-  } catch {
-    return ready.fail('failed');
-  }
-  if (!verified.ok) {
-    const problem = readProblem(verified, await verified.json().catch(() => undefined));
-    return ready.fail(stepUpNotice(problem.status, problem.code));
-  }
-  const session = (await verified.json()) as { accessToken: string; expiresIn: number };
-  const jar = await cookies();
-  jar.set(ACCESS_COOKIE, session.accessToken, cookieOptions(session.expiresIn));
-  const refresh = readApiRefreshCookie(verified.headers.getSetCookie());
-  if (refresh !== null) jar.set(REFRESH_COOKIE, refresh.value, cookieOptions(refresh.maxAge));
-
   let published;
   try {
-    published = await api(session.accessToken).POST('/report-versions/{id}/publish', {
+    published = await api(ready.token).POST('/report-versions/{id}/publish', {
       params: {
         path: { id: versionId },
         header: { 'Idempotency-Key': formKey(form.get('key')), 'If-Match': etag },

@@ -7,8 +7,6 @@
 export const ERROR_CODES = {
   VALIDATION_FAILED: { status: 422 },
   UNAUTHENTICATED: { status: 401 },
-  STEP_UP_REQUIRED: { status: 401 },
-  MFA_ENROLMENT_REQUIRED: { status: 403 },
   FORBIDDEN: { status: 403 },
   SELF_APPROVAL_FORBIDDEN: { status: 403 },
   FOUR_EYES_REQUIRED: { status: 403 },

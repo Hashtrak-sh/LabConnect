@@ -74,12 +74,6 @@ const intendedDuplicates: { names: string[]; reason: string }[] = [
     reason: 'A scanned QR and a search query: both are free text of 1 to 200 characters.',
   },
   {
-    names: ['LabClaimOtpVerify', 'MfaCodeRequest'],
-    reason:
-      'Two credentials of the same six-digit form: the OTP emailed to the NABL address of a ' +
-      'claimed lab, and the TOTP code of the signed-in user.',
-  },
-  {
     names: ['DisputeEvidenceUploadUrlRequest', 'KycDocumentUploadUrlRequest'],
     reason:
       'Two upload purposes of FILES_AND_REPORTS §1 (DISPUTE_EVIDENCE, KYC_DOCUMENT) that happen ' +

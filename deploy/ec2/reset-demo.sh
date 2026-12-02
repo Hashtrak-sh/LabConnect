@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Destroys the database and starts again from an empty, freshly seeded one. Use it between
-# rehearsals: a rehearsal enrols the Platform Ops authenticator and claims labs, and only a reset
-# undoes that. It also clears the sign-in request counters (they live in the database).
+# rehearsals: a rehearsal claims labs, and only a reset undoes
+# that. It also clears the sign-in request counters (they live in the database).
 #
 #   ./reset-demo.sh                                   prints what would be destroyed, does nothing
 #   ./reset-demo.sh --yes-destroy-the-database        does it
@@ -15,7 +15,7 @@ queues="${PROJECT}_elasticmq-data"
 files="${PROJECT}_storage-data"
 echo "This will DESTROY:"
 echo "  - the database volume '$volume': every user, organisation, claim, booking, session,"
-echo "    audit row and enrolled authenticator, and the demo data itself (it is loaded again)"
+echo "    audit row, and the demo data itself (it is loaded again)"
 echo "  - the mail inbox (Mailpit; it keeps messages in memory)"
 echo "  - the queued events (ElasticMQ volume '$queues'): they belong to the old database"
 echo "  - the uploaded files (Garage volume '$files'): they belong to the old database too"
@@ -57,4 +57,4 @@ step "starting the application"
 dc up -d
 wait_healthy 420
 after_seed
-echo "Reset done. The demo accounts are fresh: Platform Ops has no authenticator yet."
+echo "Reset done. The demo accounts are fresh:"

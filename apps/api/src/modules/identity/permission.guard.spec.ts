@@ -22,7 +22,7 @@ import {
 const actorOf = (...roles: RoleCode[]): CurrentActor => {
   const orgType = ROLES[roles[0] ?? 'CUSTOMER_ADMIN'].orgType;
   return buildCurrentActor(
-    { userId: 'u', sessionId: 's', mfaVerifiedAt: new Date('2026-11-25T10:00:00Z') },
+    { userId: 'u', sessionId: 's' },
     { id: 'm', organisationId: 'o', orgType, orgStatus: 'ACTIVE', roles, siteIds: [] },
   );
 };
@@ -191,7 +191,6 @@ function buildNobody(): CurrentActor {
     permissions: new Set(),
     siteIds: [],
     allSites: false,
-    mfaVerifiedAt: null,
     isPlatform: false,
   };
 }

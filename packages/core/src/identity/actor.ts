@@ -5,7 +5,6 @@ import {
   permissionsOf,
   type RoleCode,
   ROLES,
-  roleRequiresMfa,
 } from '@labconnect/shared';
 import { IdentityError } from './errors.js';
 
@@ -41,8 +40,6 @@ export interface CurrentActor {
   readonly permissions: ReadonlySet<PermissionCode>;
   readonly siteIds: readonly string[];
   readonly allSites: boolean;
-  /** When MFA last succeeded in this session. Not a freshness check: see `assertStepUp`. */
-  readonly mfaVerifiedAt: Date | null;
   readonly isPlatform: boolean;
 }
 
@@ -57,7 +54,6 @@ export type OrganisationActor = CurrentActor & {
 export interface ActorSession {
   userId: string;
   sessionId: string;
-  mfaVerifiedAt: Date | null;
 }
 
 /** One active membership as the database holds it. */
@@ -84,7 +80,6 @@ export function actorWithoutMembership(session: ActorSession): CurrentActor {
     permissions: new Set<PermissionCode>(),
     siteIds: Object.freeze([]),
     allSites: false,
-    mfaVerifiedAt: session.mfaVerifiedAt,
     isPlatform: false,
   });
 }
@@ -93,12 +88,7 @@ export function actorWithoutMembership(session: ActorSession): CurrentActor {
  * The actor of a membership. Fails closed:
  * - the organisation is not `ACTIVE` (suspended or closed): `403 FORBIDDEN`;
  * - no role of the membership fits the organisation's type (the database forbids it, RR-5, so
- *   this is a second line): `403 FORBIDDEN`;
- * - a role that requires MFA (`roleRequiresMfa`) while this session has never completed MFA:
- *   `401 STEP_UP_REQUIRED`. Sign-in already refuses a full session to a user whose memberships
- *   need MFA, but a membership or role gained after sign-in, or chosen with
- *   `X-Active-Membership`, would otherwise slip through. The client answers it with
- *   `/auth/mfa/verify`, which enrols first when there is no factor.
+ *   this is a second line): `403 FORBIDDEN`.
  */
 export function buildCurrentActor(
   session: ActorSession,
@@ -115,12 +105,6 @@ export function buildCurrentActor(
   if (roles.length === 0) {
     throw new IdentityError('FORBIDDEN', { detail: 'This membership holds no active role.' });
   }
-  if (roles.some(roleRequiresMfa) && session.mfaVerifiedAt === null) {
-    throw new IdentityError('STEP_UP_REQUIRED', {
-      detail: 'A role of this membership requires multi-factor authentication.',
-      meta: { reason: 'MFA_REQUIRED_FOR_ROLE' },
-    });
-  }
   const isPlatform = membership.orgType === 'PLATFORM';
   return Object.freeze({
     userId: session.userId,
@@ -132,7 +116,6 @@ export function buildCurrentActor(
     permissions: new Set(roles.flatMap((role) => permissionsOf(role))),
     siteIds: Object.freeze(membership.orgType === 'LAB' ? [...new Set(membership.siteIds)] : []),
     allSites: isPlatform,
-    mfaVerifiedAt: session.mfaVerifiedAt,
     isPlatform,
   });
 }

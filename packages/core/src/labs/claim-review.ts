@@ -526,9 +526,6 @@ function cleanNotes(notes: string | undefined): string | null {
  * 9. audit rows (`lab_claim.approve`, `organisation.claim`, `membership.create`) and the outbox
  *    event `lab_claim.approved`, ids and states only: no notes, no name, no address.
  *
- * "MFA enrolment forced" needs nothing here: `LAB_CHECKER` is an MFA-required role, so the next
- * sign-in of the claimant is a partial session until MFA is enrolled and verified, and an actor
- * built from the new membership without MFA is `401 STEP_UP_REQUIRED` (`buildCurrentActor`).
  *
  * Afterwards the organisation is `CLAIMED` and its sites are as they were (not bookable): KYC,
  * bank, pricing and the listing change are later tasks. The claimant is not told (OQ-207).

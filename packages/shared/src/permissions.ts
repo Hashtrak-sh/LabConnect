@@ -22,35 +22,26 @@ export type RoleCode = (typeof ROLE_CODES)[number];
 
 export type OrgType = 'CUSTOMER' | 'LAB' | 'PLATFORM';
 
-/** The MFA column of §1. `OPTIONAL_RECOMMENDED` is "Optional (recommended)". */
-export type MfaPolicy = 'REQUIRED' | 'OPTIONAL_RECOMMENDED' | 'OPTIONAL';
-
 export interface RoleDefinition {
   readonly orgType: OrgType;
   /** The short name used in the matrix and the transition table, e.g. `C-Admin`. */
   readonly abbreviation: string;
-  readonly mfa: MfaPolicy;
 }
 
 export const ROLES: Readonly<Record<RoleCode, RoleDefinition>> = {
-  CUSTOMER_ADMIN: { orgType: 'CUSTOMER', abbreviation: 'C-Admin', mfa: 'OPTIONAL_RECOMMENDED' },
-  CUSTOMER_REQUESTER: { orgType: 'CUSTOMER', abbreviation: 'C-Req', mfa: 'OPTIONAL' },
-  CUSTOMER_FINANCE: { orgType: 'CUSTOMER', abbreviation: 'C-Fin', mfa: 'REQUIRED' },
-  LAB_MAKER: { orgType: 'LAB', abbreviation: 'L-Maker', mfa: 'OPTIONAL' },
-  LAB_CHECKER: { orgType: 'LAB', abbreviation: 'L-Checker', mfa: 'REQUIRED' },
-  PLATFORM_OPS: { orgType: 'PLATFORM', abbreviation: 'P-Ops', mfa: 'REQUIRED' },
-  PLATFORM_DATA_STEWARD: { orgType: 'PLATFORM', abbreviation: 'P-Data', mfa: 'REQUIRED' },
-  PLATFORM_FINANCE: { orgType: 'PLATFORM', abbreviation: 'P-Fin', mfa: 'REQUIRED' },
-  PLATFORM_ADMIN: { orgType: 'PLATFORM', abbreviation: 'P-Admin', mfa: 'REQUIRED' },
+  CUSTOMER_ADMIN: { orgType: 'CUSTOMER', abbreviation: 'C-Admin' },
+  CUSTOMER_REQUESTER: { orgType: 'CUSTOMER', abbreviation: 'C-Req' },
+  CUSTOMER_FINANCE: { orgType: 'CUSTOMER', abbreviation: 'C-Fin' },
+  LAB_MAKER: { orgType: 'LAB', abbreviation: 'L-Maker' },
+  LAB_CHECKER: { orgType: 'LAB', abbreviation: 'L-Checker' },
+  PLATFORM_OPS: { orgType: 'PLATFORM', abbreviation: 'P-Ops' },
+  PLATFORM_DATA_STEWARD: { orgType: 'PLATFORM', abbreviation: 'P-Data' },
+  PLATFORM_FINANCE: { orgType: 'PLATFORM', abbreviation: 'P-Fin' },
+  PLATFORM_ADMIN: { orgType: 'PLATFORM', abbreviation: 'P-Admin' },
 };
 
 export function isRoleCode(value: unknown): value is RoleCode {
   return typeof value === 'string' && (ROLE_CODES as readonly string[]).includes(value);
-}
-
-/** True when the role cannot be used without an enrolled MFA factor (§1, `MFA_ENROLMENT_REQUIRED`). */
-export function roleRequiresMfa(role: RoleCode): boolean {
-  return ROLES[role].mfa === 'REQUIRED';
 }
 
 export interface PermissionDefinition {
@@ -58,8 +49,6 @@ export interface PermissionDefinition {
   readonly capability: string;
   /** Also available without a session ("also anonymous"). */
   readonly anonymous?: true;
-  /** Needs a fresh step-up MFA (the row is marked "(MFA)"). */
-  readonly stepUpMfa?: true;
 }
 
 /** One permission code per row of the matrix in §2. `booking.decide` is the example §3 uses. */
@@ -80,10 +69,7 @@ export const PERMISSIONS = {
   'hold.decide': { capability: 'Decide on hold (proceed/replace/cancel)' },
   'testing.start': { capability: 'Start testing, update ETA' },
   'report.submit': { capability: 'Upload / bind / submit report' },
-  'report.publish': {
-    capability: 'Approve & publish / return report (MFA)',
-    stepUpMfa: true,
-  },
+  'report.publish': { capability: 'Approve & publish / return report' },
   'label_reprint.approve': { capability: 'Approve label reprint' },
   'report.download': { capability: 'Download report' },
   'share_link.manage': { capability: 'Create / revoke share link' },
@@ -141,8 +127,7 @@ export const PERMISSION_CONDITIONS = {
   },
   NOT_ON_OWN_MAKER_ITEM: {
     note: 6,
-    description:
-      'Never on items where the same user was the Maker. Needs step-up MFA for report publication.',
+    description: 'Never on items where the same user was the Maker.',
   },
   METADATA_ONLY_UNLESS_BREAK_GLASS: {
     note: 7,

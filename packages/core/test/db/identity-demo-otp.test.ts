@@ -5,7 +5,6 @@ import {
   consumeLoginOtp,
   type IdentityDeps,
   IDENTITY_POLICY,
-  isPlatformStaff,
   type OtpConsumeOutcome,
   parseDemoOtpSettings,
   requestLoginOtp,
@@ -14,7 +13,7 @@ import {
   type StartLabClaimResult,
   verifyLabClaimOtp,
 } from '../../src/index.js';
-import { createCustomer, createPlatformTeam, createUser, META } from './identity-support.js';
+import { createCustomer, createUser, META } from './identity-support.js';
 import { CLAIM_META, type Claimant, useClaimWorld } from './labs-claims-support.js';
 
 // Demo one-time codes (UAT only): the fixed code of demo destinations, and everything that must
@@ -294,31 +293,11 @@ describe('demo one-time codes', () => {
       (await w.db().query<{ email: string }>('SELECT email FROM app_user WHERE id = $1', [userId]))
         .rows[0]?.email ?? '';
 
-    it('gives a demo Checker only a partial session, without a refresh token', async () => {
-      const lab = await w.lab({ onboarded: true, checkers: 1, makers: 1 });
-      const email = await emailOf(lab.checkers[0] ?? '');
-      expect(email.endsWith(`@${DEMO_DOMAIN}`)).toBe(true);
-      const outcome = await signIn(email);
-      expect(outcome).toMatchObject({ ok: true, mfaRequired: true, mfaEnrolled: false });
-      if (outcome.ok) expect(outcome.issued.refreshToken).toBeNull();
-    });
-
-    it('gives every demo platform role, and the demo customer finance user, a partial session', async () => {
-      const team = await w.owner((tx) => createPlatformTeam(tx));
-      const customer = await w.owner((tx) => createCustomer(tx));
-      for (const id of [team.ops, team.steward, team.finance, team.admin, customer.finance ?? '']) {
-        const email = await emailOf(id);
-        expect(email.endsWith(`@${DEMO_DOMAIN}`)).toBe(true);
-        expect(await signIn(email), email).toMatchObject({ ok: true, mfaRequired: true });
-      }
-      expect(await w.asSystem((tx) => isPlatformStaff(tx, team.ops))).toBe(true);
-    });
-
     it('lets a demo Maker and a demo customer admin in without it, as the roles say', async () => {
       const lab = await w.lab({ onboarded: true, checkers: 1, makers: 1 });
       const customer = await w.owner((tx) => createCustomer(tx));
       for (const id of [lab.makers[0] ?? '', customer.admin]) {
-        expect(await signIn(await emailOf(id))).toMatchObject({ ok: true, mfaRequired: false });
+        expect(await signIn(await emailOf(id))).toMatchObject({ ok: true });
       }
     });
   });

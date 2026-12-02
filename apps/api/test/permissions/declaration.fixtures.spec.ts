@@ -31,9 +31,6 @@ const PLATFORM_FOUR = [
 /** What the (fake) contract says about the fixture routes. */
 const CONTRACT: Record<string, Partial<ContractInfo>> = {
   'GET /v1/fx-good/open': { security: 'none' },
-  'POST /v1/fx-good/publish': { stepUp: true },
-  'POST /v1/fx-bad/no-step-up': { stepUp: true },
-  'POST /v1/fx-bad/step-up-unenforced': { stepUp: true },
   'GET /v1/fx-bad/admin-mismatch': {
     xRoles: ['PLATFORM_FINANCE'],
     operationKey: 'GET /admin/mismatch',
@@ -51,7 +48,6 @@ const CONTRACT: Record<string, Partial<ContractInfo>> = {
 const contractInfoOf: ContractInfoOf = (route) => ({
   operationId: route.key,
   security: 'bearer',
-  stepUp: false,
   xRoles: undefined,
   operationKey: route.key,
   ...CONTRACT[route.key],
@@ -90,7 +86,6 @@ describe('declaration rules over fixture routes', () => {
     });
     expect(bad.find((r) => r.handler === 'forgotten')?.category).toBe('undeclared');
     const publish = good.find((r) => r.handler === 'publish');
-    expect(publish?.stepUp).toEqual({ maxAgeSeconds: undefined });
     expect(publish?.requirement).toEqual({ mode: 'ALL', codes: ['report.publish'] });
     console.info(`Fixture routes: ${summariseRoutes([...good, ...bad])}`);
   });
@@ -125,8 +120,6 @@ describe('declaration rules over fixture routes', () => {
         'B GET /v1/fx-bad/forgotten',
         'B POST /v1/fx-bad/unenforced',
         'B GET /v1/fx-bad/wrong-order',
-        'D POST /v1/fx-bad/no-step-up',
-        'D POST /v1/fx-bad/step-up-unenforced',
         'C GET /v1/fx-bad/admin-mismatch',
         'C GET /v1/fx-bad/admin-open',
         'C GET /v1/fx-bad/admin-known-resolved',

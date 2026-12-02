@@ -82,7 +82,7 @@ describe('permission matrix of the real app', () => {
     const matrixRoutes = routes.filter(isMatrixRoute);
     if (matrixRoutes.length === 0) return; // nothing declares permissions yet
     const world: World = await buildWorld(t);
-    const clients = clientFactory(t, { withMfa: true });
+    const clients = clientFactory(t);
     const run = await runMatrix({ routes, clientOf: (role) => clients(world.byRole(role)) });
     expect(formatFindings(run.findings)).toEqual([]);
   });

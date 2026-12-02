@@ -9,11 +9,9 @@ import {
 } from './actor.js';
 import { IdentityError } from './errors.js';
 
-const MFA_AT = new Date('2026-11-25T10:00:00Z');
-const session = (mfaVerifiedAt: Date | null = MFA_AT): ActorSession => ({
+const session = (): ActorSession => ({
   userId: 'user-1',
   sessionId: 'sid-1',
-  mfaVerifiedAt,
 });
 const membership = (role: RoleCode, extra: Partial<ActorMembership> = {}): ActorMembership => ({
   id: 'membership-1',
@@ -63,7 +61,6 @@ describe('buildCurrentActor', () => {
       sessionId: 'sid-1',
       membershipId: 'membership-1',
       orgId: 'org-1',
-      mfaVerifiedAt: MFA_AT,
     });
     expect(Object.isFrozen(actor)).toBe(true);
     expect(Object.isFrozen(actor.roles)).toBe(true);
@@ -120,39 +117,11 @@ describe('buildCurrentActor', () => {
     expect(mixed.roles).toEqual(['CUSTOMER_ADMIN']);
     expect(mixed.permissions.has('platform_config.manage')).toBe(false);
   });
-
-  describe('MFA-required roles (the AuthGuard full-session rule is not the only line)', () => {
-    const required = ROLE_CODES.filter((role) => ROLES[role].mfa === 'REQUIRED');
-    const notRequired = ROLE_CODES.filter((role) => ROLES[role].mfa !== 'REQUIRED');
-
-    it.each(required)('refuses %s with STEP_UP_REQUIRED when MFA never completed', (role) => {
-      expect(codeOf(() => buildCurrentActor(session(null), membership(role)))).toBe(
-        'STEP_UP_REQUIRED',
-      );
-    });
-
-    it.each(required)('lets %s through once MFA completed', (role) => {
-      expect(codeOf(() => buildCurrentActor(session(MFA_AT), membership(role)))).toBeUndefined();
-    });
-
-    it.each(notRequired)('lets %s through without MFA', (role) => {
-      expect(codeOf(() => buildCurrentActor(session(null), membership(role)))).toBeUndefined();
-    });
-
-    it('says why, so a client can tell it from a stale step-up', () => {
-      try {
-        buildCurrentActor(session(null), membership('LAB_CHECKER'));
-        expect.fail('expected a refusal');
-      } catch (error) {
-        expect((error as IdentityError).meta).toEqual({ reason: 'MFA_REQUIRED_FOR_ROLE' });
-      }
-    });
-  });
 });
 
 describe('a user with no membership', () => {
   it('is an actor with no organisation, no roles and no permissions', () => {
-    const actor = actorWithoutMembership(session(null));
+    const actor = actorWithoutMembership(session());
     expect(actor).toMatchObject({
       userId: 'user-1',
       membershipId: null,

@@ -180,14 +180,12 @@ describe('POST /v1/auth/otp/verify', () => {
     const response = await verify(email, code ?? '');
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({
-      mfaRequired: false,
       tokenType: 'Bearer',
       expiresIn: 600,
     });
     expect(Object.keys(response.body as object).sort()).toEqual([
       'accessToken',
       'expiresIn',
-      'mfaRequired',
       'tokenType',
     ]);
     expect(response.headers['cache-control']).toBe('no-store');
@@ -335,33 +333,13 @@ describe('POST /v1/auth/otp/verify', () => {
     await t.db().query("UPDATE app_user SET status = 'ACTIVE' WHERE email = $1", [email]);
   });
 
-  it('returns the mfaRequired challenge for a user whose role needs MFA, with no refresh cookie', async () => {
-    const { customer } = await known();
-    const signedIn = await t.signIn(customer.finance.email);
-    expect(signedIn.response.status).toBe(200);
-    expect(signedIn.response.body).toMatchObject({
-      mfaRequired: true,
-      mfaEnrolled: false,
-      tokenType: 'Bearer',
-      expiresIn: 600,
-    });
-    expect(refreshCookie(signedIn.response)).toBeNull();
-    expect(signedIn.response.headers['set-cookie']).toBeUndefined();
-    const claims = jwtPayload(signedIn.accessToken);
-    expect(claims).toMatchObject({ pre_mfa: true, amr: ['otp'] });
-    expect(claims.sub).toBe(customer.finance.id);
-  });
-
-  it('also gives the challenge to every platform role', async () => {
-    const { platform } = await known();
-    const signedIn = await t.signIn(platform.ops.email);
-    expect(signedIn.response.body).toMatchObject({ mfaRequired: true });
-  });
-
-  it('gives a full session to a customer admin, whose MFA is optional', async () => {
-    const { individual } = await known();
-    const signedIn = await t.signIn(individual.admin.email);
-    expect(signedIn.response.body).toMatchObject({ mfaRequired: false });
-    expect(refreshCookie(signedIn.response)).not.toBeNull();
+  it('gives every role a session from the emailed code alone', async () => {
+    const { individual, customer, platform } = await known();
+    for (const person of [individual.admin, customer.finance, platform.ops]) {
+      const signedIn = await t.signIn(person.email);
+      expect(signedIn.response.status).toBe(200);
+      expect(refreshCookie(signedIn.response)).not.toBeNull();
+      expect((await t.api.get('/v1/me', { token: signedIn.accessToken })).status).toBe(200);
+    }
   });
 });

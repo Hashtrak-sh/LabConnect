@@ -21,7 +21,7 @@ describe('error codes', () => {
   it('equal the catalogue in ERROR_HANDLING.md §2 (codes, order and HTTP status)', () => {
     const documented = documentedCatalogue();
     expect(ERROR_CODE_LIST.map((code) => [code, ERROR_CODES[code].status])).toEqual(documented);
-    expect(documented).toHaveLength(32);
+    expect(documented).toHaveLength(30);
   });
 
   it('equal the OpenAPI ErrorCode enum', () => {

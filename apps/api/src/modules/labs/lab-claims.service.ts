@@ -96,7 +96,6 @@ export class LabClaimsService {
       audit: this.audit,
       outbox: this.outbox,
       hasher: this.runtime.hasher,
-      cipher: this.runtime.cipher,
       demoOtp: this.runtime.demoOtp,
     };
   }

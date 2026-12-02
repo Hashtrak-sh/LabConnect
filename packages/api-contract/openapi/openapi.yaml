@@ -28,7 +28,7 @@ servers:
 tags:
   # §1
   - name: Auth
-    description: Email OTP sign-in, MFA, session refresh and sign-out.
+    description: Email OTP sign-in, session refresh and sign-out.
   - name: Me
     description: The current user, organisation switching and notifications.
   # §2
@@ -104,12 +104,6 @@ paths:
     $ref: './paths/auth.yaml#/otp-request'
   /auth/otp/verify:
     $ref: './paths/auth.yaml#/otp-verify'
-  /auth/mfa/verify:
-    $ref: './paths/auth.yaml#/mfa-verify'
-  /auth/mfa/enrol:
-    $ref: './paths/auth.yaml#/mfa-enrol'
-  /auth/mfa/enrol/confirm:
-    $ref: './paths/auth.yaml#/mfa-enrol-confirm'
   /auth/refresh:
     $ref: './paths/auth.yaml#/refresh'
   /auth/logout:
@@ -482,8 +476,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >-
-        Access JWT (EdDSA, 10 minutes; claims `sub`, `sid`, `amr`, `mfa_at`). A partial session
-        (MFA still pending) is accepted only by `/auth/mfa/*` and `/auth/logout`.
+        Access JWT (EdDSA, 10 minutes; claims `sub`, `sid`, `amr`).
     refreshCookie:
       type: apiKey
       in: cookie
@@ -732,18 +725,8 @@ components:
       $ref: './components/schemas/auth.yaml#/OtpRequest'
     OtpVerifyRequest:
       $ref: './components/schemas/auth.yaml#/OtpVerifyRequest'
-    MfaCodeRequest:
-      $ref: './components/schemas/auth.yaml#/MfaCodeRequest'
     Session:
       $ref: './components/schemas/auth.yaml#/Session'
-    MfaChallenge:
-      $ref: './components/schemas/auth.yaml#/MfaChallenge'
-    OtpVerifyResult:
-      $ref: './components/schemas/auth.yaml#/OtpVerifyResult'
-    MfaEnrolment:
-      $ref: './components/schemas/auth.yaml#/MfaEnrolment'
-    MfaRecoveryCodes:
-      $ref: './components/schemas/auth.yaml#/MfaRecoveryCodes'
     # §1 Me: components/schemas/me.yaml
     UserProfile:
       $ref: './components/schemas/me.yaml#/UserProfile'

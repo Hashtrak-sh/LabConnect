@@ -277,33 +277,16 @@ const nextAddress = (): string => {
   return `10.${String((address >> 16) & 255)}.${String((address >> 8) & 255)}.${String(address & 255)}`;
 };
 
-/**
- * Real sign-in (OTP, then TOTP for a role that requires MFA), once per user, repeated only when
- * the token is old. Roles that do not require MFA enrol it too when `withMfa` is set, so their
- * session also passes a step-up (the permission matrix uses that).
- */
-export function clientFactory(
-  t: IdentityApp,
-  options: { withMfa?: boolean } = {},
-): (user: TenantUser, membershipId?: string) => Client {
-  const sessions = new Map<string, { token: string; at: number; secret?: string }>();
+/** Real sign-in (OTP), once per user, repeated only when the token is old. */
+export function clientFactory(t: IdentityApp): (user: TenantUser, membershipId?: string) => Client {
+  const sessions = new Map<string, { token: string; at: number }>();
 
   const token = async (user: TenantUser): Promise<string> => {
     const seen = sessions.get(user.id);
     const now = t.clock.now().getTime();
     if (seen && now - seen.at < REUSE_SECONDS * 1000) return seen.token;
-    const needsMfa = options.withMfa === true || ROLES[user.role].mfa === 'REQUIRED';
-    const signedIn = needsMfa
-      ? await t.signInWithMfa(user.email, seen?.secret)
-      : await t.signIn(user.email);
-    sessions.set(user.id, {
-      token: signedIn.accessToken,
-      at: t.clock.now().getTime(),
-      ...('secret' in signedIn &&
-        typeof signedIn.secret === 'string' && {
-          secret: signedIn.secret,
-        }),
-    });
+    const signedIn = await t.signIn(user.email);
+    sessions.set(user.id, { token: signedIn.accessToken, at: t.clock.now().getTime() });
     return signedIn.accessToken;
   };
 

@@ -240,7 +240,7 @@ describe('lab claims: the letterhead operations', () => {
       expect(foreign.status).toBe(404);
       expect(strip(foreign.body)).toEqual(strip(unknown.body));
       const { platform } = await t.fixtures();
-      const ops = await t.signInWithMfa(platform.ops.email);
+      const ops = await t.signIn(platform.ops.email);
       expect((await uploadUrl(ops.accessToken, id)).status).toBe(404);
     });
 

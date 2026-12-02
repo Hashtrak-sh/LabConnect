@@ -1,6 +1,5 @@
 import { FakePaymentGateway, LocalHmacQrSigner, PaymentsRuntime } from '@labconnect/core';
 import { bookingInState, loadReference } from '@labconnect/database/test-utils';
-import { ROLES } from '@labconnect/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { QR_SIGNER } from '../../src/modules/booking/booking-engine.token.js';
 import { PAYMENTS_ENV } from '../../src/modules/payments/payments.module.js';
@@ -45,10 +44,7 @@ describe('payments and handover over HTTP', () => {
   const tokenOf = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    const session =
-      ROLES[user.role].mfa === 'REQUIRED'
-        ? await t.signInWithMfa(user.email)
-        : await t.signIn(user.email);
+    const session = await t.signIn(user.email);
     tokens.set(user.id, session.accessToken);
     return session.accessToken;
   };

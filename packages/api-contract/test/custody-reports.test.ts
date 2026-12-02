@@ -24,9 +24,6 @@ describe('custody and reports (API_CONTRACTS.md §7 and §8)', () => {
     (o.operation.tags ?? []).some((t) => moduleTags.has(t)),
   );
 
-  /** Operations that need a fresh step-up MFA (AUTHENTICATION_AND_AUTHORISATION.md §2). */
-  const stepUpOperations = ['POST /report-versions/{id}/publish'];
-
   /** Checker decisions on a Maker's record (CD-23, ROLES_AND_PERMISSIONS note 6). */
   const makerCheckerDecisions = [
     'POST /receipts/{id}/approve',
@@ -85,18 +82,6 @@ describe('custody and reports (API_CONTRACTS.md §7 and §8)', () => {
       }
     }
     expect(problems).toEqual([]);
-  });
-
-  it('declare STEP_UP_REQUIRED where a step-up is needed', () => {
-    for (const key of stepUpOperations) {
-      const op = operations.find((o) => o.key === key);
-      expect(op, key).toBeDefined();
-      const unauthorised = op?.operation.responses['401'];
-      expect(unauthorised, key).toBeDefined();
-      if (unauthorised) {
-        expect(backticked(describeResponse(doc, unauthorised)), key).toContain('STEP_UP_REQUIRED');
-      }
-    }
   });
 
   it('declare SELF_APPROVAL_FORBIDDEN on every Checker decision', () => {

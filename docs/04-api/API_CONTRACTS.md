@@ -6,9 +6,7 @@
 | Method | Path | Who | Purpose | FR |
 |---|---|---|---|---|
 | POST | `/auth/otp/request` | public | Request an email OTP (`{email, purpose}`). Always returns 202 (no account enumeration). | IAM-01 |
-| POST | `/auth/otp/verify` | public | Verify the OTP. Returns a session (or an `mfaRequired` challenge). | IAM-01 |
-| POST | `/auth/mfa/verify` | partial session | Complete MFA, or do a step-up (`{code}`) | IAM-03/04 |
-| POST | `/auth/mfa/enrol` · `/auth/mfa/enrol/confirm` | auth | TOTP enrolment, with recovery codes | IAM-03 |
+| POST | `/auth/otp/verify` | public | Verify the OTP. Returns a session. | IAM-01 |
 | POST | `/auth/refresh` | cookie | Rotate the refresh token | — |
 | POST | `/auth/logout` · `/auth/logout-all` | auth | Revoke the session(s) | IAM-07 |
 | GET | `/me` | auth | Profile, memberships, active membership, permissions | IAM-05 |

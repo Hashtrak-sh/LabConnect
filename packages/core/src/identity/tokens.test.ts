@@ -3,7 +3,6 @@ import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { FixedClock } from '../platform/clock.js';
 import { IdentityError } from './errors.js';
-import { assertStepUp } from './sessions.js';
 import { AccessTokens } from './tokens.js';
 
 function keyPair() {
@@ -36,15 +35,10 @@ describe('AccessTokens', () => {
   const keys = keyPair();
   const clock = new FixedClock(START);
   const tokens = new AccessTokens(config(keys.privateKeyPem), clock);
-  const input = { userId: randomUUID(), sessionId: randomUUID(), amr: ['otp'], partial: false };
+  const input = { userId: randomUUID(), sessionId: randomUUID(), amr: ['otp'] };
 
   it('signs an EdDSA token with the documented claims and verifies it', async () => {
-    const mfaAt = new Date('2026-11-25T09:58:00Z');
-    const { token, expiresIn } = await tokens.sign({
-      ...input,
-      amr: ['otp', 'totp'],
-      mfaAt,
-    });
+    const { token, expiresIn } = await tokens.sign(input);
     expect(expiresIn).toBe(600);
     const header = JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()) as {
       alg: string;
@@ -58,29 +52,19 @@ describe('AccessTokens', () => {
     expect(payload).toMatchObject({
       sub: input.userId,
       sid: input.sessionId,
-      amr: ['otp', 'totp'],
-      mfa_at: Math.floor(mfaAt.getTime() / 1000),
+      amr: ['otp'],
       iss: 'labconnect-api',
       aud: 'labconnect',
       iat: Math.floor(Date.parse(START) / 1000),
       exp: Math.floor(Date.parse(START) / 1000) + 600,
     });
-    expect(payload).not.toHaveProperty('pre_mfa');
     expect(await tokens.verify(token)).toEqual({
       userId: input.userId,
       sessionId: input.sessionId,
-      amr: ['otp', 'totp'],
-      mfaAt: Math.floor(mfaAt.getTime() / 1000),
-      partial: false,
+      amr: ['otp'],
       issuedAt: Math.floor(Date.parse(START) / 1000),
       expiresAt: Math.floor(Date.parse(START) / 1000) + 600,
     });
-  });
-
-  it('marks a partial session', async () => {
-    const { token } = await tokens.sign({ ...input, partial: true });
-    expect((await tokens.verify(token)).partial).toBe(true);
-    expect((await tokens.verify(token)).mfaAt).toBeNull();
   });
 
   it('refuses an expired token, and accepts it up to the last second', async () => {
@@ -193,55 +177,5 @@ describe('AccessTokens', () => {
           clock,
         ),
     ).toThrow(/Ed25519/);
-  });
-});
-
-describe('assertStepUp', () => {
-  const clock = new FixedClock(START);
-  const verifiedAgo = (seconds: number) => ({
-    mfaVerifiedAt: new Date(Date.parse(START) - seconds * 1000),
-  });
-  const stepUpCode = (session: { mfaVerifiedAt: Date | null }, max?: number) => {
-    try {
-      assertStepUp(session, clock, max);
-    } catch (error) {
-      return (error as IdentityError).code;
-    }
-    return 'OK';
-  };
-
-  it('passes within 5 minutes, including exactly 5', () => {
-    expect(stepUpCode(verifiedAgo(0))).toBe('OK');
-    expect(stepUpCode(verifiedAgo(299))).toBe('OK');
-    expect(stepUpCode(verifiedAgo(300))).toBe('OK');
-  });
-
-  it('asks for step-up after 5 minutes, and when MFA was never done', () => {
-    expect(stepUpCode(verifiedAgo(301))).toBe('STEP_UP_REQUIRED');
-    expect(stepUpCode({ mfaVerifiedAt: null })).toBe('STEP_UP_REQUIRED');
-  });
-
-  it('refuses a verification time in the future', () => {
-    expect(stepUpCode(verifiedAgo(-5))).toBe('STEP_UP_REQUIRED');
-  });
-
-  it('takes another maximum age, and reports it', () => {
-    expect(stepUpCode(verifiedAgo(60), 30)).toBe('STEP_UP_REQUIRED');
-    expect(stepUpCode(verifiedAgo(60), 120)).toBe('OK');
-    try {
-      assertStepUp({ mfaVerifiedAt: null }, clock, 120);
-    } catch (error) {
-      expect((error as IdentityError).meta).toEqual({ maxAgeSeconds: 120 });
-    }
-  });
-
-  it('moves with the clock', () => {
-    const moving = new FixedClock(START);
-    const session = { mfaVerifiedAt: new Date(START) };
-    assertStepUp(session, moving);
-    moving.advance(301_000);
-    expect(() => {
-      assertStepUp(session, moving);
-    }).toThrow(IdentityError);
   });
 });

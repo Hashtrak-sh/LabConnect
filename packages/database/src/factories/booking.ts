@@ -577,7 +577,6 @@ const publishReport: Step = async (walk) => {
     data: {
       status: 'RELEASED',
       checkerUserId: walk.checker,
-      checkerMfaAt: now,
       decidedAt: now,
       releasedAt: now,
       stampedFileId,

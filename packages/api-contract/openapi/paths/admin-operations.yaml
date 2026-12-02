@@ -393,7 +393,6 @@ break-glass-approve:
     description: >-
       A `PLATFORM_ADMIN` other than the requester approves a pending request (TENANT_ISOLATION §2
       rule 6). The grant is valid for 24 hours from approval (`expiresAt`, FILES_AND_REPORTS §5).
-      Needs a step-up MFA within the last 5 minutes (AUTHENTICATION §2: break-glass access).
       Audited. Roles: `PLATFORM_ADMIN`.
     x-roles:
       - PLATFORM_ADMIN
@@ -416,9 +415,6 @@ break-glass-approve:
               $ref: '../components/schemas/admin-operations.yaml#/AdminBreakGlassGrant'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): no MFA in the last 5
-          minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
@@ -559,8 +555,7 @@ break-glass-download-url:
     description: >-
       The requester of an approved, unexpired and unrevoked grant gets a 15-minute signed URL for
       the report version's file (FILES_AND_REPORTS §2 and §5). Every call is logged in
-      `report_access_log` as `BREAK_GLASS` against the grant, and audited. Needs a step-up MFA
-      within the last 5 minutes (AUTHENTICATION §2: break-glass access). Roles: `PLATFORM_OPS`
+      `report_access_log` as `BREAK_GLASS` against the grant, and audited. Roles: `PLATFORM_OPS`
       (the requester only).
     x-roles:
       - PLATFORM_OPS
@@ -580,9 +575,6 @@ break-glass-download-url:
               $ref: '../components/schemas/files.yaml#/FileDownloadUrl'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (`meta.maxAgeSeconds`): no MFA in the last 5
-          minutes.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the caller is not `PLATFORM_OPS`.'

@@ -17,7 +17,7 @@ import { IdentityService } from './identity.service.js';
  * It asks the database on every request, so a deactivated membership, a role that was revoked or
  * a suspended organisation takes effect at once, not when the 10-minute access token runs out
  * (`403 FORBIDDEN`). A user with no membership gets an actor with no organisation and no
- * permissions. A role that requires MFA with no MFA done in this session is `401 STEP_UP_REQUIRED`.
+ * permissions.
  */
 @Injectable()
 export class MembershipGuard implements CanActivate {

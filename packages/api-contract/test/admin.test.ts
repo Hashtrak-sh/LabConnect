@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backticked,
   bodySchemas,
-  describeResponse,
   listOperations,
   loadBundledDocument,
   prismaEnums,
@@ -21,17 +19,6 @@ describe('admin operations (/admin)', () => {
   const xRoles = (operation: object): unknown => (operation as { 'x-roles'?: unknown })['x-roles'];
   const descriptionOf = (operation: object): string =>
     (operation as { description?: string }).description ?? '';
-
-  /** The /admin operations that need a fresh MFA (AUTHENTICATION §2 step-up list). */
-  const stepUp = [
-    'POST /admin/break-glass/report-access/{id}/approve', // break-glass access
-    'POST /admin/break-glass/report-access/{id}/download-url', // break-glass access
-    'POST /admin/payouts/{id}/release', // payout release
-    'POST /admin/refunds/{id}/approve', // refund approval above the threshold
-    'POST /admin/users', // platform role changes (grant)
-    'PATCH /admin/users/{id}', // platform role changes (status)
-    'PUT /admin/users/{id}/platform-roles', // platform role changes
-  ];
 
   /**
    * Properties no /admin response may contain, at any depth: secrets, full numbers that are
@@ -96,19 +83,6 @@ describe('admin operations (/admin)', () => {
       .filter((o) => !o.path.startsWith('/admin/') && xRoles(o.operation) !== undefined)
       .map((o) => o.key);
     expect(elsewhere).toEqual([]);
-  });
-
-  it('declare STEP_UP_REQUIRED exactly on the step-up actions', () => {
-    const declaring = adminOperations
-      .filter(({ operation }) => {
-        const unauthorised = operation.responses['401'];
-        return (
-          unauthorised !== undefined &&
-          backticked(describeResponse(doc, unauthorised)).includes('STEP_UP_REQUIRED')
-        );
-      })
-      .map((o) => o.key);
-    expect([...declaring].sort()).toEqual([...stepUp].sort());
   });
 
   it('return no secret, full account number, PAN, OTP, token, object key or report file', () => {

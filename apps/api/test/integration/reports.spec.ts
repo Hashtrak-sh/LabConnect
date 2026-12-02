@@ -14,7 +14,6 @@ import {
 } from '@labconnect/core';
 import { withDbContext } from '@labconnect/database';
 import { bookingInState, loadReference } from '@labconnect/database/test-utils';
-import { ROLES } from '@labconnect/shared';
 import { PDFDocument } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BOOKING_ENGINE, QR_SIGNER } from '../../src/modules/booking/booking-engine.token.js';
@@ -94,20 +93,12 @@ describe('reports over HTTP', () => {
   });
   let w: World;
   const tokens = new Map<string, string>();
-  const secrets = new Map<string, string>();
   let seq = 0;
   let reportSeq = 0;
 
   const tokenOf = async (user: TenantUser): Promise<string> => {
     const known = tokens.get(user.id);
     if (known !== undefined) return known;
-    if (ROLES[user.role].mfa === 'REQUIRED') {
-      // An enrolled user signs in again with the same authenticator secret.
-      const session = await t.signInWithMfa(user.email, secrets.get(user.id));
-      secrets.set(user.id, session.secret);
-      tokens.set(user.id, session.accessToken);
-      return session.accessToken;
-    }
     const session = await t.signIn(user.email);
     tokens.set(user.id, session.accessToken);
     return session.accessToken;
@@ -339,13 +330,6 @@ describe('reports over HTTP', () => {
     expect(published.status).toBe(200);
     expect(published.body).toMatchObject({ status: 'RELEASED', checkerUserId: checker().id });
     expect(await statusOf(booking.id)).toBe('REPORT_RELEASED');
-    const released = await t
-      .db()
-      .query<{ checker_mfa_at: Date | null }>(
-        'SELECT checker_mfa_at FROM report_version WHERE id = $1',
-        [v1.id],
-      );
-    expect(released.rows[0]?.checker_mfa_at).not.toBeNull();
 
     const customerView = await t.api.get(`/v1/bookings/${booking.id}/report`, {
       token: await tokenOf(admin()),
@@ -556,18 +540,6 @@ describe('reports over HTTP', () => {
     await runner.runOnce(100);
     expect(failures.filter((f) => f.startsWith(v1.id))).toHaveLength(1);
     expect((await versionOf(checker(), booking.id, v1.id)).stampedSha256).toBeNull();
-  });
-
-  it('asks for a fresh MFA to publish (STEP_UP_REQUIRED after 5 minutes)', async () => {
-    const booking = await underTest();
-    const v1 = (await draft(booking)).body as VersionBody;
-    await act(maker(), v1, 'submit');
-    await stamp();
-    const ready = await versionOf(checker(), booking.id, v1.id);
-    t.clock.advance(6 * 60 * 1000);
-    const stale = await act(checker(), ready, 'publish');
-    expect(stale.status).toBe(401);
-    expect((stale.body as Problem).code).toBe('STEP_UP_REQUIRED');
   });
 
   it('verifies a released report publicly, and completes the booking 72 hours later (T-23)', async () => {

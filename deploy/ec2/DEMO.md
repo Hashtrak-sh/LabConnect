@@ -64,7 +64,7 @@ The compose file now passes `DEMO_OTP_CODE` and `DEMO_OTP_EMAIL_DOMAIN` to the *
 supports (`APP_ENV=uat` allows them; the API refuses them in production). `make-env.sh` asks for a six-digit code
 (`DEMO_OTP_CODE` in the environment; empty means no demo code and the line is left out of `.env`: the API refuses a
 variable that is present but empty). With a code, the sign-in and lab-claim codes of the demo accounts
-(`…@demo.labconnect.test`) are that code and are not mailed; the authenticator step still applies. Check the API log
+(`…@demo.labconnect.test`) are that code and are not mailed. Check the API log
 for the start-up warning "Demo one-time codes are ENABLED".
 
 ## What changed in the first setup
@@ -111,19 +111,16 @@ option has `SITE_ADDRESS=:80`, which is no longer supported: set `SITE_ADDRESS` 
 
 ## The demonstration
 
-Sign in with the published demo accounts and your code. **Every demo account whose role needs an authenticator is owned by
-the first person who enrols one for it**, and the demo code lets anyone past the gate try. Before anyone else can reach
-the site, enrol (and keep the recovery codes of) each one you will use, at least Platform Ops `ops.demo@…`; the others are
-Platform Admin `admin.demo@…`, Data Steward `steward.demo@…`, Platform Finance `finance.demo@…`, every lab Checker
-(`checker1.0001@…`, `checker2.0001@…`, `checker1.0002@…`, `checker1.0003@…`) and the customer Finance users
-(`customer.finance.demo2@…`, `customer.finance.demo3@…`), all at `demo.labconnect.test`. A reset makes them fresh again.
+Sign in with the published demo accounts and your code. **The demo code is the only thing between a person who is past the
+gate and any demo account, Platform Ops and Platform Admin included**: there is no second step at sign-in. Give the gate
+password only to people who may act as any of them, and keep the gate on.
 With the gate on, Mailpit has no password of its own: everyone you give the gate password to can read every sign-in code.
 
 1. Without signing in: search for a test with the typeahead (`TDS`), results with the map, filters, a lab page with prices and slots.
 2. Sign in as a demo customer (`customer.admin.demo1@demo.labconnect.test`) with the code; sign up a new organisation.
 3. The lab owner `lab.owner.demo1@demo.labconnect.test` claims the unclaimed demo lab by certificate number
-   `DEMO-TC-0005-1` with the code; Platform Ops `ops.demo@demo.labconnect.test` enrols an authenticator, signs in again,
-   opens the claim requests and approves; the lab owner signs in again, enrols, and sees the lab.
+   `DEMO-TC-0005-1` with the code; Platform Ops `ops.demo@demo.labconnect.test` signs in,
+   opens the claim requests and approves; the lab owner signs in again and sees the lab.
 
 ## Checking it works
 
@@ -147,7 +144,7 @@ session refreshes sign the user out** (a known weakness being fixed elsewhere), 
 browser on one session, at once. One safe run makes **one** sign-in.
 
 **Rehearsal mode** (`--rehearsal`) runs the safe checks, then plays the whole story with the end-to-end walk
-`apps/web/test/e2e-walk.mjs` (claim a lab by certificate number, Platform Ops enrols with a computed authenticator code,
+`apps/web/test/e2e-walk.mjs` (claim a lab by certificate number, Platform Ops signs in,
 approval). It **uses up demo data**: afterwards Platform Ops is enrolled with a secret nobody holds and labs are claimed, so
 **`./reset-demo.sh --yes-destroy-the-database` must run afterwards**, before the real demonstration; the check says so,
 loudly, at the start and at the end. `WALK_SCRIPT=<path>` points at another copy of the walk.
@@ -255,8 +252,6 @@ check passed.
 - **A visitor who uses the bare IP** or another name gets a TLS failure on 443 (no certificate for it; and 443 is closed to
   them by the security group anyway) and a redirect to the real domain on 80; the app never sees that `Host`. A forged
   `X-Forwarded-For` or `-Host` is replaced by the proxy.
-- **Clock.** Authenticator codes are time based (30-second steps, one step either side). Keep the server on NTP (Ubuntu does
-  by default; `chronyc tracking`/`timedatectl`). A drift of more than a minute makes every code fail.
 - **Outbound internet at build time** is needed (npm registry, base images, the Prisma engine and the RDS certificate bundle
   downloaded by the Dockerfile). If the network blocks it the build fails at that step; build elsewhere and
   `docker save`/`docker load` the three images.
@@ -270,7 +265,7 @@ starting the containers, not by rebooting a host.
 
 ## What is different from the real AWS design, and what must never be copied to production
 
-- **Mailpit** instead of SES, no KMS (the three QR key ARNs are placeholders; the authenticator and payment keys are plain
+- **Mailpit** instead of SES, no KMS (the three QR key ARNs are placeholders; the payment keys are plain
   secrets in `.env`, and QR codes are signed with a local key, OQ-274), **ElasticMQ** instead of SQS, **Garage** instead of S3
   (no SSE-KMS), no OpenSearch (search runs on PostgreSQL), no GuardDuty.
 - **Uploaded files are not checked for malware**: the scanner is the fake one, allowed by `APP_ENV=uat` and refused with

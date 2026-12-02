@@ -238,7 +238,7 @@ report-version-return:
       amendment is returned without a booking transition. Maker ≠ Checker: the caller must not be
       the version's Maker (CD-23, also a database CHECK). Comments are required. Effects: the
       version is RETURNED and stays so; its history is kept, and the Maker continues with a new
-      DRAFT version. No step-up is needed (AUTHENTICATION §2 lists publication only). Who:
+      DRAFT version. Who:
       `LAB_CHECKER` of the booking's site (`report.publish`).
     parameters:
       - name: id
@@ -312,10 +312,9 @@ report-version-publish:
       `PublishReport` (REPORT_IN_REVIEW → REPORT_RELEASED) for a version that is not an
       amendment; an amendment is released without a booking transition, the booking state does
       not change, and the dispute window is not reopened (OQ-14 default). Guards: Maker ≠ Checker
-      (the caller must not be the version's Maker, CD-23, also a database CHECK); step-up MFA
-      within the last 5 minutes (`POST /auth/mfa/verify`); the stamp job has finished
+      (the caller must not be the version's Maker, CD-23, also a database CHECK); the stamp job has finished
       (`stampedSha256` is set). Effects, in one synchronous transaction: the version is RELEASED
-      with the Checker and the step-up time; a previously released version becomes SUPERSEDED and
+      with the signatory; a previously released version becomes SUPERSEDED and
       verifies as "Superseded by vN" (BR-065); for T-21 the booking is REPORT_RELEASED and the
       72-hour dispute window starts (timer `DISPUTE_WINDOW_END`); the customer is notified. From
       then on the version is immutable and its verification code resolves publicly. Who:
@@ -345,9 +344,6 @@ report-version-publish:
               $ref: '../components/schemas/reports.yaml#/ReportVersion'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `STEP_UP_REQUIRED`: no MFA in the last 5 minutes (`meta.maxAgeSeconds`).
-          `UNAUTHENTICATED`.
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-

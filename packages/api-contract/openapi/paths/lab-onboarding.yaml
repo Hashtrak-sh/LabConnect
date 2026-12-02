@@ -503,8 +503,7 @@ bank-accounts:
       - Lab onboarding
     summary: Add bank details
     description: >-
-      Adds a bank account for the organisation or one of the caller's sites. Needs a step-up MFA
-      within the last 5 minutes (AUTHENTICATION §2; `POST /auth/mfa/verify`). The account number
+      Adds a bank account for the organisation or one of the caller's sites. The account number
       is write-only: it is stored envelope-encrypted and the response carries only its last four
       digits. Bank details are never edited: a change is a new account, `SUBMITTED` for
       verification by `PLATFORM_FINANCE`.
@@ -534,9 +533,6 @@ bank-accounts:
         $ref: '../components/responses.yaml#/BadRequest'
       '401':
         $ref: '../components/responses.yaml#/Unauthenticated'
-        description: >-
-          `UNAUTHENTICATED`, or `STEP_UP_REQUIRED` (no MFA in the last 5 minutes;
-          `meta.maxAgeSeconds`).
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
@@ -615,8 +611,7 @@ user:
       Sets the member's one lab role (RR-2: logged, not retroactive to pending items), the
       complete set of their site assignments, or their membership status. The caller can add or
       remove only sites they are assigned to themselves, and cannot change their own membership.
-      A role change or deactivation revokes the member's sessions (AUTHENTICATION §4); a new
-      `LAB_CHECKER` must enrol in MFA. Bookability is recalculated (BR-001).
+      A role change or deactivation revokes the member's sessions (AUTHENTICATION §4). Bookability is recalculated (BR-001).
     parameters:
       - name: id
         in: path

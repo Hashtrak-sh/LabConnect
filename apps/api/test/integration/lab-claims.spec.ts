@@ -176,7 +176,7 @@ describe('lab claims: POST /v1/lab/claims and POST /v1/lab/claims/{id}/verify-ot
     it('answers 403 FORBIDDEN to platform staff (RR-5) before it looks anything up', async () => {
       const { platform } = await known();
       const claimable = await lab();
-      const ops = await t.signInWithMfa(platform.ops.email);
+      const ops = await t.signIn(platform.ops.email);
       const response = await start(ops.accessToken, { certificateNo: claimable.certificateNo });
       expect(response.status).toBe(403);
       expect(response.body).toMatchObject({ code: 'FORBIDDEN' });

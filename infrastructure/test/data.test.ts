@@ -193,11 +193,7 @@ describe('secrets and keys', () => {
   });
 
   it('generates the 32-byte keys as 64 hexadecimal characters', () => {
-    for (const name of [
-      'auth-hash-secret',
-      'auth-encryption-key',
-      'payment-payload-encryption-key',
-    ]) {
+    for (const name of ['auth-hash-secret', 'payment-payload-encryption-key']) {
       templates.data.hasResourceProperties('AWS::SecretsManager::Secret', {
         Name: `labconnect/uat/${name}`,
         GenerateSecretString: Match.objectLike({

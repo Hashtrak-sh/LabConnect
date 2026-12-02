@@ -38,23 +38,6 @@ export function generateDigits(length: number = IDENTITY_POLICY.otpLength): stri
   return String(randomInt(0, 10 ** length)).padStart(length, '0');
 }
 
-const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-/** A recovery code like `K7QX2-M9FDA`: 10 characters from a 32 letter alphabet (50 bits). */
-export function generateRecoveryCode(): string {
-  let code = '';
-  for (let i = 0; i < 10; i++) {
-    code += RECOVERY_ALPHABET.charAt(randomInt(0, RECOVERY_ALPHABET.length));
-    if (i === 4) code += '-';
-  }
-  return code;
-}
-
-/** Recovery codes are compared without case, dashes or spaces. */
-export function normaliseRecoveryCode(code: string): string {
-  return code.replaceAll(/[\s-]/g, '').toUpperCase();
-}
-
 /**
  * Keyed hashes of the things the database must not hold in clear: the OTP destination, the
  * OTP and the recovery codes (SCHEMA_SPECIFICATION.md 2.7: "HMAC ... never in plaintext").
@@ -100,10 +83,5 @@ export class IdentityHasher {
 
   otpCode(challengeId: string, code: string): Bytes {
     return this.mac('otp-code', challengeId, code);
-  }
-
-  /** `mfa_recovery_code.code_hash`. */
-  recoveryCode(userId: string, code: string): Bytes {
-    return this.mac('recovery-code', userId, normaliseRecoveryCode(code));
   }
 }

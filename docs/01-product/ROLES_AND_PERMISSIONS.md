@@ -4,17 +4,17 @@
 
 ## 1. Roles
 
-| Code | Org type | Description | MFA |
-|---|---|---|---|
-| `CUSTOMER_ADMIN` | Customer | Manages the org profile, users, sites and settings. Can book and pay. | Optional (recommended) |
-| `CUSTOMER_REQUESTER` | Customer | Searches, creates and tracks bookings, views own bookings' reports | Optional |
-| `CUSTOMER_FINANCE` | Customer | Pays, sees invoices, receipts, refunds and all org reports | **Required** |
-| `LAB_MAKER` | Lab | Records receipts, starts testing, uploads and binds reports, drafts amendments, prints labels | Optional |
-| `LAB_CHECKER` | Lab | Decides on bookings, approves receipts and reports, manages lab configuration and users | **Required** |
-| `PLATFORM_OPS` | Platform | Operations board, disputes, claims, KYC review, overrides as defined below | **Required** |
-| `PLATFORM_DATA_STEWARD` | Platform | Prepares master-data imports and change sets | **Required** |
-| `PLATFORM_FINANCE` | Platform | Reconciliation, refunds approval, payout release, financial documents | **Required** |
-| `PLATFORM_ADMIN` | Platform | Platform users, roles, global configuration, break-glass approval | **Required** |
+| Code | Org type | Description |
+|---|---|---|
+| `CUSTOMER_ADMIN` | Customer | Manages the org profile, users, sites and settings. Can book and pay. |
+| `CUSTOMER_REQUESTER` | Customer | Searches, creates and tracks bookings, views own bookings' reports |
+| `CUSTOMER_FINANCE` | Customer | Pays, sees invoices, receipts, refunds and all org reports |
+| `LAB_MAKER` | Lab | Records receipts, starts testing, uploads and binds reports, drafts amendments, prints labels |
+| `LAB_CHECKER` | Lab | Decides on bookings, approves receipts and reports, manages lab configuration and users |
+| `PLATFORM_OPS` | Platform | Operations board, disputes, claims, KYC review, overrides as defined below |
+| `PLATFORM_DATA_STEWARD` | Platform | Prepares master-data imports and change sets |
+| `PLATFORM_FINANCE` | Platform | Reconciliation, refunds approval, payout release, financial documents |
+| `PLATFORM_ADMIN` | Platform | Platform users, roles, global configuration, break-glass approval |
 
 The handoff summary only names "Platform Operations". The split into four platform roles above is a proposal (ADR-012) for review at G1.
 
@@ -49,7 +49,7 @@ Legend: ✔ allowed · ○ own records only · ◐ condition applies (see note) 
 | Decide on hold (proceed/replace/cancel) | ✔ | ○ | — | — | — | — | — | — | — |
 | Start testing, update ETA | — | — | — | ✔ | — | — | — | — | — |
 | Upload / bind / submit report | — | — | — | ✔ | — | — | — | — | — |
-| Approve & publish / return report (MFA) | — | — | — | — | ◐⁶ | — | — | — | — |
+| Approve & publish / return report | — | — | — | — | ◐⁶ | — | — | — | — |
 | Approve label reprint | — | — | — | — | ◐⁶ | — | — | — | — |
 | Download report | ✔ | ○ | ✔ | ✔ | ✔ | ◐⁷ | — | — | — |
 | Create / revoke share link | ✔ | ○ | ✔ | — | — | — | — | — | — |
@@ -71,7 +71,7 @@ Notes:
 3. Only if the org setting `requester_can_pay` is true.
 4. Override in exceptional cases only, with a reason, and visible to the lab. *Not in the transition table yet (OQ-24); not built until decided.*
 5. Review and approve map-pin changes. No direct price edits.
-6. Never on items where the same user was the Maker. Needs step-up MFA for report publication.
+6. Never on items where the same user was the Maker.
 7. Metadata only by default. The file needs break-glass access: a `break_glass_grant` approved by a `PLATFORM_ADMIN` other than the requester, time-boxed, with each access logged.
 8. Ops can place a hold. `PLATFORM_FINANCE` releases payouts and approves refunds above a configurable threshold.
 9. A different steward or `PLATFORM_ADMIN` must approve (RR-6).

@@ -23,29 +23,21 @@ export interface AccessTokenInput {
   userId: string;
   /** The session id: `user_session.token_family_id`, the same for every refresh of one sign-in. */
   sessionId: string;
-  /** Authentication methods: `otp`, then `totp` once MFA is done. */
+  /** Authentication methods: `otp`. */
   amr: readonly string[];
-  /** When MFA last succeeded in this session. */
-  mfaAt?: Date | null;
-  /** A session that still owes MFA. Only `/auth/mfa/*` and `/auth/logout` accept it. */
-  partial: boolean;
 }
 
 export interface AccessTokenClaims {
   userId: string;
   sessionId: string;
   amr: string[];
-  /** Seconds since the epoch, or `null` if MFA has not been done in this session. */
-  mfaAt: number | null;
-  partial: boolean;
   issuedAt: number;
   expiresAt: number;
 }
 
 /**
  * Signs and verifies access tokens: JWTs signed with EdDSA (Ed25519), 10 minutes, claims
- * `sub`, `sid`, `amr`, `mfa_at` and the standard `iat`, `exp`, `iss`, `aud`, `jti`. A partial
- * session carries `pre_mfa: true`. Time comes from the clock, so tests can expire a token
+ * `sub`, `sid`, `amr` and the standard `iat`, `exp`, `iss`, `aud`, `jti`. Time comes from the clock, so tests can expire a token
  * without waiting. Whether the session behind a valid token is still alive is a database
  * question, asked by `authenticateSession`.
  */
@@ -84,8 +76,6 @@ export class AccessTokens {
     const payload: Record<string, unknown> = {
       sid: input.sessionId,
       amr: [...input.amr],
-      ...(input.mfaAt ? { mfa_at: Math.floor(input.mfaAt.getTime() / 1000) } : {}),
-      ...(input.partial ? { pre_mfa: true } : {}),
     };
     const token = await new SignJWT(payload)
       .setProtectedHeader({ alg: 'EdDSA', typ: TOKEN_TYPE, kid: this.keyId })
@@ -118,16 +108,14 @@ export class AccessTokens {
           requiredClaims: ['sub', 'sid', 'amr', 'iat', 'exp'],
         },
       );
-      const { sub, sid, amr, mfa_at: mfaAt, pre_mfa: preMfa, iat, exp } = payload;
+      const { sub, sid, amr, iat, exp } = payload;
       if (
         typeof sub !== 'string' ||
         typeof sid !== 'string' ||
         !Array.isArray(amr) ||
         !amr.every((value): value is string => typeof value === 'string') ||
         typeof iat !== 'number' ||
-        typeof exp !== 'number' ||
-        (mfaAt !== undefined && typeof mfaAt !== 'number') ||
-        (preMfa !== undefined && preMfa !== true)
+        typeof exp !== 'number'
       ) {
         throw new Error('malformed claims');
       }
@@ -135,8 +123,6 @@ export class AccessTokens {
         userId: sub,
         sessionId: sid,
         amr,
-        mfaAt: mfaAt ?? null,
-        partial: preMfa === true,
         issuedAt: iat,
         expiresAt: exp,
       };

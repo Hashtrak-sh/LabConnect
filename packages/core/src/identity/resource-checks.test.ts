@@ -13,13 +13,12 @@ import {
   assertVisible,
 } from './resource-checks.js';
 
-const MFA_AT = new Date('2026-11-25T10:00:00Z');
 function actor(
   role: RoleCode,
   extra: { orgId?: string; siteIds?: string[]; userId?: string } = {},
 ): CurrentActor {
   return buildCurrentActor(
-    { userId: extra.userId ?? 'user-1', sessionId: 'sid', mfaVerifiedAt: MFA_AT },
+    { userId: extra.userId ?? 'user-1', sessionId: 'sid' },
     {
       id: 'm-1',
       organisationId: extra.orgId ?? 'org-a',
@@ -38,7 +37,7 @@ const codeOf = (action: () => unknown): string | undefined => {
   }
   return undefined;
 };
-const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's', mfaVerifiedAt: null });
+const nobody = actorWithoutMembership({ userId: 'u', sessionId: 's' });
 
 describe('assertSameOrg', () => {
   it('passes for the actor organisation, and is 404 (not 403) for any other', () => {

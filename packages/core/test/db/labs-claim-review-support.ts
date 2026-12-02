@@ -22,7 +22,6 @@ import {
   verifyLabClaimOtp,
 } from '../../src/index.js';
 import { CLAIM_META, type Claimant, useClaimWorld } from './labs-claims-support.js';
-import { START } from './identity-support.js';
 
 const files: FilesConfig = {
   bucket: 'labconnect-test',
@@ -88,7 +87,6 @@ export function useClaimReviewWorld() {
   const sessionFor = (userId: string) => ({
     userId,
     sessionId: randomUUID(),
-    mfaVerifiedAt: new Date(START),
   });
 
   const actorOf = async (

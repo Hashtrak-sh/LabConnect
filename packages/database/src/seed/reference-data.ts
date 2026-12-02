@@ -201,7 +201,6 @@ export const CONFIG_DEFAULTS: ConfigDefault[] = [
   { key: 'handover.hold_decision_minutes', value: 1440, source: 'BR-046' },
   { key: 'lab.approval_sla_business_days', value: 1, source: 'BR-048' },
   { key: 'report.max_file_bytes', value: 20 * 1024 * 1024, source: 'BR-060' },
-  { key: 'report.publish_mfa_max_age_seconds', value: 300, source: 'BR-064' },
   { key: 'report.share_link_default_days', value: 7, source: 'BR-066' },
   { key: 'report.share_link_max_days', value: 30, source: 'BR-066' },
   { key: 'report.download_url_ttl_seconds', value: 900, source: 'BR-066' },

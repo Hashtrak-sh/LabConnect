@@ -13,7 +13,7 @@ BadRequest:
         $ref: './schemas/errors.yaml#/Problem'
 
 Unauthenticated:
-  description: No valid credentials (`UNAUTHENTICATED`), or a fresh MFA is needed (`STEP_UP_REQUIRED`).
+  description: No valid credentials (`UNAUTHENTICATED`).
   headers:
     X-Request-Id:
       $ref: './headers.yaml#/RequestId'

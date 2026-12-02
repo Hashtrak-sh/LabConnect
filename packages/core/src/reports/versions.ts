@@ -508,8 +508,6 @@ async function publishVersion(context: EffectContext): Promise<void> {
   const { reportVersionId } = commandOf(context);
   const actor = command.actor;
   if (actor.kind !== 'USER') throw new Error('A report is published by a Checker.');
-  const mfaAt = command.input?.checkerMfaAt;
-  if (!(mfaAt instanceof Date)) throw new Error('T-21 needs input.checkerMfaAt (the step-up).');
   const version = await tx.reportVersion.findUniqueOrThrow({
     where: { id: reportVersionId },
     select: { reportId: true },
@@ -535,7 +533,6 @@ async function publishVersion(context: EffectContext): Promise<void> {
     data: {
       status: 'RELEASED',
       checkerUserId: actor.userId,
-      checkerMfaAt: mfaAt,
       decidedAt: now,
       releasedAt: now,
       updatedAt: now,

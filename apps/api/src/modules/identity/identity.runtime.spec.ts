@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { FixedClock } from '@labconnect/core';
 import { describe, expect, it } from 'vitest';
 import { IdentityRuntime } from './identity.runtime.js';
@@ -13,7 +13,6 @@ describe('IdentityRuntime', () => {
   it('builds without any secret, and fails only when one is used, naming it but not its value', () => {
     const empty = runtime({});
     expect(() => empty.hasher).toThrow('AUTH_HASH_SECRET is not set');
-    expect(() => empty.cipher).toThrow('AUTH_ENCRYPTION_KEY is not set');
     expect(() => empty.tokens).toThrow('AUTH_JWT_PRIVATE_KEY is not set');
     expect(empty.allowedOrigins.size).toBe(0);
   });
@@ -22,9 +21,6 @@ describe('IdentityRuntime', () => {
     const short = Buffer.from('short-secret').toString('base64');
     expect(() => runtime({ AUTH_HASH_SECRET: short }).hasher).toThrow(/at least 32 bytes/);
     expect(() => runtime({ AUTH_HASH_SECRET: short }).hasher).not.toThrow(short);
-    expect(
-      () => runtime({ AUTH_ENCRYPTION_KEY: randomBytes(40).toString('base64') }).cipher,
-    ).toThrow(/exactly 32 bytes/);
   });
 
   it('reads an Ed25519 key whose newlines are written as \\n, and reuses the instances', async () => {
@@ -40,7 +36,6 @@ describe('IdentityRuntime', () => {
       userId: 'u',
       sessionId: 's',
       amr: ['otp'],
-      partial: false,
     });
     expect(
       JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()),

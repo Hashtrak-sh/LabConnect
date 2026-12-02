@@ -22,12 +22,6 @@ import {
 
 const doc = readRepoFile('docs/01-product/ROLES_AND_PERMISSIONS.md');
 
-const MFA_CELLS: Record<string, string> = {
-  'Optional (recommended)': 'OPTIONAL_RECOMMENDED',
-  Optional: 'OPTIONAL',
-  '**Required**': 'REQUIRED',
-};
-
 const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
 /** A matrix cell as ALL, OWN, NONE or `CONDITIONAL:<note>`. */
@@ -52,17 +46,14 @@ function describeGrant(grant: PermissionGrant | undefined): string {
 }
 
 describe('ROLES_AND_PERMISSIONS.md', () => {
-  it('§1: the roles, org types and MFA column equal ROLES', () => {
+  it('§1: the roles and org types equal ROLES', () => {
     const { header, rows } = markdownTable(markdownSection(doc, '## 1. Roles'));
-    expect(header).toEqual(['Code', 'Org type', 'Description', 'MFA']);
-    const documented = rows.map(([code = '', orgType = '', , mfa = '']) => [
+    expect(header).toEqual(['Code', 'Org type', 'Description']);
+    const documented = rows.map(([code = '', orgType = '']) => [
       backticked(code).join(),
       orgType.toUpperCase(),
-      MFA_CELLS[mfa] ?? `unknown MFA cell: ${mfa}`,
     ]);
-    expect(documented).toEqual(
-      ROLE_CODES.map((code) => [code, ROLES[code].orgType, ROLES[code].mfa]),
-    );
+    expect(documented).toEqual(ROLE_CODES.map((code) => [code, ROLES[code].orgType]));
   });
 
   it('§2: the matrix columns are the role abbreviations, in ROLE_CODES order', () => {
@@ -95,14 +86,12 @@ describe('ROLES_AND_PERMISSIONS.md', () => {
     expect([...referenced].sort((a, b) => a - b)).toEqual(notes);
   });
 
-  it('§2: anonymous access and step-up MFA follow the capability text', () => {
+  it('§2: anonymous access follows the capability text', () => {
     for (const code of PERMISSION_CODES) {
-      const definition: { capability: string; anonymous?: true; stepUpMfa?: true } =
-        PERMISSIONS[code];
+      const definition: { capability: string; anonymous?: true } = PERMISSIONS[code];
       expect(definition.anonymous === true, code).toBe(
         definition.capability.includes('(also anonymous)'),
       );
-      expect(definition.stepUpMfa === true, code).toBe(definition.capability.includes('(MFA)'));
     }
   });
 });
