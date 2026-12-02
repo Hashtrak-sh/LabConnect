@@ -162,6 +162,8 @@ export async function recordDispatch(
       confirmedBatchNo: dispatch.confirmedBatchNo,
       photoFileId: dispatch.photoFileId,
       recordedByUserId: input.actor.userId,
+      // The same clock as the customer's answer, which `latestDispatch` compares it with.
+      createdAt: now,
       createdByUserId: input.actor.userId,
     },
   });

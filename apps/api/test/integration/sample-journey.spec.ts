@@ -119,6 +119,13 @@ describe('dispatch and intake over HTTP', () => {
       },
     });
 
+  /** A paid booking whose customer recorded the dispatch: the lab can receive it. */
+  const sent = async (sampleCount = 1) => {
+    const booking = await paid(sampleCount);
+    expect((await dispatch(booking)).status).toBe(200);
+    return booking;
+  };
+
   /** Marks a file CLEAN as the scan processor would. */
   const scanned = async (fileId: string, purpose: string) => {
     const digest = createHash('sha256').update(fileId).digest();
@@ -160,7 +167,7 @@ describe('dispatch and intake over HTTP', () => {
         containerCorrect: true,
         labelLegible: true,
         conditionOk: true,
-        photoFileIds: [await photo(booking.id)],
+        photoFileIds: extra.photoFileIds ?? [await photo(booking.id)],
         ...extra,
       },
     });
@@ -259,8 +266,7 @@ describe('dispatch and intake over HTTP', () => {
 
   describe('recordIntake', () => {
     it('accepts a matching sample (T-13) under the lab’s sample ids', async () => {
-      const booking = await paid(2);
-      await dispatch(booking);
+      const booking = await sent(2);
       const response = await intake(booking, {
         labSampleIds: [{ sampleId: booking.samples[0]?.id, labSampleId: 'LAB-0001' }],
       });
@@ -290,7 +296,7 @@ describe('dispatch and intake over HTTP', () => {
     });
 
     it('blocks acceptance of any mismatch, and names each (G-01)', async () => {
-      const booking = await paid();
+      const booking = await sent();
       const response = await intake(booking, {
         actualSampleCount: 2,
         observedBatchNo: 'WRONG',
@@ -304,11 +310,32 @@ describe('dispatch and intake over HTTP', () => {
         'labelLegible',
         'observedBatchNo',
       ]);
+      expect(await statusOf(booking.id)).toBe('SHIPPED');
+    });
+
+    it('waits for the dispatch, by courier or in person (F-02)', async () => {
+      const booking = await paid();
+      const refused = await t.api.post(`/v1/bookings/${booking.id}/intake/photos/upload-url`, {
+        token: await tokenOf(lab()),
+        body: { contentType: 'image/jpeg', sizeBytes: 2048 },
+      });
+      expect(refused.status).toBe(409);
+      for (const body of [{}, deviation, { ...deviation, outcome: 'REJECTED' }]) {
+        const response = await intake(booking, { ...body, photoFileIds: [booking.id] });
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({
+          code: 'INVALID_STATE_TRANSITION',
+          meta: { dispatchRecorded: false },
+        });
+      }
       expect(await statusOf(booking.id)).toBe('HANDOVER_SET');
+      await dispatch(booking, { mode: 'IN_PERSON', courierName: null, awbNo: null });
+      expect((await intake(booking)).status).toBe(201);
+      expect(await statusOf(booking.id)).toBe('RECEIVED');
     });
 
     it('refuses another booking’s slip, an unscanned photo, a stale version and the customer', async () => {
-      const booking = await paid();
+      const booking = await sent();
       expect((await intake(booking, { slipRefSeen: 'LC-0000-0000000-S1' })).status).toBe(422);
       const pending = await t.api.post(`/v1/bookings/${booking.id}/intake/photos/upload-url`, {
         token: await tokenOf(lab()),
@@ -347,7 +374,7 @@ describe('dispatch and intake over HTTP', () => {
     });
 
     it('answers an intake the device sends twice with the one it recorded (E31)', async () => {
-      const booking = await paid();
+      const booking = await sent();
       const clientRequestId = `dev-${booking.id}`;
       const first = await intake(booking, { clientRequestId });
       expect(first.status).toBe(201);
@@ -373,7 +400,7 @@ describe('dispatch and intake over HTTP', () => {
     });
 
     it('refuses one lab sample id for two samples', async () => {
-      const booking = await paid(2);
+      const booking = await sent(2);
       const response = await intake(booking, {
         labSampleIds: booking.samples.map(({ id }) => ({ sampleId: id, labSampleId: 'SAME' })),
       });
@@ -381,7 +408,7 @@ describe('dispatch and intake over HTTP', () => {
     });
 
     it('rejects a sample (T-15): the booking ends and its slot is free', async () => {
-      const booking = await paid();
+      const booking = await sent();
       const response = await intake(booking, { ...deviation, outcome: 'REJECTED' });
       expect(response.status).toBe(201);
       expect(await statusOf(booking.id)).toBe('INTAKE_REJECTED');
@@ -396,7 +423,7 @@ describe('dispatch and intake over HTTP', () => {
 
   describe('decideIntakeDeviation', () => {
     const held = async (extra: (booking: Paid) => Record<string, unknown> = () => ({})) => {
-      const booking = await paid();
+      const booking = await sent();
       const response = await intake(booking, { ...deviation, ...extra(booking) });
       expect(response.status).toBe(201);
       expect((response.body as IntakeBody).consentDueAt).not.toBeNull();
@@ -431,12 +458,15 @@ describe('dispatch and intake over HTTP', () => {
       const handover = await t.api.get(`/v1/bookings/${booking.id}/handover`, {
         token: await tokenOf(admin()),
       });
-      const { dispatch: sent, dropDeadlineAt } = handover.body as {
+      const { dispatch: resent, dropDeadlineAt } = handover.body as {
         dispatch: unknown;
         dropDeadlineAt: string;
       };
-      expect(sent).toBeNull();
+      expect(resent).toBeNull();
       expect(Date.parse(dropDeadlineAt)).toBeGreaterThan(Date.parse(START));
+      expect((await intake(booking, { photoFileIds: [booking.id] })).status).toBe(409);
+      t.clock.advance(1000);
+      expect((await dispatch(booking)).status).toBe(200);
       const second = await intake(booking);
       expect(second.status).toBe(201);
       expect(second.body).toMatchObject({ versionNo: 2, outcome: 'ACCEPTED' });

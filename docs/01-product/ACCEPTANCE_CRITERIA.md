@@ -52,7 +52,7 @@ The MVP is functionally complete when every AC below passes in UAT, plus:
 - **AC-LOG-03.** Removed (ADR-025): package QR scanning.
 - **AC-LOG-04.** Removed (ADR-025): package QR scanning.
 - **AC-LOG-05.** With no intake by the deadline (or the expected arrival) + grace, the booking is flagged NOT_ARRIVED, keeps its state, and `sample.not_arrived` is raised. NO_SHOW: Removed (ADR-025).
-- **AC-LOG-06.** A dispatch whose sample count or batch differs from the booking is refused. By courier the booking becomes SHIPPED; in person it stays HANDOVER_SET.
+- **AC-LOG-06.** A dispatch whose sample count or batch differs from the booking is refused. By courier the booking becomes SHIPPED; in person it stays HANDOVER_SET. The lab cannot record an intake before a dispatch is recorded, and a replacement needs a new dispatch.
 
 ## AC-RPT: Intake and report
 - **AC-RPT-01.** Removed (ADR-025): no self-approval rule.

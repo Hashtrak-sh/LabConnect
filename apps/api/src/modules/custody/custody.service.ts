@@ -14,6 +14,7 @@ import {
   INTAKE_TRANSITIONS,
   type IntakeInput,
   isFilesError,
+  latestDispatch,
   listBookingIntakes,
   type RecordedOutcome,
   recordDispatch,
@@ -124,6 +125,12 @@ export class CustodyService {
           throw new BookingError('INVALID_STATE_TRANSITION', {
             detail: 'The sample is not on its way to the lab.',
             meta: { currentState: detail.common.status },
+          });
+        }
+        if (purpose === 'INTAKE_PHOTO' && (await latestDispatch(tx, bookingId)) === null) {
+          throw new BookingError('INVALID_STATE_TRANSITION', {
+            detail: 'The customer has not recorded the dispatch of the sample yet.',
+            meta: { currentState: detail.common.status, dispatchRecorded: false },
           });
         }
         return this.files.requestUpload(tx, {

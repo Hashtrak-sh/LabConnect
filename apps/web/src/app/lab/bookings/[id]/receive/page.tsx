@@ -9,6 +9,7 @@ import { IN_TRANSIT, INTAKE_ROLES } from '@/features/intake/intake-model';
 import { IntakeForm } from '@/features/intake/IntakeForms';
 import { loadBooking } from '@/features/lab-desk/desk-data';
 import { BookingStatusBadge } from '@/features/lab-desk/desk-view';
+import { loadHandover } from '@/features/payment/pay-data';
 import { t } from '@/lib/i18n';
 import messages from '../../../../../../messages/en.json';
 
@@ -45,7 +46,10 @@ export default async function ReceivePage({ params }: { params: Promise<{ id: st
   }
   const { booking, etag } = read;
   const self = `/lab/bookings/${booking.id}`;
-  const receiving = IN_TRANSIT.includes(booking.status);
+  const inTransit = IN_TRANSIT.includes(booking.status);
+  const handover = inTransit ? await loadHandover(access.token, booking.id) : null;
+  const undispatched = handover?.kind === 'ok' && handover.value.dispatch === null;
+  const receiving = inTransit && !undispatched;
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 py-6">
       <nav aria-label={t('lab.breadcrumb')} className="text-sm">
@@ -60,7 +64,9 @@ export default async function ReceivePage({ params }: { params: Promise<{ id: st
       <p className="text-text-muted">
         {booking.customerDisplayName} · {booking.itemName}
       </p>
-      {!receiving && <Alert tone="info">{t('intake.notWaiting')}</Alert>}
+      {!receiving && (
+        <Alert tone="info">{t(undispatched ? 'intake.notDispatched' : 'intake.notWaiting')}</Alert>
+      )}
       {receiving && (
         <>
           <p>{t('intake.receiveIntro')}</p>

@@ -1075,6 +1075,7 @@
     "receiveTitle": "Receive {bookingNo}",
     "receiveIntro": "Read the slip, check the sample against the booking, add a photo, then choose what to do.",
     "notWaiting": "This booking is not waiting for a sample.",
+    "notDispatched": "The customer has not recorded the dispatch yet. You can receive the sample once they record how they send it, by courier or in person.",
     "slipRef": "Booking or sample number on the slip",
     "observedBatch": "Batch number on the sample",
     "actualCount": "Samples received",

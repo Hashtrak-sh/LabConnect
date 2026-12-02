@@ -14,6 +14,7 @@ import {
 import { DECIDER_ROLES, LAB_DESK_ROLES } from '@/features/lab-desk/desk-model';
 import { AcceptForm, CounterForm, RejectForm } from '@/features/lab-desk/DecisionForms';
 import { BookingStatusBadge, deadline, slotLabel } from '@/features/lab-desk/desk-view';
+import { loadHandover } from '@/features/payment/pay-data';
 import { SLIP_STATES } from '@/features/payment/pay-model';
 import { type Intake, loadIntakes } from '@/features/intake/intake-data';
 import { IN_TRANSIT, readOutcome } from '@/features/intake/intake-model';
@@ -192,6 +193,10 @@ export default async function LabBookingPage({
   const intakes: Intake[] = INTAKE_STATES.has(booking.status)
     ? ((await loadIntakes(access.token, booking.id)) ?? [])
     : [];
+  // The intake waits for the customer's dispatch; the API refuses it before (T-13 to T-15).
+  const inTransit = IN_TRANSIT.includes(booking.status);
+  const handover = inTransit ? await loadHandover(access.token, booking.id) : null;
+  const undispatched = handover?.kind === 'ok' && handover.value.dispatch === null;
   const tester = hasAnyRole(access.user, TESTER_ROLES);
   const testingDone = single(query.testing);
   const today = istToday(new Date());
@@ -276,7 +281,8 @@ export default async function LabBookingPage({
         <Alert tone="success">{t(TESTING_DONE[testingDone as keyof typeof TESTING_DONE])}</Alert>
       )}
       {intakeDone !== null && <Alert tone="success">{t(`intake.done${intakeDone}`)}</Alert>}
-      {IN_TRANSIT.includes(booking.status) && (
+      {undispatched && <Alert tone="info">{t('intake.notDispatched')}</Alert>}
+      {inTransit && !undispatched && (
         <div>
           <Button asChild>
             <Link href={`${self}/receive`}>{t('intake.receiveButton')}</Link>

@@ -86,9 +86,9 @@ stateDiagram-v2
 | T-10 | ACCEPTED | EXPIRED_UNPAID | `ExpirePayment` | system | No pending payment order (otherwise extend, BR-032) | Slot released |
 | T-11 | PAID | HANDOVER_SET | `IssueHandover` | system | — | Sample slips. Drop deadline. Timer `ARRIVAL_WATCH`. |
 | T-12 | HANDOVER_SET | SHIPPED | `RecordDispatch` | owner, C-Admin | Own courier. Sample count and batch equal the booking. | `dispatch` row. Timer `ARRIVAL_WATCH` (expected arrival + 2 working days). Custody event. |
-| T-13 | HANDOVER_SET, SHIPPED | RECEIVED | `AcceptIntake` | L-User of the site | Three-way match: count, batch and every checklist item pass. A photo. | `intake` (ACCEPTED). Lab sample IDs. Samples → RECEIVED. `retain_until`. Event. |
-| T-14 | HANDOVER_SET, SHIPPED | ON_HOLD | `HoldIntake` | L-User of the site | Deviation notes and a photo. | `intake` (AWAITING_CONSENT). Timer `HOLD_DECISION_DUE` (24 h). Event. |
-| T-15 | HANDOVER_SET, SHIPPED | INTAKE_REJECTED | `RejectIntake` | L-User of the site | Reason and a photo. | `intake` (REJECTED). Slot hold released. Refund (E15, E32, E35). |
+| T-13 | HANDOVER_SET, SHIPPED | RECEIVED | `AcceptIntake` | L-User of the site | A dispatch is recorded (courier or in person; a new one after T-17). Three-way match: count, batch and every checklist item pass. A photo. | `intake` (ACCEPTED). Lab sample IDs. Samples → RECEIVED. `retain_until`. Event. |
+| T-14 | HANDOVER_SET, SHIPPED | ON_HOLD | `HoldIntake` | L-User of the site | A dispatch is recorded. Deviation notes and a photo. | `intake` (AWAITING_CONSENT). Timer `HOLD_DECISION_DUE` (24 h). Event. |
+| T-15 | HANDOVER_SET, SHIPPED | INTAKE_REJECTED | `RejectIntake` | L-User of the site | A dispatch is recorded. Reason and a photo. | `intake` (REJECTED). Slot hold released. Refund (E15, E32, E35). |
 | T-16 | ON_HOLD | RECEIVED | `CustomerProceed` | owner, C-Admin | Intake awaiting consent. | `intake` → ACCEPTED_WITH_DEVIATION. Deviation flag on booking. Lab sample IDs. Samples → RECEIVED. `retain_until` counted from the customer's decision (BR-049). Event. |
 | T-17 | ON_HOLD | HANDOVER_SET | `CustomerReplace` | owner, C-Admin | Intake awaiting consent. | `intake` → REPLACEMENT_REQUESTED. The customer dispatches again. |
 | T-18 | RECEIVED | UNDER_TEST | `StartTesting` | L-User | — | `expected_report_date` required. Timer `REPORT_DUE`. |

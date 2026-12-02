@@ -169,7 +169,8 @@ intake-photo-upload-url:
       '409':
         $ref: '../components/responses.yaml#/Conflict'
         description: >-
-          `INVALID_STATE_TRANSITION`: no intake can be recorded now (`meta.currentState`). `REQUEST_IN_PROGRESS`.
+          `INVALID_STATE_TRANSITION`: no intake can be recorded now (`meta.currentState`), or the customer
+          has not recorded the dispatch (`meta.dispatchRecorded` is false). `REQUEST_IN_PROGRESS`.
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
         description: >-
@@ -235,8 +236,9 @@ intake:
     description: >-
       The three-way match and the checklist (G-01 to G-03). `ACCEPTED` applies T-13 (`RECEIVED`) and
       assigns the lab sample ids (G-04); `AWAITING_CONSENT` applies T-14 (`ON_HOLD`), and the customer
-      has 24 hours to answer; `REJECTED` applies T-15 (`INTAKE_REJECTED`). Who: the `LAB_USER` of the
-      booking's site (`intake.record`).
+      has 24 hours to answer; `REJECTED` applies T-15 (`INTAKE_REJECTED`). Each needs the customer's
+      dispatch of the sample, by courier or in person, and a new one after a replacement. Who: the
+      `LAB_USER` of the booking's site (`intake.record`).
     parameters:
       - $ref: '../components/parameters.yaml#/PathId'
       - $ref: '../components/parameters.yaml#/IdempotencyKey'
@@ -275,7 +277,8 @@ intake:
       '409':
         $ref: '../components/responses.yaml#/Conflict'
         description: >-
-          `INVALID_STATE_TRANSITION`: not waiting for the sample (`meta.currentState`). `REQUEST_IN_PROGRESS`.
+          `INVALID_STATE_TRANSITION`: not waiting for the sample (`meta.currentState`), or the customer has
+          not recorded its dispatch (`meta.dispatchRecorded` is false). `REQUEST_IN_PROGRESS`.
       '412':
         $ref: '../components/responses.yaml#/PreconditionFailed'
         description: '`CONCURRENT_MODIFICATION`.'

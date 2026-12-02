@@ -5,11 +5,14 @@ import type { TransitionRegistry } from '../booking/registry.js';
 import { addMinutes } from '../booking/status-columns.js';
 import type { EffectContext, TransitionContext } from '../booking/types.js';
 import { configParsers } from '../platform/config-parameters.js';
+import { latestDispatch } from './dispatch.js';
 
 /**
  * Intake at the lab (specification G-01 to G-04, E25, E28, E32 to E35): the custody module's
  * guards and effects on the booking engine.
  *
+ * - T-13 to T-15 need the customer's dispatch (F-02, F-03) of the sample: by courier or in person,
+ *   and a new one after a replacement (T-17).
  * - T-13 `AcceptIntake`: the three-way match holds (count, batch and every checklist item), so the
  *   samples are RECEIVED under their lab sample ids.
  * - T-14 `HoldIntake`: something deviates; the customer answers within `handover.hold_decision_minutes`.
@@ -100,6 +103,12 @@ async function checkIntake(context: TransitionContext): Promise<void> {
   const intake = intakeOf(context);
   const outcome = outcomeOf(context.transition.id);
 
+  if ((await latestDispatch(tx, booking.id)) === null) {
+    throw new BookingError('INVALID_STATE_TRANSITION', {
+      detail: 'The customer has not recorded the dispatch of the sample yet.',
+      meta: { currentState: booking.status, dispatchRecorded: false },
+    });
+  }
   if (intake.receivedAt.getTime() > now.getTime() + FUTURE_TOLERANCE_MS) {
     throw invalid('receivedAt', 'The arrival time is in the future.');
   }
