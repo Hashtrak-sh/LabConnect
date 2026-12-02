@@ -104,53 +104,7 @@ export const TAXONOMIES: TaxonomySeed[] = [
 
 // ---------------------------------------------------------------- accreditation
 
-export const ACCREDITATION_BODIES = [
-  { code: 'NABL', name: 'National Accreditation Board for Testing and Calibration Laboratories' },
-];
-
-/** CD-03: medical labs are not supported. Only testing is bookable in the MVP. */
-export const ACCREDITATION_STANDARDS = [
-  {
-    code: 'ISO_IEC_17025_TESTING',
-    name: 'ISO/IEC 17025 (testing)',
-    labCategory: 'TESTING',
-    isSupported: true,
-    isBookable: true,
-  },
-  {
-    code: 'ISO_IEC_17025_CALIBRATION',
-    name: 'ISO/IEC 17025 (calibration)',
-    labCategory: 'CALIBRATION',
-    isSupported: true,
-    isBookable: false,
-  },
-  {
-    code: 'ISO_15189',
-    name: 'ISO 15189 (medical)',
-    labCategory: 'MEDICAL',
-    isSupported: false,
-    isBookable: false,
-  },
-] as const;
-
-// ---------------------------------------------------------------- ledger and fees
-
-/**
- * SCHEMA_SPECIFICATION.md section 10.8. These are the platform-wide accounts; accounts
- * per party (LAB_PAYABLE of one lab) are created when first used. The normal balances
- * are a proposal for Finance (OQ-08).
- */
-export const LEDGER_ACCOUNTS = [
-  { code: 'GATEWAY_CLEARING', normalBalance: 'DEBIT' },
-  { code: 'CUSTOMER_PREPAYMENT', normalBalance: 'CREDIT' },
-  { code: 'LAB_PAYABLE', normalBalance: 'CREDIT' },
-  { code: 'REFUND_PAYABLE', normalBalance: 'CREDIT' },
-  { code: 'GST_PAYABLE_ON_BEHALF', normalBalance: 'CREDIT' },
-  { code: 'PLATFORM_FEE_REVENUE', normalBalance: 'CREDIT' },
-  { code: 'CANCELLATION_FEE_PAYABLE_LAB', normalBalance: 'CREDIT' },
-  { code: 'PAYOUT_CLEARING', normalBalance: 'CREDIT' },
-  { code: 'SUSPENSE', normalBalance: 'CREDIT' },
-] as const;
+// ---------------------------------------------------------------- fees
 
 /** Rows are identified by fee type; all are GLOBAL and start at this instant. */
 export const REFERENCE_EFFECTIVE_FROM = new Date('2026-01-01T00:00:00.000Z');

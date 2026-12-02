@@ -5,7 +5,6 @@ import {
   createCustomer,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   createUser,
   type LabFixture,
   type LineSpec,
@@ -124,27 +123,15 @@ export async function seedDemo(tx: Tx, options: DemoSeedOptions = {}): Promise<D
 
   const reference = await loadReference(tx);
   const platform = await createPlatformTeam(tx, { tag: 'demo', emailDomain });
-  const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO data');
-  const catalogue = await createCatalogue(tx, reference, changeSetId, DEMO_CATALOGUE, demoFlat());
-  const context = { reference, platform, catalogue, changeSetId };
+  const catalogue = await createCatalogue(tx, reference, DEMO_CATALOGUE, demoFlat());
+  const context = { reference, platform, catalogue };
 
-  // ---- search synonyms (abbreviations), published with the same change set
-  const synonymIds = DEMO_SYNONYMS.map(() => uuidv7());
+  // ---- search synonyms (abbreviations)
   await tx.searchSynonym.createMany({
-    data: DEMO_SYNONYMS.map((synonym, index) => ({
-      id: synonymIds[index] ?? '',
+    data: DEMO_SYNONYMS.map((synonym) => ({
+      id: uuidv7(),
       term: synonym.term,
       expandsTo: [...synonym.expandsTo],
-    })),
-  });
-  await tx.searchSynonymVersion.createMany({
-    data: DEMO_SYNONYMS.map((synonym, index) => ({
-      id: uuidv7(),
-      searchSynonymId: synonymIds[index] ?? '',
-      versionNo: 1,
-      snapshot: { term: synonym.term, expandsTo: [...synonym.expandsTo] },
-      changeSetId,
-      publishedAt: now,
     })),
   });
 

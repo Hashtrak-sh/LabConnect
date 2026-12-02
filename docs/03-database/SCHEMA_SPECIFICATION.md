@@ -154,7 +154,6 @@ Unique (`chain_month`, `seq`). Unique (`audit_log_id`).
 | `kyc_status` | `verification_status` | no | `NOT_STARTED`, `SUBMITTED`, `VERIFIED`, `REJECTED` |
 | `status` | `org_status` | no | `ACTIVE`, `SUSPENDED`, `CLOSED` |
 | `nabl_lab_ref` | `varchar(50)` | yes | Source identifier for labs |
-| `current_version_no` | `int` | no | default 1. History in `organisation_version` (B-07). |
 CHECK: `org_type='CUSTOMER' ⇔ customer_segment IS NOT NULL`. PAN and trust flags are in `organisation_private` (§2.12), because the counterparty on a booking may read this table (E-04).
 
 ### 2.2 `app_user` (+LV)
@@ -168,7 +167,6 @@ CHECK: `org_type='CUSTOMER' ⇔ customer_segment IS NOT NULL`. PAN and trust fla
 | `designation` | `text` | yes | Shown on verification for Checkers |
 | `status` | `user_status` | no | `INVITED`, `ACTIVE`, `DISABLED` |
 | `is_platform_staff` | `boolean` | no | default false (RR-5) |
-| `mfa_enrolled_at` | `timestamptz` | yes | |
 | `last_login_at` | `timestamptz` | yes | |
 | `locale` | `varchar(10)` | no | default `en-IN` |
 
@@ -226,22 +224,6 @@ Sites for a lab invitation are rows in `invitation_site` (§2.11), not an array 
 | `context_id` | `uuid` | yes | e.g. lab claim request id |
 | `ip_address` | `inet` | yes | |
 
-### 2.8 `mfa_factor`
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `user_id` | `uuid` | no | |
-| `factor_type` | `mfa_factor_type` | no | `TOTP` |
-| `secret_ciphertext` | `bytea` | no | KMS envelope-encrypted |
-| `verified_at` | `timestamptz` | yes | |
-| `revoked_at` | `timestamptz` | yes | |
-| `last_used_step` | `bigint` | yes | TOTP replay protection: the last time step accepted. Added in P3-03. |
-| `failed_attempts` | `int` | no | default 0. Consecutive wrong codes. Added in P3-03. |
-| `locked_until` | `timestamptz` | yes | Set after 5 wrong codes in a row. Added in P3-03. |
-Partial unique (`user_id`, `factor_type`) where `verified_at IS NOT NULL AND revoked_at IS NULL` (C-07).
-
-### 2.9 `mfa_recovery_code`
-`user_id`, `code_hash bytea`, `used_at timestamptz null`. 10 per enrolment.
-
 ### 2.10 `user_session`
 | Column | Type | Null | Notes |
 |---|---|---|---|
@@ -249,7 +231,6 @@ Partial unique (`user_id`, `factor_type`) where `verified_at IS NOT NULL AND rev
 | `active_membership_id` | `uuid` | yes | |
 | `refresh_token_hash` | `bytea` | no | Rotated on every refresh. Reuse detection. |
 | `token_family_id` | `uuid` | no | |
-| `mfa_verified_at` | `timestamptz` | yes | Step-up freshness |
 | `ip_address` | `inet` | yes | |
 | `user_agent` | `text` | yes | |
 | `device_label` | `text` | yes | |
@@ -257,9 +238,6 @@ Partial unique (`user_id`, `factor_type`) where `verified_at IS NOT NULL AND rev
 | `revoked_at` | `timestamptz` | yes | |
 | `revoked_reason` | `varchar(50)` | yes | |
 Unique (`refresh_token_hash`). Composite foreign key (`active_membership_id`, `user_id`) to `membership`, so a session can only activate its own user's membership (C-06).
-
-### 2.11 `invitation_site`
-`invitation_id`, `lab_site_id`. Unique (`invitation_id`, `lab_site_id`). Trigger: the site belongs to the invitation's organisation.
 
 ### 2.12 `organisation_private` (+LV)
 Columns of an organisation that the counterparty on a booking must never read (E-04). One row per organisation, created with it.
@@ -269,9 +247,6 @@ Columns of an organisation that the counterparty on a booking must never read (E
 | `pan_ciphertext` | `bytea` | yes | KMS envelope-encrypted |
 | `pan_last4` | `varchar(4)` | yes | For masked display |
 | `trust_flags` | `jsonb` | yes | e.g. `{no_pay_count: 2}`. Platform-only. |
-
-### 2.13 `organisation_version` (AO)
-`organisation_id`, `version_no`, `snapshot jsonb`, `change_set_id`, `published_at`. Unique (`organisation_id`, `version_no`). Written when a change set publishes a `LAB_ORG` item (B-07).
 
 ### 2.14 `consent` (AO)
 `user_id`, `document_code varchar(60)`, `document_version varchar(20)`, `accepted_at`. Unique (`user_id`, `document_code`, `document_version`). Which terms a user accepted, and when.
@@ -315,20 +290,6 @@ Generic attachment of files to entities that have no dedicated FK.
 ### 4.2 `md_node_type` (+LV)
 `taxonomy_id`, `code` (e.g. `DISCIPLINE`), `name`, `level int`, `parent_node_type_id uuid null`, `status`. Unique (`taxonomy_id`, `code`). Unique (`taxonomy_id`, `level`).
 
-### 4.3 `md_attribute_definition` (+LV)
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `node_type_id` | `uuid` | no | |
-| `key` | `varchar(60)` | no | snake_case |
-| `label` | `text` | no | |
-| `data_type` | `md_data_type` | no | `STRING`, `INTEGER`, `DECIMAL`, `BOOLEAN`, `DATE`, `ENUM`, `NODE_REF`, `STRING_ARRAY` |
-| `is_required` | `boolean` | no | |
-| `is_searchable` | `boolean` | no | Copied into the search index |
-| `validation` | `jsonb` | yes | `{min, max, pattern, enum_values, ref_taxonomy}` |
-| `sort_order` | `int` | no | |
-| `status` | `md_status` | no | |
-Unique (`node_type_id`, `key`).
-
 ### 4.4 `md_node` (+LV), the current state of a master record
 | Column | Type | Null | Notes |
 |---|---|---|---|
@@ -343,45 +304,7 @@ Unique (`node_type_id`, `key`).
 | `status` | `md_status` | no | |
 | `effective_from` | `date` | yes | |
 | `effective_to` | `date` | yes | CHECK `effective_to > effective_from` |
-| `current_version_no` | `int` | no | |
 Unique (`taxonomy_id`, `code`). Rows change **only** through change-set publication.
-
-### 4.5 `md_node_version` (AO)
-`node_id`, `version_no int`, `snapshot jsonb` (full row as published), `change_set_id`, `published_at`. Unique (`node_id`, `version_no`).
-
-### 4.6 `md_change_set` (+LV)
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `title` | `text` | no | |
-| `source` | `change_source` | no | `MANUAL`, `IMPORT`, `LAB_PROPOSAL`, `NABL_SYNC` (deferred) |
-| `status` | `change_set_status` | no | `DRAFT`, `IN_REVIEW`, `APPROVED`, `PUBLISHED`, `REJECTED`, `CANCELLED` |
-| `import_job_id` | `uuid` | yes | |
-| `proposed_by_org_id` | `uuid` | yes | For LAB_PROPOSAL |
-| `prepared_by_user_id` | `uuid` | no | |
-| `submitted_at` | `timestamptz` | yes | |
-| `approved_by_user_id` | `uuid` | yes | CHECK ≠ prepared_by |
-| `approved_at` | `timestamptz` | yes | |
-| `published_at` | `timestamptz` | yes | |
-| `rejection_reason` | `text` | yes | |
-| `impact_summary` | `jsonb` | yes | Counts plus affected open bookings |
-CHECK: status `APPROVED` or `PUBLISHED` ⇒ `approved_by_user_id` and `approved_at` set; `PUBLISHED` ⇒ `published_at` set (C-05). Index (`status`, `submitted_at`).
-
-### 4.7 `md_change_item`
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `change_set_id` | `uuid` | no | |
-| `target_type` | `md_target_type` | no | `MD_NODE`, `LAB_ORG`, `LAB_SITE`, `ACCREDITATION`, `SCOPE_LINE`, `SYNONYM` |
-| `target_id` | `uuid` | yes | Null for CREATE |
-| `operation` | `change_operation` | no | `CREATE`, `UPDATE`, `DEACTIVATE`, `REACTIVATE` |
-| `proposed` | `jsonb` | no | Full proposed state |
-| `diff` | `jsonb` | yes | Computed |
-| `base_version_no` | `int` | yes | Optimistic check at publish |
-| `validation_status` | `validation_status` | no | `VALID`, `WARNING`, `ERROR` |
-| `validation_messages` | `jsonb` | yes | |
-| `import_row_id` | `uuid` | yes | |
-
-### 4.8 `import_mapping_template` (+LV)
-`name`, `target_kind import_kind` (`NABL_LABS`, `NABL_SCOPE`, `TAXONOMY_NODES`, `LAB_PRICE_LIST`), `source_format` (`CSV`, `XLSX`), `version int`, `column_map jsonb` (source column → target field + transform), `defaults jsonb`, `owner_org_id uuid null` (lab templates), `status`.
 
 ### 4.9 `import_job` (+LV)
 | Column | Type | Null | Notes |
@@ -391,27 +314,14 @@ CHECK: status `APPROVED` or `PUBLISHED` ⇒ `approved_by_user_id` and `approved_
 | `lab_site_id` | `uuid` | yes | |
 | `source_file_id` | `uuid` | no | FK `file_object` |
 | `source_label` | `text` | yes | e.g. "NABL export 2026-11-01" |
-| `mapping_template_id` | `uuid` | no | |
-| `mapping_template_version` | `int` | no | |
 | `status` | `import_status` | no | `UPLOADED`, `PARSING`, `PREVIEW_READY`, `FAILED`, `COMMITTED`, `DISCARDED` |
 | `row_count` / `error_count` / `warning_count` / `conflict_count` | `int` | no | default 0 |
-| `change_set_id` | `uuid` | yes | Created on commit (master data) |
-| `price_list_id` | `uuid` | yes | Created on commit (price import) |
 
 ### 4.10 `import_row`
 `import_job_id`, `row_number int`, `raw jsonb`, `mapped jsonb`, `match_result` (`NEW`, `MATCHED`, `DUPLICATE_IN_FILE`, `CONFLICT`), `matched_target_id uuid null`, `action` (`CREATE`, `UPDATE`, `NO_CHANGE`, `SKIP`, `ERROR`), `messages jsonb`, `organisation_id uuid null` (copied from the job, with a composite foreign key, for lab price imports; E-02). Unique (`import_job_id`, `row_number`).
 
-### 4.11 `accreditation_body`
-`code` (`NABL`), `name`, `verification_url_template text null`, `status`.
-
-### 4.12 `accreditation_standard`
-`code` (e.g. `ISO_IEC_17025_TESTING`, `ISO_IEC_17025_CALIBRATION`, `ISO_15189`, `ISO_17043`), `name`, `lab_category lab_category` (`TESTING`, `CALIBRATION`, `MEDICAL`, `OTHER`), `is_supported boolean` (false for 15189), `is_bookable boolean` (true for testing only).
-
 ### 4.13 `search_synonym`
 `term citext`, `expands_to text[]`, `status`, `current_version_no int`. Unique `term`. Published through change sets, with history in `search_synonym_version`.
-
-### 4.14 `search_synonym_version` (AO)
-`search_synonym_id`, `version_no`, `snapshot jsonb`, `change_set_id`, `published_at`. Unique (`search_synonym_id`, `version_no`) (B-07).
 
 ---
 
@@ -437,20 +347,14 @@ CHECK: status `APPROVED` or `PUBLISHED` ⇒ `approved_by_user_id` and `approved_
 | `rating_avg` / `rating_count` | `numeric(3,2)` / `int` | yes / no | Derived |
 | `responsiveness_score` | `numeric(5,2)` | yes | Derived |
 | `status` | `md_status` | no | |
-| `current_version_no` | `int` | no | |
 Unique (`id`, `organisation_id`). CHECK `(listing_status = 'BOOKABLE') = is_bookable` (B-12). Contact details are in `lab_site_private` (§5.17), because this table is public reference data (E-04).
 
 NABL-sourced columns (name, address, contact) change only through change sets. Operational columns (instructions, public contact, max jobs) are edited by the Checker, and audited.
-
-### 5.2 `lab_site_version` (AO)
-`lab_site_id`, `version_no`, `snapshot jsonb`, `change_set_id`, `published_at`. Unique (`lab_site_id`, `version_no`).
 
 ### 5.3 `accreditation` (+LV) · **+ORG**
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `lab_site_id` | `uuid` | no | |
-| `accreditation_body_id` | `uuid` | no | |
-| `standard_id` | `uuid` | no | FK `accreditation_standard` |
 | `lab_category` | `lab_category` | no | Copied from the standard |
 | `certificate_no` | `varchar(50)` | no | |
 | `valid_from` | `date` | no | |
@@ -458,11 +362,7 @@ NABL-sourced columns (name, address, contact) change only through change sets. O
 | `status` | `accreditation_status` | no | `VALID`, `SUSPENDED`, `WITHDRAWN`, `EXPIRED` |
 | `status_as_of` | `date` | no | "As-of" date shown to users |
 | `source_ref` | `text` | yes | |
-| `current_version_no` | `int` | no | |
 Unique (`accreditation_body_id`, `certificate_no`). A nightly job sets `EXPIRED` when `valid_to < today`, through a system change set.
-
-### 5.4 `accreditation_version` (AO)
-`accreditation_id`, `version_no`, `snapshot`, `change_set_id`, `published_at`.
 
 ### 5.5 `scope_line` (+LV) · **+ORG**
 | Column | Type | Null | Notes |
@@ -484,11 +384,7 @@ Unique (`accreditation_body_id`, `certificate_no`). A nightly job sets `EXPIRED`
 | `effective_from` / `effective_to` | `date` | yes | |
 | `source_ref` | `text` | yes | |
 | `natural_key_hash` | `bytea` | no | Hash of site + parameter + method + range + site_type, for de-duplication |
-| `current_version_no` | `int` | no | |
 Unique (`lab_site_id`, `natural_key_hash`) where `status='ACTIVE'`.
-
-### 5.6 `scope_line_version` (AO)
-`scope_line_id`, `version_no`, `snapshot jsonb` (including resolved node names and codes), `change_set_id`, `published_at`. Unique (`scope_line_id`, `version_no`). **Booking lines reference this table.**
 
 ### 5.7 `lab_claim_request` (+LV)
 `organisation_id`, `lab_site_id` (site used for verification), `requested_by_user_id`, `method claim_method` (`EMAIL_OTP`, `MANUAL`), `status claim_request_status` (`PENDING_OTP`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `EXPIRED`), `authorisation_file_id uuid null` (letterhead), `reviewed_by_user_id`, `reviewed_at`, `decision_notes`. Partial unique (`organisation_id`) where status is `PENDING_OTP` or `PENDING_REVIEW` (C-07).
@@ -521,34 +417,6 @@ Unique (`id`, `organisation_id`) for the payout foreign key.
 ### 5.12 `retention_rule` (+LV) · **+ORG**
 `lab_site_id`, `discipline_node_id uuid null` (null = default), `retention_days int CHECK > 0`, `max_sampling_to_receipt_hours int null` (EC-30). Unique `NULLS NOT DISTINCT` (`lab_site_id`, `discipline_node_id`).
 
-### 5.13 `price_list` (+LV until published, immutable afterwards) · **+ORG**
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `lab_site_id` | `uuid` | no | |
-| `version_no` | `int` | no | |
-| `status` | `price_list_status` | no | `DRAFT`, `PUBLISHED`, `SUPERSEDED`, `DISCARDED` |
-| `effective_from` | `timestamptz` | yes | Set on publish |
-| `effective_to` | `timestamptz` | yes | Set when superseded |
-| `published_by_user_id` | `uuid` | yes | LAB_CHECKER |
-| `published_at` | `timestamptz` | yes | |
-| `import_job_id` | `uuid` | yes | |
-Unique (`lab_site_id`, `version_no`). Partial unique (`lab_site_id`) where `status='PUBLISHED'`. Unique (`id`, `lab_site_id`). A trigger forbids updates to PUBLISHED rows (except the transition to SUPERSEDED, which also sets `effective_to`).
-
-### 5.14 `price_item` · **+ORG**
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `price_list_id` | `uuid` | no | |
-| `scope_line_id` | `uuid` | no | Same site as the price list (trigger) |
-| `price_paise` | `bigint` | no | CHECK ≥ 0 |
-| `sample_prep_paise` | `bigint` | no | default 0 |
-| `gst_rate_bp` | `int` | no | default 1800. CHECK 0–2800. Tax review (OQ-08). |
-| `sample_qty` | `numeric(12,3)` | no | |
-| `sample_unit_node_id` | `uuid` | no | UNIT taxonomy |
-| `packaging_instructions` | `text` | yes | |
-| `tat_days` | `int` | no | CHECK > 0 |
-| `is_available` | `boolean` | no | default true |
-Unique (`price_list_id`, `scope_line_id`). Immutable once the parent is published.
-
 ### 5.15 `slot_template` (+LV) · **+ORG**
 `lab_site_id`, `discipline_node_id null`, `weekday`, `start_time`, `end_time`, `capacity int CHECK > 0`, `active boolean`. CHECK `end_time > start_time`, `weekday` 1–7. Slots are generated 30 days ahead by a nightly job.
 
@@ -574,10 +442,6 @@ Contact details of a site that are not public (E-04). One row per site.
 | `contact_phone` | `varchar(20)` | yes | |
 | `public_contact` | `jsonb` | yes | Lab-set contact, shown to the customer of a booking after payment |
 
-### 5.18 `lab_penalty` (AO)
-Penalties recorded for scoring only (BR-074, BR-079; E-11). No money moves.
-`lab_org_id`, `lab_site_id`, `booking_id uuid null`, `rule varchar(10)` (e.g. `BR-074`), `reason text`, `occurred_at`, `recorded_by_user_id uuid null` (null = SYSTEM).
-
 ### 5.19 `accreditation_event` (AO)
 `accreditation_id`, `event_type accreditation_event_type`, `occurred_on date`, `details jsonb null`, `source_ref text null`. What NABL did to an accreditation, in order.
 
@@ -593,9 +457,6 @@ Penalties recorded for scoring only (BR-074, BR-079; E-11). No money moves.
 
 ### 6.1 `customer_site` (+LV)
 `organisation_id`, `name`, `address jsonb`, `pincode`, `state_code`, `geo_point geography null`, `gstin varchar(15) null` (site GSTIN if different), `contact jsonb`, `is_default_billing boolean`, `status`. Unique (`id`, `organisation_id`) for the booking foreign key.
-
-### 6.2 `customer_settings` (+LV)
-`organisation_id` (unique), `requester_can_pay boolean default false`, `default_customer_site_id uuid null`, `report_recipients jsonb null`.
 
 ### 6.3 `lead_request`
 `kind lead_kind` (`REQUEST_LAB`, `NO_RESULT`), `lab_site_id uuid null`, `query jsonb` (search criteria), `requester_user_id uuid null`, `contact_email citext null`, `status lead_status` (`NEW`, `IN_PROGRESS`, `CLOSED_ONBOARDED`, `CLOSED_NO_ACTION`), `assigned_to_user_id`, `notes`, `notified_at`.
@@ -619,11 +480,8 @@ Penalties recorded for scoring only (BR-074, BR-079; E-11). No money moves.
 | `item_name` | `text` | no | Indexed copy from the TRF |
 | `batch_no` | `varchar(100)` | yes | Indexed copy for duplicate detection |
 | `product_node_id` | `uuid` | yes | |
-| `declared_package_count` | `int` | no | CHECK 1–50 |
 | `slot_id` | `uuid` | yes | |
 | `preferred_drop_date` | `date` | no | |
-| `current_trf_version` | `int` | no | |
-| `price_list_id` | `uuid` | no | The list the snapshot came from |
 | `subtotal_paise` | `bigint` | no | Σ line price + prep |
 | `gst_paise` | `bigint` | no | |
 | `platform_fee_paise` | `bigint` | no | default 0 (CD-05) |
@@ -661,8 +519,6 @@ CHECKs (C-05): every `_paise` column ≥ 0; `status = 'CANCELLED'` ⇒ `cancella
 | `booking_id` | `uuid` | no | |
 | `line_no` | `int` | no | |
 | `scope_line_id` | `uuid` | no | |
-| `scope_line_version_id` | `uuid` | no | **Snapshot reference** |
-| `price_item_id` | `uuid` | no | From the published price list |
 | `snapshot` | `jsonb` | no | Parameter, method, range, discipline names and codes, sample qty and unit, TAT |
 | `unit_price_paise` | `bigint` | no | |
 | `sample_prep_paise` | `bigint` | no | |
@@ -673,18 +529,6 @@ CHECKs (C-05): every `_paise` column ≥ 0; `status = 'CANCELLED'` ⇒ `cancella
 | `cancelled_reason` | `text` | yes | |
 | `required_sample_qty` | `numeric(12,3)` | yes | Set by T-07 when an accepted counter-offer changes the quantity. Null = the snapshot quantity applies (A-08). |
 Unique (`booking_id`, `line_no`) and (`booking_id`, `scope_line_id`). Unique (`id`, `booking_id`). Price columns are immutable once the booking status isn't REQUESTED (trigger, C-11). CHECK `line_total_paise = unit_price_paise + sample_prep_paise + gst_paise`, all ≥ 0. Composite foreign key (`scope_line_version_id`, `scope_line_id`) to `scope_line_version`. Trigger: the scope line belongs to the booking's site and the price item to the booking's price list (C-06).
-
-### 7.3 `trf` (AO) · **+TK**
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `booking_id` | `uuid` | no | |
-| `version_no` | `int` | no | |
-| `schema_version` | `varchar(10)` | no | e.g. `trf.v1` |
-| `form` | `jsonb` | no | Validated by `packages/validation/trf.v1` |
-| `conformity_required` | `boolean` | no | |
-| `decision_rule` | `text` | yes | |
-| `submitted_by_user_id` | `uuid` | no | |
-Unique (`booking_id`, `version_no`).
 
 ### 7.4 `booking_status_history` (AO) · **+TK**
 `booking_id`, `transition_id varchar(6)` (e.g. `T-14`), `from_status null`, `to_status`, `actor_user_id null`, `actor_role null`, `actor_party party_type`, `reason text null`, `occurred_at`, `metadata jsonb null`.
@@ -741,27 +585,10 @@ Unique (`booking_id`, `seq_no`) and (`id`, `booking_id`). Trigger `trg_sample_gu
 | `activated_at` / `verify_until` / `retired_at` | `timestamptz` | yes | |
 Partial unique (`purpose`) where `status='ACTIVE'`.
 
-### 8.2 `package` (+LV) · **+TK**
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `booking_id` | `uuid` | no | |
-| `seq_no` | `int` | no | 1..N |
-| `total_packages` | `int` | no | N at issue time |
-| `is_top_up` | `boolean` | no | default false (EC-34) |
-| `short_code` | `char(6)` | no | Globally unique and never reused, including after a label is voided (C-09). Crockford base32. |
-| `label_version` | `int` | no | default 1 |
-| `qr_payload` | `text` | no | See `05-integrations/QR_AND_VERIFICATION.md` |
-| `signing_key_id` | `varchar(8)` | no | FK `qr_signing_key.key_id` |
-| `status` | `package_status` | no | `ISSUED`, `RECEIVED`, `MISSING`, `VOIDED` |
-| `lab_sample_id` | `varchar(60)` | yes | Set on receipt approval |
-| `received_at` | `timestamptz` | yes | |
-Unique (`booking_id`, `seq_no`, `label_version`). Unique (`id`, `booking_id`).
-
 ### 8.3 `custody_event` (AO) · **+TK**
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `booking_id` | `uuid` | no | |
-| `package_id` | `uuid` | yes | |
 | `event_type` | `custody_event_type` | no | `SLIPS_PRINTED`, `DISPATCHED`, `INTAKE_ACCEPTED`, `INTAKE_ON_HOLD`, `INTAKE_REJECTED`, `CONSENT_GIVEN`, `REPORT_BOUND` |
 | `actor_user_id` | `uuid` | yes | |
 | `actor_role` | `role_code` | yes | |
@@ -773,39 +600,6 @@ Unique (`booking_id`, `seq_no`, `label_version`). Unique (`id`, `booking_id`).
 | `clock_skew_flag` | `boolean` | no | Gap > 15 min (EC-50) |
 | `details` | `jsonb` | yes | e.g. rejection reason, scanned payload hash |
 **No GPS fields** (FS A.5). Photos are rows in `custody_event_photo` (§8.8). Partial unique (`device_id`, `client_seq`) where both are set, so a retried offline upload is recorded once (C-08).
-
-### 8.4 `receipt_record` (+LV until decided) · **+TK**
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| `booking_id` | `uuid` | no | |
-| `version_no` | `int` | no | Replacement = new version |
-| `received_at` | `timestamptz` | no | |
-| `declared_package_count` | `int` | no | |
-| `actual_package_count` | `int` | no | |
-| `condition_node_id` | `uuid` | no | SAMPLE_CONDITION taxonomy (intact, damaged, leaking, insufficient, seal broken…) |
-| `item_matches` / `batch_matches` / `quantity_sufficient` / `seal_intact` | `boolean` | no | |
-| `observed_batch_no` | `varchar(100)` | yes | |
-| `discrepancy_flag` | `boolean` | no | |
-| `discrepancy_notes` | `text` | yes | Required if the flag is set |
-| `maker_user_id` | `uuid` | no | |
-| `submitted_at` | `timestamptz` | no | |
-| `checker_user_id` | `uuid` | yes | |
-| `decision` | `receipt_decision` | yes | `APPROVED`, `HOLD_CONFIRMED`, `REJECTED_UNFIT` |
-| `decision_notes` | `text` | yes | |
-| `decided_at` | `timestamptz` | yes | |
-| `lab_sample_id` | `varchar(60)` | yes | Required when APPROVED or HOLD_CONFIRMED |
-CHECK `checker_user_id IS NULL OR checker_user_id <> maker_user_id`. Unique (`booking_id`, `version_no`). Unique (`id`, `booking_id`). Immutable after `decided_at` is set (trigger, B-10).
-
-CHECKs (C-05): `decision`, `checker_user_id` and `decided_at` are all set or all null; `decision IN ('APPROVED','HOLD_CONFIRMED')` ⇒ `lab_sample_id` set; `discrepancy_flag` ⇒ `discrepancy_notes` set; package counts ≥ 0.
-
-### 8.5 `receipt_package` · **+TK**
-`booking_id`, `receipt_record_id`, `package_id`, `scanned_at`, `scan_event_id` (FK `custody_event`), `condition_node_id null`, `notes`. Unique (`receipt_record_id`, `package_id`). Composite foreign keys (`receipt_record_id`, `booking_id`) and (`package_id`, `booking_id`), so the package and the receipt belong to the same booking (C-06).
-
-### 8.6 `hold_case` (+LV) · **+TK**
-`booking_id`, `receipt_record_id`, `reason_node_id`, `details text`, `due_at`, `customer_decision hold_decision null` (`PROCEED`, `REPLACE`, `CANCEL`), `decided_by_user_id`, `decided_at`, `escalated_at null`, `status hold_status` (`OPEN`, `DECIDED`, `ESCALATED`, `CLOSED`). Partial unique (`booking_id`) where status is `OPEN` or `ESCALATED` (C-07).
-
-### 8.7 `label_print` (AO) · **+TK**
-`booking_id`, `package_id null`, `label_version`, `printed_by_user_id`, `printed_by_party party_type`, `is_reprint boolean`, `reprint_reason text null`, `approved_by_user_id null` (Checker for lab reprints), `file_id null`. CHECK `approved_by_user_id IS NULL OR approved_by_user_id <> printed_by_user_id`.
 
 ### 8.8 `custody_event_photo` (AO) · **+TK**
 `custody_event_id`, `file_id` (FK `file_object`), `sha256 bytea`. Unique (`custody_event_id`, `file_id`). Replaces the two arrays on `custody_event` (C-11).
@@ -856,13 +650,11 @@ The report number and ULR live here only, not on the versions: an amendment keep
 | `original_sha256` | `bytea` | yes | Required from IN_REVIEW |
 | `stamped_file_id` | `uuid` | yes | Set by the stamp job that runs at submission (ADR-014, A-01). Required for RELEASED. |
 | `stamped_sha256` | `bytea` | yes | |
-| `bound_package_id` | `uuid` | yes | Required from IN_REVIEW. Composite foreign key (`bound_package_id`, `booking_id`) to `package` (BR-063). |
 | `bind_event_id` | `uuid` | yes | FK `custody_event` (`REPORT_BOUND`). Required from IN_REVIEW. |
 | `amendment_reason` | `text` | yes | Required when `is_amendment` |
 | `maker_user_id` | `uuid` | no | |
 | `submitted_at` | `timestamptz` | yes | |
 | `checker_user_id` | `uuid` | yes | |
-| `checker_mfa_at` | `timestamptz` | yes | Step-up evidence |
 | `decided_at` | `timestamptz` | yes | |
 | `review_comments` | `text` | yes | Required on RETURNED |
 | `verification_code` | `varchar(16)` | yes | Unique. Non-guessable (≥ 80 bits, base32). Set at submission so it can be stamped (A-01). It resolves only once the version is RELEASED or SUPERSEDED. |
@@ -883,9 +675,6 @@ Trigger (B-10): once RELEASED, a row can change only to SUPERSEDED, setting `sup
 
 ### 9.5 `report_access_log` (AO) · **+TK**
 `report_version_id`, `accessor_user_id null`, `access_type` (`DOWNLOAD`, `SHARE_LINK_DOWNLOAD`, `BREAK_GLASS`), `share_link_id null`, `grant_id uuid null` (FK `break_glass_grant`, required when `access_type = 'BREAK_GLASS'`), `reason text null`, `ip_address`, `occurred_at`.
-
-### 9.6 `verification_event` (AO)
-`verification_code`, `result verification_result` (`GENUINE_CURRENT`, `GENUINE_SUPERSEDED`, `NOT_FOUND`, `REVOKED`), `ip_hash bytea`, `user_agent_family varchar(40)`, `occurred_at`. Used for rate-limiting analysis, and holds no personal data beyond the IP hash.
 
 ### 9.7 `break_glass_grant` (+LV) · **+TK**
 A time-boxed permission for one platform user to open one report file (E-08).
@@ -934,12 +723,6 @@ Unique (`booking_id`, `attempt_no`). Unique (`gateway`, `gateway_order_ref`). Un
 
 ### 10.6 `payout_item` · **+TK**
 `payout_id`, `booking_id`, `amount_paise`, `voided_at timestamptz null`. `voided_at` is set in the same transaction that moves the parent payout to `CANCELLED` or `FAILED`. Partial unique (`booking_id`) where `voided_at IS NULL`, so a booking is never paid out twice (B-03).
-
-### 10.7 `payout_hold` (+LV) · **+TK**
-`booking_id`, `reason_type` (`DISPUTE`, `OPS_MANUAL`, `COMPLIANCE`), `dispute_id null`, `placed_by_user_id null`, `placed_at`, `released_by_user_id null`, `released_at null`, `notes`. Payout eligibility needs no open holds.
-
-### 10.8 `ledger_account`
-`code varchar(40)` (`GATEWAY_CLEARING`, `CUSTOMER_PREPAYMENT`, `LAB_PAYABLE`, `REFUND_PAYABLE`, `GST_PAYABLE_ON_BEHALF`, `PLATFORM_FEE_REVENUE`, `CANCELLATION_FEE_PAYABLE_LAB`, `PAYOUT_CLEARING`, `SUSPENSE`), `party_org_id uuid null` (party-scoped accounts such as `LAB_PAYABLE` per lab), `normal_balance` (`DEBIT`, `CREDIT`), `status`. Unique `NULLS NOT DISTINCT` (`code`, `party_org_id`). The chart of accounts needs review by Finance (OQ-08).
 
 ### 10.9 `ledger_journal` (AO) · **+TK (nullable, set when `booking_id` is set)**
 `journal_type` (`PAYMENT_CAPTURED`, `REFUND_ISSUED`, `CANCELLATION_FEE`, `NO_SHOW_FEE`, `PAYOUT_RELEASED`, `DUPLICATE_CAPTURE`, `ADJUSTMENT`), `booking_id null`, `payment_transaction_id null`, `refund_id null`, `payout_id null`, `description`, `occurred_at`, `posted_by_user_id null`, `reverses_journal_id null`.
@@ -1004,9 +787,6 @@ Unique (`dispute_no`). Unique (`id`, `customer_org_id`, `lab_org_id`). Partial u
 ### 11.2 `dispute_message` (AO) · **+TK**
 `dispute_id`, `author_user_id`, `author_party`, `body`, `visibility` (`ALL`, `PLATFORM_ONLY`), `occurred_at`.
 
-### 11.3 `dispute_evidence` (AO) · **+TK**
-`dispute_id`, `file_id`, `submitted_by_user_id`, `description`.
-
 ### 11.4 `rating` · **+TK**
 `booking_id`, `direction` (`CUSTOMER_TO_LAB`, `LAB_TO_CUSTOMER`), `rated_by_user_id`, `score_overall smallint` (1–5), `score_tat smallint null`, `score_communication smallint null`, `comment text null`, `is_public boolean` (false for lab→customer). Unique (`booking_id`, `direction`). CHECK every score 1–5; `direction = 'LAB_TO_CUSTOMER'` ⇒ `is_public = false`.
 
@@ -1056,56 +836,36 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `membership_site` | identity | id, created_at, updated_at, created_by |  |  |  |  |
 | `invitation` | identity | id, created_at, updated_at, created_by |  |  |  |  |
 | `otp_challenge` | identity | id, created_at, updated_at, created_by |  |  |  |  |
-| `mfa_factor` | identity | id, created_at, updated_at, created_by |  |  |  |  |
-| `mfa_recovery_code` | identity | id, created_at, updated_at, created_by |  |  |  |  |
 | `user_session` | identity | id, created_at, updated_at, created_by |  |  |  |  |
-| `invitation_site` | identity | id, created_at, updated_at, created_by |  |  |  |  |
 | `organisation_private` | identity | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `organisation_version` | identity | id, created_at, created_by | ✔ |  |  |  |
 | `consent` | identity | id, created_at, created_by | ✔ |  |  |  |
 | `file_object` | files | id, created_at, updated_at, created_by |  |  |  |  |
 | `file_link` | files | id, created_at, updated_at, created_by |  |  |  |  |
 | `md_taxonomy` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `md_node_type` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `md_attribute_definition` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `md_node` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `md_node_version` | masterdata | id, created_at, created_by | ✔ |  |  |  |
-| `md_change_set` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `md_change_item` | masterdata | id, created_at, updated_at, created_by |  |  |  |  |
-| `import_mapping_template` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `import_job` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `import_row` | masterdata | id, created_at, updated_at, created_by |  |  |  |  |
-| `accreditation_body` | masterdata | id, created_at, updated_at, created_by |  |  |  |  |
-| `accreditation_standard` | masterdata | id, created_at, updated_at, created_by |  |  |  |  |
 | `search_synonym` | masterdata | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `search_synonym_version` | masterdata | id, created_at, created_by | ✔ |  |  |  |
 | `lab_site` | labs | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `lab_site_version` | labs | id, created_at, created_by | ✔ |  |  |  |
 | `accreditation` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
-| `accreditation_version` | labs | id, created_at, created_by | ✔ |  |  |  |
 | `scope_line` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
-| `scope_line_version` | labs | id, created_at, created_by | ✔ |  |  |  |
 | `lab_claim_request` | labs | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `kyc_document` | labs | id, created_at, updated_at, created_by |  |  |  |  |
 | `bank_account` | labs | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `receiving_hours` | labs | id, created_at, updated_at, created_by |  |  |  | ✔ |
 | `site_closure` | labs | id, created_at, updated_at, created_by |  |  |  | ✔ |
 | `retention_rule` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
-| `price_list` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
-| `price_item` | labs | id, created_at, updated_at, created_by |  |  |  |  |
 | `slot_template` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
 | `slot` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
 | `lab_site_private` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
-| `lab_penalty` | labs | id, created_at, created_by | ✔ |  |  |  |
 | `accreditation_event` | labs | id, created_at, created_by | ✔ |  |  |  |
 | `test_package` | labs | id, created_at, updated_at, created_by |  | ✔ |  | ✔ |
 | `test_package_line` | labs | id, created_at, updated_at, created_by |  |  |  |  |
 | `customer_site` | customers | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `customer_settings` | customers | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `lead_request` | customers | id, created_at, updated_at, created_by |  |  |  |  |
 | `booking` | booking | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `booking_line` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
-| `trf` | booking | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `booking_status_history` | booking | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `counter_offer` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `slot_hold` | booking | id, created_at, updated_at, created_by |  |  | via `booking` |  |
@@ -1113,12 +873,7 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `sample` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `booking_flag` | booking | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `qr_signing_key` | custody | id, created_at, updated_at, created_by |  | ✔ |  |  |
-| `package` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `custody_event` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
-| `receipt_record` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
-| `receipt_package` | custody | id, created_at, updated_at, created_by |  |  | via `booking` |  |
-| `hold_case` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
-| `label_print` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `custody_event_photo` | custody | id, created_at, created_by | ✔ |  | via `custody_event` |  |
 | `dispatch` | custody | id, created_at, created_by | ✔ |  | via `booking` |  |
 | `intake` | custody | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
@@ -1128,7 +883,6 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `report_parameter_result` | reports | id, created_at, updated_at, created_by |  |  | via `booking` |  |
 | `report_share_link` | reports | id, created_at, updated_at, created_by |  | ✔ | via `report_version` |  |
 | `report_access_log` | reports | id, created_at, created_by | ✔ |  | via `report_version` |  |
-| `verification_event` | reports | id, created_at | ✔ |  |  |  |
 | `break_glass_grant` | reports | id, created_at, updated_at, created_by |  | ✔ | via `report_version` |  |
 | `payment_order` | payments | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `payment_transaction` | payments | id, created_at, created_by | ✔ |  | via `payment_order` |  |
@@ -1136,8 +890,6 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `refund` | payments | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `payout` | payments | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `payout_item` | payments | id, created_at, updated_at, created_by |  |  | via `booking` |  |
-| `payout_hold` | payments | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
-| `ledger_account` | payments | id, created_at, updated_at, created_by |  |  |  |  |
 | `ledger_journal` | payments | id, created_at, created_by | ✔ |  | nullable |  |
 | `ledger_entry` | payments | id, created_at, created_by | ✔ |  |  |  |
 | `document_series` | payments | id, created_at, updated_at, created_by |  |  |  |  |
@@ -1146,7 +898,6 @@ Generated from the Prisma schema, in schema order. **Std** lists the standard co
 | `settlement_report_line` | payments | id, created_at, updated_at, created_by |  |  |  |  |
 | `dispute` | disputes | id, created_at, updated_at, created_by |  | ✔ | via `booking` |  |
 | `dispute_message` | disputes | id, created_at, created_by | ✔ |  | via `dispute` |  |
-| `dispute_evidence` | disputes | id, created_at, created_by | ✔ |  | via `dispute` |  |
 | `rating` | disputes | id, created_at, updated_at, created_by |  |  | via `booking` |  |
 | `notification_template` | notifications | id, created_at, updated_at, created_by |  | ✔ |  |  |
 | `notification` | notifications | id, created_at, updated_at, created_by |  |  |  |  |

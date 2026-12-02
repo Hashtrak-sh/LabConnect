@@ -32,12 +32,10 @@ model FileObject {
   importJobs ImportJob[] @relation("import_job_source_file_id")
   labClaimRequests LabClaimRequest[] @relation("lab_claim_request_authorisation_file_id")
   kycDocuments KycDocument[] @relation("kyc_document_file_id")
-  labelPrints LabelPrint[] @relation("label_print_file_id")
   custodyEventPhotos CustodyEventPhoto[] @relation("custody_event_photo_file_id")
   reportVersionsAsOriginalFile ReportVersion[] @relation("report_version_original_file_id")
   reportVersionsAsStampedFile ReportVersion[] @relation("report_version_stamped_file_id")
   financialDocuments FinancialDocument[] @relation("financial_document_file_id")
-  disputeEvidences DisputeEvidence[] @relation("dispute_evidence_file_id")
   dispatchs Dispatch[] @relation("dispatch_photo_file_id")
 
   @@unique([bucket, objectKey])

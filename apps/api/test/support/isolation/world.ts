@@ -12,7 +12,6 @@ import {
   createCustomer,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   createUser,
   loadReference,
   seedReference,
@@ -115,9 +114,8 @@ export async function buildWorld(t: IdentityApp): Promise<World> {
     await seedReference(tx);
     const reference = await loadReference(tx);
     const platform = await createPlatformTeam(tx);
-    const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO isolation world');
-    const catalogue = await createCatalogue(tx, reference, changeSetId);
-    const context = { reference, platform, catalogue, changeSetId };
+    const catalogue = await createCatalogue(tx, reference);
+    const context = { reference, platform, catalogue };
     const customerA = await createCustomer(tx, { name: 'DEMO Customer Alpha' });
     const customerB = await createCustomer(tx, { name: 'DEMO Customer Bravo' });
     const labA = await createLab(tx, context, { name: 'DEMO Lab Alpha', sites: [{}, {}] });

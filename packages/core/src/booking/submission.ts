@@ -284,7 +284,6 @@ export async function submitBooking(
       labOrgId: priced.labOrgId,
       itemName: first.itemName,
       batchNo: first.batchNo,
-      declaredPackageCount: input.request.samples.length,
       conformityRequired: input.request.conformityRequired,
       decisionRule: input.request.decisionRule,
       specialInstructions: input.request.specialInstructions,
@@ -394,7 +393,6 @@ export async function editBooking(
         : {
             itemName: firstSample(request).itemName,
             batchNo: firstSample(request).batchNo,
-            declaredPackageCount: request.samples.length,
             conformityRequired: request.conformityRequired,
             decisionRule: request.decisionRule,
             specialInstructions: request.specialInstructions,

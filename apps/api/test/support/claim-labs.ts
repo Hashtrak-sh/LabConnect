@@ -4,7 +4,6 @@ import {
   createCatalogue,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   type LabContext,
   type LabFixture,
   type LabOptions,
@@ -37,9 +36,8 @@ export function useClaimLabs(t: IdentityApp, now: Date) {
       await seedReference(tx);
       const reference = await loadReference(tx);
       const platform = await createPlatformTeam(tx);
-      const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO claim http tests');
-      const catalogue = await createCatalogue(tx, reference, changeSetId);
-      return { reference, platform, catalogue, changeSetId };
+      const catalogue = await createCatalogue(tx, reference);
+      return { reference, platform, catalogue };
     }, PATIENT);
   });
 

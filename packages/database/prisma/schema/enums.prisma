@@ -132,12 +132,6 @@ enum OtpPurpose {
   @@map("otp_purpose")
 }
 
-enum MfaFactorType {
-  TOTP
-
-  @@map("mfa_factor_type")
-}
-
 enum FilePurpose {
   REPORT_ORIGINAL
   REPORT_STAMPED
@@ -171,67 +165,6 @@ enum MdStatus {
   @@map("md_status")
 }
 
-enum MdDataType {
-  STRING
-  INTEGER
-  DECIMAL
-  BOOLEAN
-  DATE
-  ENUM
-  NODE_REF
-  STRING_ARRAY
-
-  @@map("md_data_type")
-}
-
-enum ChangeSource {
-  MANUAL
-  IMPORT
-  LAB_PROPOSAL
-  NABL_SYNC
-
-  @@map("change_source")
-}
-
-enum ChangeSetStatus {
-  DRAFT
-  IN_REVIEW
-  APPROVED
-  PUBLISHED
-  REJECTED
-  CANCELLED
-
-  @@map("change_set_status")
-}
-
-enum MdTargetType {
-  MD_NODE
-  LAB_ORG
-  LAB_SITE
-  ACCREDITATION
-  SCOPE_LINE
-  SYNONYM
-
-  @@map("md_target_type")
-}
-
-enum ChangeOperation {
-  CREATE
-  UPDATE
-  DEACTIVATE
-  REACTIVATE
-
-  @@map("change_operation")
-}
-
-enum ValidationStatus {
-  VALID
-  WARNING
-  ERROR
-
-  @@map("validation_status")
-}
-
 enum ImportKind {
   NABL_LABS
   NABL_SCOPE
@@ -250,13 +183,6 @@ enum ImportStatus {
   DISCARDED
 
   @@map("import_status")
-}
-
-enum ImportSourceFormat {
-  CSV
-  XLSX
-
-  @@map("import_source_format")
 }
 
 enum ImportMatchResult {
@@ -336,15 +262,6 @@ enum ClaimRequestStatus {
   EXPIRED
 
   @@map("claim_request_status")
-}
-
-enum PriceListStatus {
-  DRAFT
-  PUBLISHED
-  SUPERSEDED
-  DISCARDED
-
-  @@map("price_list_status")
 }
 
 enum SlotStatus {
@@ -445,15 +362,6 @@ enum KeyStatus {
   @@map("key_status")
 }
 
-enum PackageStatus {
-  ISSUED
-  RECEIVED
-  MISSING
-  VOIDED
-
-  @@map("package_status")
-}
-
 enum CustodyEventType {
   REPORT_BOUND
   SLIPS_PRINTED
@@ -466,29 +374,12 @@ enum CustodyEventType {
   @@map("custody_event_type")
 }
 
-enum ReceiptDecision {
-  APPROVED
-  HOLD_CONFIRMED
-  REJECTED_UNFIT
-
-  @@map("receipt_decision")
-}
-
 enum HoldDecision {
   PROCEED
   REPLACE
   CANCEL
 
   @@map("hold_decision")
-}
-
-enum HoldStatus {
-  OPEN
-  DECIDED
-  ESCALATED
-  CLOSED
-
-  @@map("hold_status")
 }
 
 enum ReportStatus {
@@ -524,15 +415,6 @@ enum ReportAccessType {
   BREAK_GLASS
 
   @@map("report_access_type")
-}
-
-enum VerificationResult {
-  GENUINE_CURRENT
-  GENUINE_SUPERSEDED
-  NOT_FOUND
-  REVOKED
-
-  @@map("verification_result")
 }
 
 enum GatewayCode {
@@ -606,21 +488,6 @@ enum PayoutMechanism {
   TBD
 
   @@map("payout_mechanism")
-}
-
-enum PayoutHoldReason {
-  DISPUTE
-  OPS_MANUAL
-  COMPLIANCE
-
-  @@map("payout_hold_reason")
-}
-
-enum LedgerNormalBalance {
-  DEBIT
-  CREDIT
-
-  @@map("ledger_normal_balance")
 }
 
 enum LedgerJournalType {

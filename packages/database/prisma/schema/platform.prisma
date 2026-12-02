@@ -52,7 +52,6 @@ model AuditLog {
   ipAddress String? @map("ip_address") @db.Inet
   userAgent String? @map("user_agent")
 
-
   @@id([id, occurredAt])
   @@index([entityType, entityId, occurredAt])
   @@index([actorUserId, occurredAt])
@@ -72,7 +71,6 @@ model OutboxEvent {
   lastError String? @map("last_error")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-
   @@index([occurredAt], map: "ix_outbox_event_unpublished", where: { publishedAt: null })
   @@map("outbox_event")
 }
@@ -81,7 +79,6 @@ model ProcessedEvent {
   consumer String @db.VarChar(60)
   eventId String @map("event_id") @db.Uuid
   processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
-
 
   @@id([consumer, eventId])
   @@map("processed_event")
@@ -141,7 +138,6 @@ model AuditLogChain {
   prevHash Bytes? @map("prev_hash")
   hash Bytes
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
 
   @@unique([chainMonth, seq])
   @@unique([auditLogId])

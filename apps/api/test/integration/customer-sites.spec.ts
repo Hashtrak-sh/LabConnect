@@ -218,8 +218,8 @@ describe('customer sites: /v1/customer/sites', () => {
     const site = (await create(customer.token, { name: 'Default', address: ADDRESS }))
       .body as SiteBody;
     await t.owner((tx) =>
-      tx.customerSettings.updateMany({
-        where: { organisationId: customer.organisationId },
+      tx.organisation.update({
+        where: { id: customer.organisationId },
         data: { defaultCustomerSiteId: site.id },
       }),
     );

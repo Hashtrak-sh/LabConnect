@@ -143,3 +143,15 @@ Template:
 - **Status:** Accepted (2026-12-02, product decision). Needs the client's written agreement: specification of 30 November 2026, section 7.7, asks for MFA for lab users and Ops.
 - **Decision:** Remove the authenticator (TOTP), recovery codes, the partial session and the step-up from the API, the contract, the web app and the permission model. Every role signs in with an emailed one-time code.
 - **Consequences:** Supersedes the MFA parts of ADR-006 and of `AUTHENTICATION_AND_AUTHORISATION.md`. Report release, payouts and refunds rest on the session alone until the report is e-signed. The one-time code rules become the only protection of an account: a new request must not cancel a code for its owner, the code should be tied to the browser that asked, and wrong guesses need a limit over time. On a demonstration server the fixed code opens every demo account, Platform Ops included.
+
+## ADR-025: Samples, dispatch and intake with one lab user; price on the test; the tables they replace removed
+- **Status:** Accepted (2026-12-02, product decision), from the specification of 30 November 2026.
+- **Context:** The specification replaces the scanned packages, the two-person receipt and the published price lists: the customer sends samples by their own courier with a plain slip, one lab user per site receives, signs and releases, and the price is set per test.
+- **Decision:**
+  1. **One lab role.** `LAB_MAKER` and `LAB_CHECKER` become `LAB_USER`. Self-approval rules (CD-22, CD-23 and the Maker/Checker parts of other documents) no longer apply; who prepared, reviewed and signed is recorded on the report.
+  2. **Samples, dispatch, intake.** `sample`, `dispatch`, `intake` and `sample_lab_id` replace the request form, packages, receipts and hold cases. The state machine gains SHIPPED and INTAKE_REJECTED and loses SAMPLE_RECORDED and NO_SHOW; a late sample is flagged, not closed.
+  3. **Price on `scope_line`.** A counter-offer may change the price of a line (supersedes CD-08).
+  4. **Report release** needs the signatory's checklist and is verified publicly by ULR or code.
+  5. **Removal.** Migration `20261202120000_remove_replaced_tables` drops 29 tables: 81 remain. Data with a new home is copied; request forms, packages, receipts, holds and price lists have none.
+- **Not decided here:** the membership tables stay for now; `organisation_private` stays separate, because `organisation` is publicly readable and a row rule cannot hide its columns.
+- **Consequences:** The bulk-import, change-set and lab-proposal operations that served the removed tables left the contract; none was built. How Ops edits a master list is still to be specified. Refunds (a rejected sample, a cancellation on hold), disputes, payouts and ledger postings are not built.

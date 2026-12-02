@@ -5,6 +5,7 @@ import { istDateKey } from '../platform/business-calendar.js';
 import type { CoreErrorIssue } from '../platform/errors.js';
 import type { BookingLineSnapshotView } from './detail.js';
 import { BookingError } from './errors.js';
+import { accreditationSchemeColumns } from '../labs/accreditation-scheme.js';
 
 // Pricing a booking (FR-BKG-05, BR-001, BR-003, BR-019, BR-020): each chosen scope line checked to be bookable, and the frozen line snapshot that
 // T-01 and T-02 write. Lab reference data (sites, scope with prices, accreditations)
@@ -222,15 +223,12 @@ export async function labSnapshotOf(
     }[]
   >(Prisma.sql`
     SELECT s.name AS site_name, s.address, s.state_code, s.pincode,
-           a.certificate_no, ab.code AS body_code, ab.name AS body_name,
-           ab.verification_url_template, st.code AS standard_code, st.name AS standard_name,
+           a.certificate_no, ${accreditationSchemeColumns},
            a.lab_category::text AS lab_category, a.valid_from::text AS valid_from,
            a.valid_to::text AS valid_to, a.status::text AS status,
            a.status_as_of::text AS status_as_of
       FROM lab_site s
       JOIN accreditation a ON a.id = ${accreditationId}::uuid AND a.lab_site_id = s.id
-      JOIN accreditation_body ab ON ab.id = a.accreditation_body_id
-      JOIN accreditation_standard st ON st.id = a.standard_id
      WHERE s.id = ${labSiteId}::uuid`);
   const row = rows[0];
   if (row === undefined) throw new Error('The booked site or accreditation is gone.');

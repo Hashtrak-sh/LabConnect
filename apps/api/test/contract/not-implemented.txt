@@ -5,21 +5,16 @@
 # - An operation added to the contract must be listed here until it is implemented.
 # - Every line names an operationId that exists in the contract.
 # Regenerate: pnpm --filter @labconnect/api contract:update-not-implemented
-addAdminChangeItem
 addDisputeEvidence
 addDisputeMessage
-approveAdminChangeSet
 approveAdminLabSitePin
 approveAdminRefund
 approveBreakGlassGrant
 assignAdminDispute
 cancelAdminBooking
-cancelAdminChangeSet
 commitAdminImport
-createAdminChangeSet
 createAdminImport
 createAdminImportUploadUrl
-createAdminMappingTemplate
 createAdminNotificationTemplate
 createAdminPlatformUser
 createAdminSettlementUploadUrl
@@ -31,7 +26,6 @@ createLabBankAccount
 createLabInvitation
 createLabKycDocument
 createLabKycUploadUrl
-createLabProposal
 createLabSiteClosure
 createReportShareLink
 deactivateCustomerUser
@@ -40,11 +34,8 @@ deleteLabSiteClosure
 discardAdminImport
 exportAdminAccountingCsv
 getAdminBooking
-getAdminChangeSet
-getAdminChangeSetImpact
 getAdminConfigValue
 getAdminImport
-getAdminMappingTemplate
 getAdminNotificationTemplate
 getAdminOpsBoard
 getAdminPlatformUser
@@ -60,21 +51,16 @@ getLabRetentionRules
 getLabSite
 getLabSlotTemplates
 importAdminSettlementReport
-listAdminAttributeDefinitions
 listAdminBookings
-listAdminChangeItems
-listAdminChangeSets
 listAdminDisputes
 listAdminGeocodeQueue
 listAdminImportRows
 listAdminLeads
-listAdminMappingTemplates
 listAdminNodeTypes
 listAdminNotificationTemplates
 listAdminPayouts
 listAdminPlatformUsers
 listAdminReconciliationExceptions
-listAdminRecordVersions
 listAdminRefunds
 listAdminSettlementLines
 listAdminTaxonomies
@@ -88,10 +74,8 @@ listLabSiteClosures
 listLabSlots
 listLabUsers
 placeAdminPayoutHold
-publishAdminChangeSet
 raiseDispute
 rateBooking
-rejectAdminChangeSet
 rejectBreakGlassGrant
 releaseAdminPayout
 releaseAdminPayoutHold
@@ -102,7 +86,6 @@ revokeCustomerInvitation
 revokeLabInvitation
 revokeReportShareLink
 searchAdminAuditLog
-sendBackAdminChangeSet
 setAdminConfigValue
 setAdminPlatformUserRoles
 setLabReceivingHours
@@ -110,9 +93,7 @@ setLabRetentionRules
 setLabScopeLineAvailability
 setLabScopeLinePrice
 setLabSlotTemplates
-submitAdminChangeSet
 updateAdminLead
-updateAdminMappingTemplate
 updateAdminNotificationTemplate
 updateAdminPlatformUser
 updateCustomerOrganisation

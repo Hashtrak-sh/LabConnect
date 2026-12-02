@@ -7,6 +7,7 @@ import type {
   PublicListingStatus,
   ScopeSiteType,
 } from './model.js';
+import { accreditationSchemeColumns } from '../labs/accreditation-scheme.js';
 
 /*
  * The one place where the search module reads the tables of other modules (labs, masterdata,
@@ -80,11 +81,7 @@ export function visibleLinesSql(asOf: Date, options: VisibleLinesOptions): Prism
       a.valid_to::text AS valid_to,
       a.status_as_of::text AS status_as_of,
       a.lab_category::text AS lab_category,
-      b.code AS body_code,
-      b.name AS body_name,
-      b.verification_url_template,
-      st.code AS standard_code,
-      st.name AS standard_name,
+      ${accreditationSchemeColumns},
       d.code AS d_code, d.name AS d_name,
       g.code AS g_code, g.name AS g_name,
       p.code AS p_code, p.name AS p_name, p.aliases AS p_aliases,
@@ -102,8 +99,6 @@ export function visibleLinesSql(asOf: Date, options: VisibleLinesOptions): Prism
     JOIN lab_site s ON s.id = sl.lab_site_id
     JOIN organisation o ON o.id = s.organisation_id
     JOIN accreditation a ON a.id = sl.accreditation_id
-    JOIN accreditation_body b ON b.id = a.accreditation_body_id
-    JOIN accreditation_standard st ON st.id = a.standard_id
     JOIN md_node d ON d.id = sl.discipline_node_id
     JOIN md_node pa ON pa.id = sl.parameter_node_id
     LEFT JOIN md_node g ON g.id = sl.group_node_id

@@ -27,7 +27,7 @@ describe('migrations applied to an empty database', () => {
         ORDER BY 1`,
     );
     expect(result.rows.map((row) => row.relname)).toEqual(specified);
-    expect(specified).toHaveLength(110);
+    expect(specified).toHaveLength(81);
   });
 
   it('booking_transition equals the transition table in BOOKING_STATE_MACHINE.md', async () => {
@@ -114,6 +114,6 @@ describe('the constraint register', () => {
     const tested = new Set([...testSources.matchAll(/\bC-\d\d\b/g)].map((match) => match[0]));
     const missing = registered.filter((id) => !tested.has(id));
     expect(missing).toEqual([...notYetTested].sort());
-    expect(registered).toHaveLength(77);
+    expect(registered).toHaveLength(70);
   });
 });

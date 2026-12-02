@@ -30,9 +30,7 @@ model Dispute {
   createdByUser AppUser? @relation("dispute_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   booking Booking @relation("dispute_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
   refunds Refund[] @relation("refund_dispute_id")
-  payoutHolds PayoutHold[] @relation("payout_hold_dispute_id")
   disputeMessages DisputeMessage[] @relation("dispute_message_dispute_id_customer_org_id_lab_org_id")
-  disputeEvidences DisputeEvidence[] @relation("dispute_evidence_dispute_id_customer_org_id_lab_org_id")
   bookingFlags BookingFlag[] @relation("booking_flag_dispute_id")
 
   @@unique([disputeNo])
@@ -63,26 +61,6 @@ model DisputeMessage {
 
   @@index([disputeId, occurredAt])
   @@map("dispute_message")
-}
-
-model DisputeEvidence {
-  id String @id @db.Uuid
-  customerOrgId String @map("customer_org_id") @db.Uuid
-  labOrgId String @map("lab_org_id") @db.Uuid
-  disputeId String @map("dispute_id") @db.Uuid
-  fileId String @map("file_id") @db.Uuid
-  submittedByUserId String @map("submitted_by_user_id") @db.Uuid
-  description String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  file FileObject @relation("dispute_evidence_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  submittedByUser AppUser @relation("dispute_evidence_submitted_by_user_id", fields: [submittedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("dispute_evidence_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  dispute Dispute @relation("dispute_evidence_dispute_id_customer_org_id_lab_org_id", fields: [disputeId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
-
-  @@index([disputeId])
-  @@map("dispute_evidence")
 }
 
 model Rating {

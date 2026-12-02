@@ -511,13 +511,7 @@ describe('sessions over HTTP', () => {
         ).rows
           .map((row) => row.row)
           .join('\n');
-      for (const table of [
-        'audit_log',
-        'outbox_event',
-        'user_session',
-        'mfa_factor',
-        'mfa_recovery_code',
-      ]) {
+      for (const table of ['audit_log', 'outbox_event', 'user_session']) {
         const text = await every(table);
         for (const secret of secrets) expect(text, table).not.toContain(secret);
       }

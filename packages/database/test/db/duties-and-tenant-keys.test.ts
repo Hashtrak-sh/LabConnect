@@ -18,18 +18,6 @@ describe('separation of duties and roles', () => {
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
 
   it(
-    'C-04 rejects a change set approved by the user who prepared it',
-    inTx(async () => {
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'md_change_set', world.changeSet, { approved_by_user_id: world.users.ops }),
-      );
-      await update(db(), 'md_change_set', world.changeSet, {
-        approved_by_user_id: world.users.admin,
-      });
-    }),
-  );
-
-  it(
     'C-05 C-33 allow one lab role per membership and no duplicate active role',
     inTx(async () => {
       // the maker already holds LAB_USER
@@ -175,20 +163,6 @@ describe('separation of duties and roles', () => {
   );
 
   it(
-    'C-35 allows one active MFA factor per user',
-    inTx(async () => {
-      const factor = {
-        user_id: world.users.checker,
-        factor_type: 'TOTP',
-        secret_ciphertext: Buffer.from('x'),
-        verified_at: new Date(),
-      };
-      await insert(db(), 'mfa_factor', factor);
-      await expectPgError(db(), PG.unique, () => insert(db(), 'mfa_factor', factor));
-    }),
-  );
-
-  it(
     'C-36 stops a session from activating another user’s membership',
     inTx(async () => {
       const session = {
@@ -206,29 +180,6 @@ describe('separation of duties and roles', () => {
       await insert(db(), 'user_session', {
         ...session,
         active_membership_id: world.memberships.maker,
-      });
-    }),
-  );
-
-  it(
-    'C-37 limits invitation sites to the inviting lab',
-    inTx(async () => {
-      const invitation = await insert(db(), 'invitation', {
-        organisation_id: world.orgs.lab,
-        email: 'new.maker@example.test',
-        roles: '{LAB_USER}',
-        token_hash: Buffer.from(uuid()),
-        expires_at: new Date(Date.now() + 86_400_000),
-      });
-      await expectPgError(db(), PG.rule, () =>
-        insert(db(), 'invitation_site', {
-          invitation_id: invitation,
-          lab_site_id: world.otherLab.site,
-        }),
-      );
-      await insert(db(), 'invitation_site', {
-        invitation_id: invitation,
-        lab_site_id: world.lab.site,
       });
     }),
   );
@@ -322,11 +273,8 @@ describe('tenant keys are guaranteed by foreign keys', () => {
   );
 
   it(
-    'C-40 keeps a booking’s price list, slot and billing site inside the right site and customer',
+    'C-40 keeps a booking’s slot and billing site inside the right site and customer',
     inTx(async () => {
-      await expectPgError(db(), PG.foreignKey, () =>
-        createBooking(db(), world, { overrides: { price_list_id: world.otherLab.priceList } }),
-      );
       const otherCustomersSite = await insert(db(), 'customer_site', {
         organisation_id: world.orgs.otherCustomer,
         name: 'DEMO plant',

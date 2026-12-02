@@ -13,32 +13,22 @@ const OPEN_INSERT_POLICIES = ['audit_log', 'lead_request', 'outbox_event', 'time
 /** Tables without row-level security that the API role may insert into: guarded by code only. */
 const TABLES_WITHOUT_RLS = [
   'accreditation',
-  'accreditation_body',
-  'accreditation_standard',
-  'accreditation_version',
   'config_parameter',
   'fee_rule',
   'holiday_calendar',
   'lab_site',
-  'lab_site_version',
-  'md_attribute_definition',
   'md_node',
   'md_node_type',
-  'md_node_version',
   'md_taxonomy',
   'notification_template',
   'organisation',
-  'organisation_version',
   'qr_signing_key',
   'receiving_hours',
   'retention_rule',
   'scope_line',
-  'scope_line_version',
   'search_synonym',
-  'search_synonym_version',
   'site_closure',
   'slot',
-  'verification_event',
 ];
 
 describe('withPublicWriteContext: what an anonymous visitor can insert into', () => {
@@ -68,7 +58,7 @@ describe('withPublicWriteContext: what an anonymous visitor can insert into', ()
       withPublicWriteContext(
         platform.api(),
         (tx) =>
-          tx.$executeRaw`INSERT INTO customer_settings (organisation_id) VALUES (gen_random_uuid())`,
+          tx.$executeRaw`INSERT INTO organisation_private (organisation_id) VALUES (gen_random_uuid())`,
       ),
     ).rejects.toThrow(/row-level security/);
   });

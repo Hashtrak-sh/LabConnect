@@ -78,17 +78,10 @@ describe('organisations, labs and master data', () => {
       await expectPgError(db(), PG.check, () =>
         update(db(), 'accreditation', world.lab.accreditation, { valid_to: '2025-12-31' }),
       );
-      const duplicate = await db().query(
-        'SELECT accreditation_body_id, standard_id FROM accreditation WHERE id = $1',
-        [world.lab.accreditation],
-      );
       await expectPgError(db(), PG.unique, () =>
         insert(db(), 'accreditation', {
           organisation_id: world.orgs.lab,
           lab_site_id: world.lab.site,
-          accreditation_body_id: (duplicate.rows[0] as { accreditation_body_id: string })
-            .accreditation_body_id,
-          standard_id: (duplicate.rows[0] as { standard_id: string }).standard_id,
           lab_category: 'TESTING',
           certificate_no: 'TC-000001',
           valid_from: '2026-01-01',
@@ -199,24 +192,6 @@ describe('organisations, labs and master data', () => {
       );
       await update(db(), 'lab_claim_request', first, { status: 'EXPIRED' });
       await insert(db(), 'lab_claim_request', claim);
-    }),
-  );
-
-  it(
-    'C-75 requires an approver for an approved change set and a time for a published one',
-    inTx(async () => {
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'md_change_set', world.changeSet, { status: 'APPROVED' }),
-      );
-      const approval = { approved_by_user_id: world.users.admin, approved_at: new Date() };
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'md_change_set', world.changeSet, { ...approval, status: 'PUBLISHED' }),
-      );
-      await update(db(), 'md_change_set', world.changeSet, {
-        ...approval,
-        status: 'PUBLISHED',
-        published_at: new Date(),
-      });
     }),
   );
 

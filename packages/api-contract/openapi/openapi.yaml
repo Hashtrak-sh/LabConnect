@@ -58,7 +58,7 @@ tags:
   - name: Lab sites
     description: >-
       Site settings of the lab: profile, receiving hours, closures, slot templates, slots,
-      retention, scope-line availability and prices, and correction proposals.
+      retention, scope-line availability and prices.
   - name: Lab inbox
     description: Bookings and reports waiting for the lab's user.
   # §7
@@ -256,8 +256,6 @@ paths:
     $ref: './paths/lab-site-settings.yaml#/scope-line-availability'
   /lab/sites/{siteId}/scope-lines/{id}/price:
     $ref: './paths/lab-site-settings.yaml#/scope-line-price'
-  /lab/sites/{siteId}/proposals:
-    $ref: './paths/lab-site-settings.yaml#/proposals'
   /lab/inbox:
     $ref: './paths/lab-inbox.yaml#/inbox'
   # §7 Custody and receipt
@@ -338,32 +336,6 @@ paths:
     $ref: './paths/admin-master-data.yaml#/taxonomy'
   /admin/taxonomies/{id}/node-types:
     $ref: './paths/admin-master-data.yaml#/node-types'
-  /admin/attribute-definitions:
-    $ref: './paths/admin-master-data.yaml#/attribute-definitions'
-  /admin/change-sets:
-    $ref: './paths/admin-master-data.yaml#/change-sets'
-  /admin/change-sets/{id}:
-    $ref: './paths/admin-master-data.yaml#/change-set'
-  /admin/change-sets/{id}/items:
-    $ref: './paths/admin-master-data.yaml#/change-set-items'
-  /admin/change-sets/{id}/submit:
-    $ref: './paths/admin-master-data.yaml#/change-set-submit'
-  /admin/change-sets/{id}/send-back:
-    $ref: './paths/admin-master-data.yaml#/change-set-send-back'
-  /admin/change-sets/{id}/approve:
-    $ref: './paths/admin-master-data.yaml#/change-set-approve'
-  /admin/change-sets/{id}/reject:
-    $ref: './paths/admin-master-data.yaml#/change-set-reject'
-  /admin/change-sets/{id}/publish:
-    $ref: './paths/admin-master-data.yaml#/change-set-publish'
-  /admin/change-sets/{id}/cancel:
-    $ref: './paths/admin-master-data.yaml#/change-set-cancel'
-  /admin/change-sets/{id}/impact:
-    $ref: './paths/admin-master-data.yaml#/change-set-impact'
-  /admin/mapping-templates:
-    $ref: './paths/admin-imports.yaml#/mapping-templates'
-  /admin/mapping-templates/{id}:
-    $ref: './paths/admin-imports.yaml#/mapping-template'
   /admin/imports/upload-url:
     $ref: './paths/admin-imports.yaml#/import-upload-url'
   /admin/imports:
@@ -376,8 +348,6 @@ paths:
     $ref: './paths/admin-imports.yaml#/import-commit'
   /admin/imports/{id}/discard:
     $ref: './paths/admin-imports.yaml#/import-discard'
-  /admin/records/{type}/{id}/versions:
-    $ref: './paths/admin-master-data.yaml#/record-versions'
   /admin/disputes:
     $ref: './paths/admin-operations.yaml#/disputes'
   /admin/disputes/{id}/assign:
@@ -574,24 +544,10 @@ components:
       $ref: './components/schemas/enums.yaml#/LeadStatus'
     MdStatus:
       $ref: './components/schemas/enums.yaml#/MdStatus'
-    MdDataType:
-      $ref: './components/schemas/enums.yaml#/MdDataType'
-    MdTargetType:
-      $ref: './components/schemas/enums.yaml#/MdTargetType'
-    ChangeSource:
-      $ref: './components/schemas/enums.yaml#/ChangeSource'
-    ChangeSetStatus:
-      $ref: './components/schemas/enums.yaml#/ChangeSetStatus'
-    ChangeOperation:
-      $ref: './components/schemas/enums.yaml#/ChangeOperation'
-    ValidationStatus:
-      $ref: './components/schemas/enums.yaml#/ValidationStatus'
     ImportKind:
       $ref: './components/schemas/enums.yaml#/ImportKind'
     ImportStatus:
       $ref: './components/schemas/enums.yaml#/ImportStatus'
-    ImportSourceFormat:
-      $ref: './components/schemas/enums.yaml#/ImportSourceFormat'
     ImportMatchResult:
       $ref: './components/schemas/enums.yaml#/ImportMatchResult'
     ImportRowAction:
@@ -634,8 +590,6 @@ components:
       $ref: './components/schemas/enums.yaml#/ReportVersionStatus'
     ConformityResult:
       $ref: './components/schemas/enums.yaml#/ConformityResult'
-    VerificationResult:
-      $ref: './components/schemas/enums.yaml#/VerificationResult'
     GatewayCode:
       $ref: './components/schemas/enums.yaml#/GatewayCode'
     PaymentOrderStatus:
@@ -648,10 +602,6 @@ components:
       $ref: './components/schemas/enums.yaml#/PayoutStatus'
     PayoutMechanism:
       $ref: './components/schemas/enums.yaml#/PayoutMechanism'
-    PayoutHoldReason:
-      $ref: './components/schemas/enums.yaml#/PayoutHoldReason'
-    AdminPayoutHoldPlaceReason:
-      $ref: './components/schemas/enums.yaml#/AdminPayoutHoldPlaceReason'
     SettlementMatchStatus:
       $ref: './components/schemas/enums.yaml#/SettlementMatchStatus'
     DisputeStatus:
@@ -768,6 +718,8 @@ components:
     PublicTaxonomyNodeList:
       $ref: './components/schemas/public-lab-sites.yaml#/PublicTaxonomyNodeList'
     # §2 Public: report verification and share links: components/schemas/public-reports.yaml
+    VerificationResult:
+      $ref: './components/schemas/public-reports.yaml#/VerificationResult'
     VerifiedReport:
       $ref: './components/schemas/public-reports.yaml#/VerifiedReport'
     ReportVerification:
@@ -999,18 +951,6 @@ components:
       $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLineAvailabilityUpdate'
     LabScopeLinePriceUpdate:
       $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLinePriceUpdate'
-    LabPinProposalCreate:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabPinProposalCreate'
-    LabScopeLineProposed:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLineProposed'
-    LabScopeProposalItem:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabScopeProposalItem'
-    LabScopeProposalCreate:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabScopeProposalCreate'
-    LabProposalCreate:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabProposalCreate'
-    LabProposal:
-      $ref: './components/schemas/lab-site-settings.yaml#/LabProposal'
     # §6 Lab: inbox: components/schemas/lab-inbox.yaml
     LabInboxBookingSummary:
       $ref: './components/schemas/lab-inbox.yaml#/LabInboxBookingSummary'
@@ -1152,45 +1092,7 @@ components:
       $ref: './components/schemas/admin-master-data.yaml#/AdminNodeType'
     AdminNodeTypeList:
       $ref: './components/schemas/admin-master-data.yaml#/AdminNodeTypeList'
-    AdminAttributeDefinition:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminAttributeDefinition'
-    AdminAttributeDefinitionList:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminAttributeDefinitionList'
-    AdminChangeSet:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeSet'
-    AdminChangeSetList:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeSetList'
-    AdminChangeSetCreate:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeSetCreate'
-    AdminChangeSetRejection:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeSetRejection'
-    AdminChangeItem:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeItem'
-    AdminChangeItemList:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeItemList'
-    AdminChangeItemCreate:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeItemCreate'
-    AdminImpactCount:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminImpactCount'
-    AdminAffectedBooking:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminAffectedBooking'
-    AdminChangeSetImpact:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminChangeSetImpact'
-    AdminRecordVersionChangeSet:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminRecordVersionChangeSet'
-    AdminRecordVersion:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminRecordVersion'
-    AdminRecordVersionList:
-      $ref: './components/schemas/admin-master-data.yaml#/AdminRecordVersionList'
     # §10 Admin: imports: components/schemas/admin-imports.yaml
-    AdminMappingTemplate:
-      $ref: './components/schemas/admin-imports.yaml#/AdminMappingTemplate'
-    AdminMappingTemplateList:
-      $ref: './components/schemas/admin-imports.yaml#/AdminMappingTemplateList'
-    AdminMappingTemplateCreate:
-      $ref: './components/schemas/admin-imports.yaml#/AdminMappingTemplateCreate'
-    AdminMappingTemplateUpdate:
-      $ref: './components/schemas/admin-imports.yaml#/AdminMappingTemplateUpdate'
     AdminImportCreate:
       $ref: './components/schemas/admin-imports.yaml#/AdminImportCreate'
     AdminImportJob:
@@ -1200,6 +1102,10 @@ components:
     AdminImportRowList:
       $ref: './components/schemas/admin-imports.yaml#/AdminImportRowList'
     # §10 Admin: finance: components/schemas/admin-finance.yaml
+    PayoutHoldReason:
+      $ref: './components/schemas/admin-finance.yaml#/PayoutHoldReason'
+    AdminPayoutHoldPlaceReason:
+      $ref: './components/schemas/admin-finance.yaml#/AdminPayoutHoldPlaceReason'
     AdminPayoutHoldCreate:
       $ref: './components/schemas/admin-finance.yaml#/AdminPayoutHoldCreate'
     AdminPayoutHold:

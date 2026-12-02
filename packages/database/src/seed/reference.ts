@@ -2,12 +2,9 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { uuidv7 } from '../ids.js';
 import { isLocalEnv } from './env.js';
 import {
-  ACCREDITATION_BODIES,
-  ACCREDITATION_STANDARDS,
   CONFIG_DEFAULTS,
   FEE_RULES,
   FIXED_NATIONAL_HOLIDAYS,
-  LEDGER_ACCOUNTS,
   LOCAL_KMS_KEY_ARN,
   NOTIFICATION_TEMPLATES,
   QR_KEYS,
@@ -100,28 +97,6 @@ export async function seedReference(
         });
         add('md_node', missing.length);
       }
-    }
-  }
-
-  // ---- accreditation bodies and standards
-  for (const body of ACCREDITATION_BODIES) {
-    if (!(await tx.accreditationBody.findFirst({ where: { code: body.code } }))) {
-      await tx.accreditationBody.create({ data: { id: uuidv7(), ...body } });
-      add('accreditation_body', 1);
-    }
-  }
-  for (const standard of ACCREDITATION_STANDARDS) {
-    if (!(await tx.accreditationStandard.findFirst({ where: { code: standard.code } }))) {
-      await tx.accreditationStandard.create({ data: { id: uuidv7(), ...standard } });
-      add('accreditation_standard', 1);
-    }
-  }
-
-  // ---- ledger chart of accounts (platform-wide accounts only)
-  for (const account of LEDGER_ACCOUNTS) {
-    if (!(await tx.ledgerAccount.findFirst({ where: { code: account.code, partyOrgId: null } }))) {
-      await tx.ledgerAccount.create({ data: { id: uuidv7(), ...account } });
-      add('ledger_account', 1);
     }
   }
 

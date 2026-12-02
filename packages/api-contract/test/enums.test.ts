@@ -44,15 +44,8 @@ describe('enums shared with the database', () => {
     ['LeadStatus', 'LeadStatus', false],
     // Master data and imports
     ['MdStatus', 'MdStatus', false],
-    ['MdDataType', 'MdDataType', false],
-    ['MdTargetType', 'MdTargetType', false],
-    ['ChangeSource', 'ChangeSource', false],
-    ['ChangeSetStatus', 'ChangeSetStatus', false],
-    ['ChangeOperation', 'ChangeOperation', false],
-    ['ValidationStatus', 'ValidationStatus', false],
     ['ImportKind', 'ImportKind', false],
     ['ImportStatus', 'ImportStatus', false],
-    ['ImportSourceFormat', 'ImportSourceFormat', false],
     ['ImportMatchResult', 'ImportMatchResult', false],
     ['ImportRowAction', 'ImportRowAction', false],
     // Bookings
@@ -77,7 +70,6 @@ describe('enums shared with the database', () => {
     ['ReportStatus', 'ReportStatus', false],
     ['ReportVersionStatus', 'ReportVersionStatus', false],
     ['ConformityResult', 'ConformityResult', false],
-    ['VerificationResult', 'VerificationResult', false],
     // Payments, refunds, payouts and reconciliation
     ['GatewayCode', 'GatewayCode', false],
     ['PaymentOrderStatus', 'PaymentOrderStatus', false],
@@ -85,8 +77,6 @@ describe('enums shared with the database', () => {
     ['RefundStatus', 'RefundStatus', false],
     ['PayoutStatus', 'PayoutStatus', false],
     ['PayoutMechanism', 'PayoutMechanism', false],
-    ['PayoutHoldReason', 'PayoutHoldReason', false],
-    ['AdminPayoutHoldPlaceReason', 'PayoutHoldReason', true],
     ['SettlementMatchStatus', 'SettlementMatchStatus', false],
     // Disputes
     ['DisputeStatus', 'DisputeStatus', false],

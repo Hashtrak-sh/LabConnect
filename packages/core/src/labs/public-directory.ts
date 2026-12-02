@@ -18,6 +18,7 @@ import type {
   PublicSiteListingStatus,
   PublicSiteProfile,
 } from './model.js';
+import { accreditationSchemeColumns } from './accreditation-scheme.js';
 
 /*
  * The public read side of the lab directory (`LabDirectoryService`, MODULE_BOUNDARIES: the labs
@@ -160,14 +161,11 @@ export class LabDirectoryService {
       if (!site) return null;
 
       const accreditations = await tx.$queryRaw<AccreditationRow[]>(Prisma.sql`
-        SELECT a.certificate_no, b.code AS body_code, b.name AS body_name,
-               b.verification_url_template, st.code AS standard_code, st.name AS standard_name,
+        SELECT a.certificate_no, ${accreditationSchemeColumns},
                a.lab_category::text AS lab_category,
                a.valid_from::text AS valid_from, a.valid_to::text AS valid_to,
                a.status_as_of::text AS status_as_of
           FROM accreditation a
-          JOIN accreditation_body b ON b.id = a.accreditation_body_id
-          JOIN accreditation_standard st ON st.id = a.standard_id
          WHERE a.lab_site_id = ${siteId}::uuid AND ${publicAccreditationSql(today)}
          ORDER BY a.lab_category, a.certificate_no`);
       if (accreditations.length === 0) return null;

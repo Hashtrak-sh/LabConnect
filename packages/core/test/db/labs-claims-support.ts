@@ -5,7 +5,6 @@ import {
   createCatalogue,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   createUser,
   type LabContext,
   type LabFixture,
@@ -55,9 +54,8 @@ export function useClaimWorld() {
       await seedReference(tx);
       const reference = await loadReference(tx);
       const platform = await createPlatformTeam(tx);
-      const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO claim tests');
-      const catalogue = await createCatalogue(tx, reference, changeSetId);
-      return { reference, platform, catalogue, changeSetId };
+      const catalogue = await createCatalogue(tx, reference);
+      return { reference, platform, catalogue };
     }, PATIENT);
   });
 

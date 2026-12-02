@@ -29,8 +29,6 @@ export interface Reference {
   /** Id of the single VALUE node type of a flat taxonomy, for example `valueType('METHOD')`. */
   valueType(taxonomy: string): string;
   taxonomyId(taxonomy: string): string;
-  nablBodyId: string;
-  testingStandardId: string;
   /** `key_id` of the active signing key per purpose. */
   keys: Record<'BOOKING' | 'PACKAGE' | 'REPORT', string>;
 }
@@ -62,10 +60,6 @@ export async function loadReference(tx: Tx): Promise<Reference> {
     flatNodes.map((node) => [`${taxonomyCode.get(node.taxonomyId) ?? ''}/${node.code}`, node.id]),
   );
 
-  const body = await tx.accreditationBody.findFirst({ where: { code: 'NABL' } });
-  const standard = await tx.accreditationStandard.findFirst({
-    where: { code: 'ISO_IEC_17025_TESTING' },
-  });
   const keys = await tx.qrSigningKey.findMany({ where: { status: 'ACTIVE' } });
   const keyId = (purpose: string): string =>
     keys.find((key) => key.purpose === purpose)?.keyId ?? missing(`The ${purpose} signing key`);
@@ -85,8 +79,6 @@ export async function loadReference(tx: Tx): Promise<Reference> {
     valueType: (taxonomy) => valueTypes.get(taxonomy) ?? missing(`The value type of ${taxonomy}`),
     taxonomyId: (taxonomy) =>
       taxonomies.find((row) => row.code === taxonomy)?.id ?? missing(`The taxonomy ${taxonomy}`),
-    nablBodyId: body?.id ?? missing('The accreditation body NABL'),
-    testingStandardId: standard?.id ?? missing('The standard ISO_IEC_17025_TESTING'),
     keys: { BOOKING: keyId('BOOKING'), PACKAGE: keyId('PACKAGE'), REPORT: keyId('REPORT') },
   };
 }
@@ -171,30 +163,6 @@ export async function createPlatformTeam(
     finance: await member('finance', 'Platform Finance', 'PLATFORM_FINANCE'),
     admin: await member('admin', 'Platform Admin', 'PLATFORM_ADMIN'),
   };
-}
-
-/** A published change set, prepared by the steward and approved by the admin. */
-export async function createPublishedChangeSet(
-  tx: Tx,
-  team: PlatformTeam,
-  title: string,
-): Promise<string> {
-  const id = uuidv7();
-  const now = new Date();
-  await tx.mdChangeSet.create({
-    data: {
-      id,
-      title,
-      source: 'MANUAL',
-      status: 'PUBLISHED',
-      preparedByUserId: team.steward,
-      submittedAt: now,
-      approvedByUserId: team.admin,
-      approvedAt: now,
-      publishedAt: now,
-    },
-  });
-  return id;
 }
 
 // ---------------------------------------------------------------- scope catalogue
@@ -312,19 +280,15 @@ function rangeTextOf(range: { min: number; max: number } | undefined, unit: stri
 
 /**
  * Creates SCOPE nodes (discipline → group → product → parameter), and the METHOD and UNIT
- * values that `flat` lists. Codes must not exist yet. Version rows point at the change set,
- * as publication would. Everything created carries the attribute `demo: true`.
+ * values that `flat` lists. Codes must not exist yet.  Everything created carries the attribute `demo: true`.
  */
 export async function createCatalogue(
   tx: Tx,
   reference: Reference,
-  changeSetId: string,
   spec: CatalogueSpec[] = SMALL_CATALOGUE,
   flat: FlatSpec = { methods: [], units: [] },
 ): Promise<Catalogue> {
   const { taxonomyId, types } = reference.scope;
-  const versions: Prisma.MdNodeVersionCreateManyInput[] = [];
-  const now = new Date();
   const node = async (
     taxonomy: string | null,
     nodeTypeId: string,
@@ -346,14 +310,6 @@ export async function createCatalogue(
         aliases: extra.aliases ?? [],
         attributes: { demo: true, ...extra.attributes },
       },
-    });
-    versions.push({
-      id: uuidv7(),
-      nodeId: id,
-      versionNo: 1,
-      snapshot: { code, name, parentId },
-      changeSetId,
-      publishedAt: now,
     });
     return id;
   };
@@ -449,7 +405,6 @@ export async function createCatalogue(
       }
     }
   }
-  await tx.mdNodeVersion.createMany({ data: versions });
   return catalogue;
 }
 
@@ -588,7 +543,6 @@ export interface LineSpec {
 
 export interface ScopeLineFixture {
   id: string;
-  versionId: string;
   /** Present on onboarded labs. */
   pricePaise?: bigint;
   tatDays?: number;
@@ -619,7 +573,6 @@ export interface LabContext {
   reference: Reference;
   platform: PlatformTeam;
   catalogue: Catalogue;
-  changeSetId: string;
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -639,7 +592,7 @@ export async function createLab(
   context: LabContext,
   options: LabOptions = {},
 ): Promise<LabFixture> {
-  const { reference, platform, catalogue, changeSetId } = context;
+  const { reference, platform, catalogue } = context;
   const tag = options.tag ?? uuidv7().slice(-8).toUpperCase();
   const domain = options.emailDomain ?? DEFAULT_EMAIL_DOMAIN;
   const name = options.name ?? `DEMO Lab ${tag}`;
@@ -668,16 +621,6 @@ export async function createLab(
     },
   });
   await tx.organisationPrivate.create({ data: { id: uuidv7(), organisationId } });
-  await tx.organisationVersion.create({
-    data: {
-      id: uuidv7(),
-      organisationId,
-      versionNo: 1,
-      snapshot: { legalName: name },
-      changeSetId,
-      publishedAt: now,
-    },
-  });
 
   // ---- sites, accreditation and scope
   const sites: LabSiteFixture[] = [];
@@ -727,16 +670,6 @@ export async function createLab(
         contactEmail: `site.${tag.toLowerCase()}.${String(siteIndex + 1)}@${domain}`,
       },
     });
-    await tx.labSiteVersion.create({
-      data: {
-        id: uuidv7(),
-        labSiteId: siteId,
-        versionNo: 1,
-        snapshot: { siteCode, name: siteName, address },
-        changeSetId,
-        publishedAt: now,
-      },
-    });
 
     const accreditationId = uuidv7();
     const certificateNo = `DEMO-TC-${tag}-${String(siteIndex + 1)}`;
@@ -752,26 +685,10 @@ export async function createLab(
         id: accreditationId,
         organisationId,
         labSiteId: siteId,
-        accreditationBodyId: reference.nablBodyId,
-        standardId: reference.testingStandardId,
         labCategory: 'TESTING',
         statusAsOf: today,
         sourceRef: 'DEMO',
         ...accreditation,
-      },
-    });
-    await tx.accreditationVersion.create({
-      data: {
-        id: uuidv7(),
-        accreditationId,
-        versionNo: 1,
-        snapshot: {
-          certificateNo,
-          status: accreditationStatus,
-          validTo: accreditation.validTo.toISOString().slice(0, 10),
-        },
-        changeSetId,
-        publishedAt: now,
       },
     });
 
@@ -786,7 +703,6 @@ export async function createLab(
     if (chosen.length === 0) throw new Error('A lab site needs at least one scope line.');
     const scopeLines: ScopeLineFixture[] = chosen.map((line) => ({
       id: uuidv7(),
-      versionId: uuidv7(),
       parameter: line.parameter,
       ...(line.pricePaise !== undefined ? { pricePaise: line.pricePaise } : {}),
       ...(line.tatDays !== undefined ? { tatDays: line.tatDays } : {}),
@@ -815,22 +731,6 @@ export async function createLab(
         naturalKeyHash: createHash('sha256')
           .update(`${siteId}|${line.parameter.parameterId}|${methodText(index)}||PERMANENT`)
           .digest(),
-      })),
-    });
-    await tx.scopeLineVersion.createMany({
-      data: scopeLines.map((line, index) => ({
-        id: line.versionId,
-        scopeLineId: line.id,
-        versionNo: 1,
-        snapshot: {
-          discipline: line.parameter.discipline,
-          product: line.parameter.product,
-          parameter: line.parameter.parameter,
-          method: methodText(index),
-          certificateNo,
-        },
-        changeSetId,
-        publishedAt: now,
       })),
     });
 

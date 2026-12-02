@@ -46,8 +46,6 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
   let world: World;
   let a: Booking; // customer one  ↔ lab one
   let b: Booking; // customer two  ↔ lab two
-  let draftList: string;
-  let draftItem: string;
 
   beforeAll(async () => {
     const client = db();
@@ -60,21 +58,6 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
     });
     await insert(client, 'dispatch', dispatch(a, world.users.customerAdmin));
     await insert(client, 'dispatch', dispatch(b, world.users.otherCustomerAdmin));
-
-    draftList = await insert(client, 'price_list', {
-      organisation_id: world.orgs.lab,
-      lab_site_id: world.lab.site,
-      version_no: 2,
-    });
-    draftItem = await insert(client, 'price_item', {
-      organisation_id: world.orgs.lab,
-      price_list_id: draftList,
-      scope_line_id: world.lab.scopeLine,
-      price_paise: 90_000,
-      sample_qty: 1,
-      sample_unit_node_id: world.nodes.unit,
-      tat_days: 4,
-    });
 
     await advanceTo(client, a.id, 'REPORT_RELEASED');
     const dispute = await insert(client, 'dispute', {
@@ -206,31 +189,6 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
   );
 
   it(
-    'keeps a price-list draft private to its lab while published lists stay public',
-    inTx(async () => {
-      await actAs(db(), { org: world.orgs.otherLab, user: world.users.otherChecker });
-      const lists = await ids('price_list');
-      expect(lists).not.toContain(draftList);
-      expect(lists).toContain(world.lab.priceList);
-      const items = await ids('price_item');
-      expect(items).not.toContain(draftItem);
-      expect(items).toContain(world.lab.priceItem);
-      await db().query('RESET ROLE');
-
-      // an anonymous visitor sees published prices only
-      await db().query('SET LOCAL ROLE app_rw');
-      expect((await ids('price_list')).sort()).toEqual(
-        [world.lab.priceList, world.otherLab.priceList].sort(),
-      );
-      await db().query('RESET ROLE');
-
-      await actAs(db(), { org: world.orgs.lab, user: world.users.checker });
-      expect(await ids('price_list')).toContain(draftList);
-      expect(await ids('price_item')).toContain(draftItem);
-    }),
-  );
-
-  it(
     'hides platform-only dispute messages and lab-to-customer ratings from the parties (E-05)',
     inTx(async () => {
       await actAs(db(), { org: world.orgs.customer, user: world.users.customerAdmin });
@@ -281,33 +239,6 @@ describe('row-level security (C-38, C-39: the tenant keys the policies rely on)'
       await db().query('RESET ROLE');
       await actAs(db(), { platform: true, user: world.users.ops });
       expect(await visible('audit_log')).toBe(1);
-    }),
-  );
-
-  it(
-    'shows a lab its own master-data proposals and nobody else’s (E-09)',
-    inTx(async () => {
-      const proposal = await insert(db(), 'md_change_set', {
-        title: 'Pin correction',
-        source: 'LAB_PROPOSAL',
-        prepared_by_user_id: world.users.checker,
-        proposed_by_org_id: world.orgs.lab,
-      });
-      await insert(db(), 'md_change_item', {
-        change_set_id: proposal,
-        target_type: 'LAB_SITE',
-        target_id: world.lab.site,
-        operation: 'UPDATE',
-        proposed: {},
-        validation_status: 'VALID',
-      });
-      await actAs(db(), { org: world.orgs.lab, user: world.users.checker });
-      expect(await ids('md_change_set')).toEqual([proposal]);
-      expect(await visible('md_change_item')).toBe(1);
-      await db().query('RESET ROLE');
-      await actAs(db(), { org: world.orgs.otherLab, user: world.users.otherChecker });
-      expect(await visible('md_change_set')).toBe(0);
-      expect(await visible('md_change_item')).toBe(0);
     }),
   );
 

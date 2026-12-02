@@ -129,23 +129,6 @@ describe('lab claim: start and verify an OTP', () => {
         w.clock.advance(-600 * 86_400_000);
       }
     });
-
-    it('treats a number held by two listed sites as unknown, rather than guessing', async () => {
-      const first = await w.lab();
-      const second = await w.lab();
-      const body = await w.db().query<{ id: string }>(
-        `INSERT INTO accreditation_body (id, code, name, status)
-         VALUES (gen_random_uuid(), 'OTHER-' || substr(md5(random()::text), 1, 8), 'Other body', 'ACTIVE')
-         RETURNING id`,
-      );
-      await w
-        .db()
-        .query(
-          'UPDATE accreditation SET accreditation_body_id = $1, certificate_no = $2 WHERE lab_site_id = $3',
-          [body.rows[0]?.id, first.certificateNo, second.siteId],
-        );
-      expect(await find(first.certificateNo)).toBeNull();
-    });
   });
 
   describe('startLabClaim', () => {

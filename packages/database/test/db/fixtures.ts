@@ -47,7 +47,6 @@ export interface World {
     unit: string;
   };
   taxonomies: { scope: string; unit: string };
-  changeSet: string;
   lab: LabFixture;
   otherLab: LabFixture;
   signingKey: string;
@@ -58,9 +57,6 @@ export interface LabFixture {
   site: string;
   accreditation: string;
   scopeLine: string;
-  scopeLineVersion: string;
-  priceList: string;
-  priceItem: string;
 }
 
 let counter = 0;
@@ -177,19 +173,6 @@ export async function createWorld(db: Db): Promise<World> {
   };
   await taxonomy('METHOD');
 
-  const changeSet = await insert(db, 'md_change_set', {
-    title: 'Fixture data',
-    source: 'MANUAL',
-    prepared_by_user_id: users.ops,
-  });
-  const body = await insert(db, 'accreditation_body', { code: 'NABL', name: 'NABL' });
-  const standard = await insert(db, 'accreditation_standard', {
-    code: 'ISO_IEC_17025_TESTING',
-    name: 'ISO/IEC 17025 (testing)',
-    lab_category: 'TESTING',
-    is_bookable: true,
-  });
-
   const lab = async (orgId: string, tag: string): Promise<LabFixture> => {
     const site = await insert(db, 'lab_site', {
       organisation_id: orgId,
@@ -202,8 +185,6 @@ export async function createWorld(db: Db): Promise<World> {
     const accreditation = await insert(db, 'accreditation', {
       organisation_id: orgId,
       lab_site_id: site,
-      accreditation_body_id: body,
-      standard_id: standard,
       lab_category: 'TESTING',
       certificate_no: `TC-${tag}`,
       valid_from: '2026-01-01',
@@ -219,34 +200,12 @@ export async function createWorld(db: Db): Promise<World> {
       parameter_node_id: parameter,
       site_type: 'PERMANENT',
       natural_key_hash: Buffer.from(`hash-${tag}`),
-    });
-    const scopeLineVersion = await insert(db, 'scope_line_version', {
-      scope_line_id: scopeLine,
-      version_no: 1,
-      snapshot: { parameter: 'CHLORIDE_CONTENT' },
-      change_set_id: changeSet,
-      published_at: new Date(),
-    });
-    const priceList = await insert(db, 'price_list', {
-      organisation_id: orgId,
-      lab_site_id: site,
-      version_no: 1,
-    });
-    const priceItem = await insert(db, 'price_item', {
-      organisation_id: orgId,
-      price_list_id: priceList,
-      scope_line_id: scopeLine,
       price_paise: 100_000,
       sample_qty: 1,
       sample_unit_node_id: unit.node,
       tat_days: 5,
     });
-    await update(db, 'price_list', priceList, {
-      status: 'PUBLISHED',
-      effective_from: new Date(),
-      published_at: new Date(),
-    });
-    return { org: orgId, site, accreditation, scopeLine, scopeLineVersion, priceList, priceItem };
+    return { org: orgId, site, accreditation, scopeLine };
   };
 
   const world: World = {
@@ -256,7 +215,6 @@ export async function createWorld(db: Db): Promise<World> {
     nodes,
     nodeTypes,
     taxonomies: { scope, unit: unit.taxonomy },
-    changeSet,
     lab: await lab(orgs.lab, '000001'),
     otherLab: await lab(orgs.otherLab, '000002'),
     signingKey: 'k1',
@@ -303,9 +261,7 @@ export async function createBooking(
     lab_org_id: lab.org,
     status: 'REQUESTED',
     item_name: 'DEMO cement sample',
-    declared_package_count: 1,
     preferred_drop_date: '2026-12-01',
-    price_list_id: lab.priceList,
     subtotal_paise: 100_000,
     gst_paise: 18_000,
     total_paise: 118_000,
@@ -317,8 +273,6 @@ export async function createBooking(
     ...keys,
     line_no: 1,
     scope_line_id: lab.scopeLine,
-    scope_line_version_id: lab.scopeLineVersion,
-    price_item_id: lab.priceItem,
     snapshot: { parameter: 'CHLORIDE_CONTENT' },
     unit_price_paise: 100_000,
     sample_prep_paise: 0,

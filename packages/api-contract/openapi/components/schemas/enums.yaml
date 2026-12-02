@@ -296,70 +296,6 @@ MdStatus:
     - ACTIVE
     - INACTIVE
 
-MdDataType:
-  type: string
-  description: Data type of a master-data attribute (SCHEMA_SPECIFICATION §4.3).
-  enum:
-    - STRING
-    - INTEGER
-    - DECIMAL
-    - BOOLEAN
-    - DATE
-    - ENUM
-    - NODE_REF
-    - STRING_ARRAY
-
-MdTargetType:
-  type: string
-  description: >-
-    The kind of record a change item changes. Each kind keeps its published history in a version
-    table (VERSIONING_AND_SNAPSHOTS.md §1, pattern A).
-  enum:
-    - MD_NODE
-    - LAB_ORG
-    - LAB_SITE
-    - ACCREDITATION
-    - SCOPE_LINE
-    - SYNONYM
-
-ChangeSource:
-  type: string
-  description: >-
-    Where a change set comes from. `NABL_SYNC` is deferred (FR-MDM-10); `LAB_PROPOSAL` sets come
-    from a lab user (EC-04).
-  enum:
-    - MANUAL
-    - IMPORT
-    - LAB_PROPOSAL
-    - NABL_SYNC
-
-ChangeSetStatus:
-  type: string
-  description: Status of a master-data change set (MASTER_DATA_MANAGEMENT §3).
-  enum:
-    - DRAFT
-    - IN_REVIEW
-    - APPROVED
-    - PUBLISHED
-    - REJECTED
-    - CANCELLED
-
-ChangeOperation:
-  type: string
-  description: What a change item does. Records are never deleted, only deactivated.
-  enum:
-    - CREATE
-    - UPDATE
-    - DEACTIVATE
-    - REACTIVATE
-
-ValidationStatus:
-  type: string
-  enum:
-    - VALID
-    - WARNING
-    - ERROR
-
 ImportKind:
   type: string
   description: >-
@@ -381,12 +317,6 @@ ImportStatus:
     - FAILED
     - COMMITTED
     - DISCARDED
-
-ImportSourceFormat:
-  type: string
-  enum:
-    - CSV
-    - XLSX
 
 ImportMatchResult:
   type: string
@@ -628,17 +558,6 @@ ConformityResult:
     - NOT_STATED
     - NOT_APPLICABLE
 
-VerificationResult:
-  type: string
-  description: >-
-    Result of a public report verification (QR_AND_VERIFICATION §5): genuine and current, genuine
-    but superseded by a newer version, not found, or revoked.
-  enum:
-    - GENUINE_CURRENT
-    - GENUINE_SUPERSEDED
-    - NOT_FOUND
-    - REVOKED
-
 # --- Payments, refunds, payouts and reconciliation ---
 
 GatewayCode:
@@ -702,25 +621,6 @@ PayoutMechanism:
     - GATEWAY_SETTLEMENT
     - BANK_TRANSFER_MANUAL
     - TBD
-
-PayoutHoldReason:
-  type: string
-  description: >-
-    Why a booking's payout is held. `DISPUTE` holds are placed automatically when a dispute is
-    raised (BR-078).
-  enum:
-    - DISPUTE
-    - OPS_MANUAL
-    - COMPLIANCE
-
-AdminPayoutHoldPlaceReason:
-  type: string
-  description: >-
-    The reasons platform staff can place a hold with. A subset of the database enum
-    `PayoutHoldReason`: `DISPUTE` holds are placed only by raising a dispute.
-  enum:
-    - OPS_MANUAL
-    - COMPLIANCE
 
 SettlementMatchStatus:
   type: string

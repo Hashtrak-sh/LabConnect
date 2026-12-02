@@ -27,12 +27,12 @@ const coveredSections: [heading: string, rows: number, operations: number][] = [
   ['## 2. Public', 9, 9],
   ['## 5. Payments', 6, 6],
   ['## 9. Disputes', 4, 6],
-  ['## 6. Lab', 17, 32],
+  ['## 6. Lab', 16, 31],
   ['## 7. Dispatch and intake', 6, 6],
   ['## 8. Reports', 8, 11],
   ['## 3. Customer org', 5, 16],
   ['## 4. Bookings', 20, 21],
-  ['## 10. Admin', 26, 85],
+  ['## 10. Admin', 21, 64],
 ];
 
 const markdown = readRepoFile('docs/04-api/API_CONTRACTS.md');

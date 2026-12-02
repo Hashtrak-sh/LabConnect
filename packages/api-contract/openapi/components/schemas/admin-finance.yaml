@@ -4,6 +4,25 @@
 # settlement report format (OQ-01) are not known yet. Bank accounts appear by id and the last
 # four digits of the number only.
 
+PayoutHoldReason:
+  type: string
+  description: >-
+    Why a booking's payout is held. `DISPUTE` holds are placed automatically when a dispute is
+    raised (BR-078).
+  enum:
+    - DISPUTE
+    - OPS_MANUAL
+    - COMPLIANCE
+
+AdminPayoutHoldPlaceReason:
+  type: string
+  description: >-
+    The reasons platform staff can place a hold with. A subset of
+    `PayoutHoldReason`: `DISPUTE` holds are placed only by raising a dispute.
+  enum:
+    - OPS_MANUAL
+    - COMPLIANCE
+
 AdminPayoutHoldCreate:
   type: object
   description: Places a payout hold on a booking (FR-SUP-05). Notes are required.
@@ -13,7 +32,7 @@ AdminPayoutHoldCreate:
   additionalProperties: false
   properties:
     reasonType:
-      $ref: './enums.yaml#/AdminPayoutHoldPlaceReason'
+      $ref: '#/AdminPayoutHoldPlaceReason'
     notes:
       type: string
       minLength: 1
@@ -40,7 +59,7 @@ AdminPayoutHold:
     bookingId:
       $ref: './common.yaml#/Uuid'
     reasonType:
-      $ref: './enums.yaml#/PayoutHoldReason'
+      $ref: '#/PayoutHoldReason'
     disputeId:
       oneOf:
         - $ref: './common.yaml#/Uuid'

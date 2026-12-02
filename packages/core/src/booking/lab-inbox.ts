@@ -117,7 +117,7 @@ interface InboxRow {
   item_name: string;
   batch_no: string | null;
   line_count: number;
-  declared_package_count: number;
+  sample_count: number;
   total_paise: bigint;
   slot_starts_at: Date | null;
   slot_ends_at: Date | null;
@@ -145,7 +145,8 @@ function inboxSql(visibility: Prisma.Sql, filter: Prisma.Sql): Prisma.Sql {
            s.id::text AS site_id, s.site_code, s.name AS site_name,
            o.display_name AS customer_display_name, b.item_name, b.batch_no,
            (SELECT count(*)::int FROM booking_line l WHERE l.booking_id = b.id) AS line_count,
-           b.declared_package_count, b.total_paise,
+           (SELECT count(*)::int FROM sample sa WHERE sa.booking_id = b.id) AS sample_count,
+           b.total_paise,
            sl.starts_at AS slot_starts_at, sl.ends_at AS slot_ends_at, b.preferred_drop_date,
            b.lab_decision_due_at, b.payment_due_at, b.drop_deadline_at, b.expected_report_date,
            COALESCE((extract(epoch FROM CASE b.status
@@ -216,7 +217,7 @@ export async function getLabInbox(
   const rows = await tx.$queryRaw<InboxRow[]>(Prisma.sql`
     SELECT i.id, i.booking_no, i.status, i.status_changed_at, i.site_id, i.site_code,
            i.site_name, i.customer_display_name, i.item_name, i.batch_no, i.line_count,
-           i.declared_package_count, i.total_paise, i.slot_starts_at, i.slot_ends_at,
+           i.sample_count, i.total_paise, i.slot_starts_at, i.slot_ends_at,
            i.preferred_drop_date, i.lab_decision_due_at, i.payment_due_at, i.drop_deadline_at,
            i.expected_report_date, i.report_to_sign,
            i.due_us::text AS due_us, i.changed_us::text AS changed_us
@@ -250,7 +251,7 @@ function toItem(row: InboxRow): LabInboxItemView {
       itemName: row.item_name,
       batchNo: row.batch_no,
       lineCount: row.line_count,
-      sampleCount: row.declared_package_count,
+      sampleCount: row.sample_count,
       totalPaise: row.total_paise,
       slot:
         row.slot_starts_at === null || row.slot_ends_at === null

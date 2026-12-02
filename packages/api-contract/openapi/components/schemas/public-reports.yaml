@@ -3,6 +3,17 @@
 # the customer, the item, the batch, the results or any contact detail (CD-17). A resolved share
 # link is answered with `FileDownloadUrl` (files.yaml).
 
+VerificationResult:
+  type: string
+  description: >-
+    Result of a public report verification (QR_AND_VERIFICATION §5): genuine and current, genuine
+    but superseded by a newer version, not found, or revoked.
+  enum:
+    - GENUINE_CURRENT
+    - GENUINE_SUPERSEDED
+    - NOT_FOUND
+    - REVOKED
+
 VerifiedReport:
   type: object
   description: >-
@@ -105,7 +116,7 @@ ReportVerification:
   additionalProperties: false
   properties:
     result:
-      $ref: './enums.yaml#/VerificationResult'
+      $ref: '#/VerificationResult'
     report:
       oneOf:
         - $ref: '#/VerifiedReport'

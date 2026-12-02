@@ -17,6 +17,7 @@ import {
   slotFromColumns,
   visibleBookingsSql,
 } from './queries.js';
+import { accreditationSchemeColumns } from '../labs/accreditation-scheme.js';
 
 // `getBooking`, the part the booking module owns (I3-SHR-01): the booking, its lines, the current
 // samples, the latest counter-offer, the status history and the snapshots, plus the customer-only
@@ -654,16 +655,13 @@ async function readBookingDetail(
 
   // The accreditation the booked scope is under: the lab snapshot's fallback.
   const accreditations = await tx.$queryRaw<AccreditationRow[]>(Prisma.sql`
-    SELECT a.certificate_no, ab.code AS body_code, ab.name AS body_name,
-           ab.verification_url_template, st.code AS standard_code, st.name AS standard_name,
+    SELECT a.certificate_no, ${accreditationSchemeColumns},
            a.lab_category::text AS lab_category, a.valid_from::text AS valid_from,
            a.valid_to::text AS valid_to, a.status::text AS status,
            a.status_as_of::text AS status_as_of
       FROM booking_line bl
       JOIN scope_line sc ON sc.id = bl.scope_line_id
       JOIN accreditation a ON a.id = sc.accreditation_id
-      JOIN accreditation_body ab ON ab.id = a.accreditation_body_id
-      JOIN accreditation_standard st ON st.id = a.standard_id
      WHERE bl.booking_id = ${row.id}::uuid
      ORDER BY bl.line_no
      LIMIT 1`);

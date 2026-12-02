@@ -14,11 +14,8 @@ model Booking {
   itemName String @map("item_name")
   batchNo String? @map("batch_no") @db.VarChar(100)
   productNodeId String? @map("product_node_id") @db.Uuid
-  declaredPackageCount Int @map("declared_package_count")
   slotId String? @map("slot_id") @db.Uuid
   preferredDropDate DateTime @map("preferred_drop_date") @db.Date
-  currentTrfVersion Int @default(1) @map("current_trf_version")
-  priceListId String? @map("price_list_id") @db.Uuid
   subtotalPaise BigInt @map("subtotal_paise")
   gstPaise BigInt @map("gst_paise")
   platformFeePaise BigInt @default(0) @map("platform_fee_paise")
@@ -60,26 +57,17 @@ model Booking {
   labSite LabSite @relation("booking_lab_site_id_lab_org_id", fields: [labSiteId, labOrgId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   customerSite CustomerSite? @relation("booking_customer_site_id_customer_org_id", fields: [customerSiteId, customerOrgId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   slot Slot? @relation("booking_slot_id_lab_site_id", fields: [slotId, labSiteId], references: [id, labSiteId], onDelete: Restrict, onUpdate: Restrict)
-  priceList PriceList? @relation("booking_price_list_id_lab_site_id", fields: [priceListId, labSiteId], references: [id, labSiteId], onDelete: Restrict, onUpdate: Restrict)
-  labPenalties LabPenalty[] @relation("lab_penalty_booking_id")
   bookingLines BookingLine[] @relation("booking_line_booking_id_customer_org_id_lab_org_id")
-  trfs Trf[] @relation("trf_booking_id_customer_org_id_lab_org_id")
   bookingStatusHistories BookingStatusHistory[] @relation("booking_status_history_booking_id_customer_org_id_lab_org_id")
   counterOffers CounterOffer[] @relation("counter_offer_booking_id_customer_org_id_lab_org_id")
   slotHolds SlotHold[] @relation("slot_hold_booking_id_customer_org_id_lab_org_id")
-  packages Package[] @relation("package_booking_id_customer_org_id_lab_org_id")
   custodyEvents CustodyEvent[] @relation("custody_event_booking_id_customer_org_id_lab_org_id")
-  receiptRecords ReceiptRecord[] @relation("receipt_record_booking_id_customer_org_id_lab_org_id")
-  receiptPackages ReceiptPackage[] @relation("receipt_package_booking_id_customer_org_id_lab_org_id")
-  holdCases HoldCase[] @relation("hold_case_booking_id_customer_org_id_lab_org_id")
-  labelPrints LabelPrint[] @relation("label_print_booking_id_customer_org_id_lab_org_id")
   reports Report[] @relation("report_booking_id_customer_org_id_lab_org_id")
   reportVersions ReportVersion[] @relation("report_version_booking_id_customer_org_id_lab_org_id")
   reportParameterResults ReportParameterResult[] @relation("report_parameter_result_booking_id_customer_org_id_lab_org_id")
   paymentOrders PaymentOrder[] @relation("payment_order_booking_id_customer_org_id_lab_org_id")
   refunds Refund[] @relation("refund_booking_id_customer_org_id_lab_org_id")
   payoutItems PayoutItem[] @relation("payout_item_booking_id_customer_org_id_lab_org_id")
-  payoutHolds PayoutHold[] @relation("payout_hold_booking_id_customer_org_id_lab_org_id")
   ledgerJournals LedgerJournal[] @relation("ledger_journal_booking_id_customer_org_id_lab_org_id")
   financialDocuments FinancialDocument[] @relation("financial_document_booking_id_customer_org_id_lab_org_id")
   disputes Dispute[] @relation("dispute_booking_id_customer_org_id_lab_org_id")
@@ -108,8 +96,6 @@ model BookingLine {
   labOrgId String @map("lab_org_id") @db.Uuid
   lineNo Int @map("line_no")
   scopeLineId String @map("scope_line_id") @db.Uuid
-  scopeLineVersionId String? @map("scope_line_version_id") @db.Uuid
-  priceItemId String? @map("price_item_id") @db.Uuid
   snapshot Json
   unitPricePaise BigInt @map("unit_price_paise")
   samplePrepPaise BigInt @map("sample_prep_paise")
@@ -125,10 +111,8 @@ model BookingLine {
   lockVersion Int @default(0) @map("lock_version")
 
   scopeLine ScopeLine @relation("booking_line_scope_line_id", fields: [scopeLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  priceItem PriceItem? @relation("booking_line_price_item_id", fields: [priceItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("booking_line_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   booking Booking @relation("booking_line_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
-  scopeLineVersion ScopeLineVersion? @relation("booking_line_scope_line_version_id_scope_line_id", fields: [scopeLineVersionId, scopeLineId], references: [id, scopeLineId], onDelete: Restrict, onUpdate: Restrict)
   reportParameterResults ReportParameterResult[] @relation("report_parameter_result_booking_line_id_booking_id")
 
   @@unique([bookingId, lineNo])
@@ -136,28 +120,6 @@ model BookingLine {
   @@unique([id, bookingId])
   @@index([scopeLineId])
   @@map("booking_line")
-}
-
-model Trf {
-  id String @id @db.Uuid
-  bookingId String @map("booking_id") @db.Uuid
-  customerOrgId String @map("customer_org_id") @db.Uuid
-  labOrgId String @map("lab_org_id") @db.Uuid
-  versionNo Int @map("version_no")
-  schemaVersion String @map("schema_version") @db.VarChar(10)
-  form Json
-  conformityRequired Boolean @map("conformity_required")
-  decisionRule String? @map("decision_rule")
-  submittedByUserId String @map("submitted_by_user_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  submittedByUser AppUser @relation("trf_submitted_by_user_id", fields: [submittedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("trf_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  booking Booking @relation("trf_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([bookingId, versionNo])
-  @@map("trf")
 }
 
 model BookingStatusHistory {
@@ -245,7 +207,6 @@ model BookingTransition {
   transitionId String @map("transition_id") @db.VarChar(6)
   fromStatus BookingStatus? @map("from_status")
   toStatus BookingStatus @map("to_status")
-
 
   @@id([seq])
   @@unique([transitionId, fromStatus], map: "uq_booking_transition")

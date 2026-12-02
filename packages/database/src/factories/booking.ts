@@ -267,19 +267,6 @@ const expirePayment: Step = async (walk) => {
   await transition(walk, 'T-10', 'EXPIRED_UNPAID', { party: 'SYSTEM' });
 };
 
-/** Finds or creates the ledger account of a code, platform-wide or for one party. */
-async function ledgerAccount(tx: Tx, code: string, partyOrgId: string | null): Promise<string> {
-  const existing = await tx.ledgerAccount.findFirst({ where: { code, partyOrgId } });
-  if (existing) return existing.id;
-  const general = await tx.ledgerAccount.findFirst({ where: { code, partyOrgId: null } });
-  if (!general) throw new Error(`Ledger account ${code} is missing. Run seed:reference first.`);
-  const id = uuidv7();
-  await tx.ledgerAccount.create({
-    data: { id, code, partyOrgId, normalBalance: general.normalBalance },
-  });
-  return id;
-}
-
 const pay: Step = async (walk) => {
   const { tx, booking, keys, now } = walk;
   const orderId = uuidv7();
@@ -329,13 +316,14 @@ const pay: Step = async (walk) => {
       {
         id: uuidv7(),
         journalId,
-        accountId: await ledgerAccount(tx, 'GATEWAY_CLEARING', null),
+        accountCode: 'GATEWAY_CLEARING',
         debitPaise: booking.totalPaise,
       },
       {
         id: uuidv7(),
         journalId,
-        accountId: await ledgerAccount(tx, 'CUSTOMER_PREPAYMENT', keys.customerOrgId),
+        accountCode: 'CUSTOMER_PREPAYMENT',
+        partyOrgId: keys.customerOrgId,
         creditPaise: booking.totalPaise,
       },
     ],
@@ -690,7 +678,7 @@ export async function bookingInState(
       status: 'REQUESTED',
       itemName: options.itemName ?? 'DEMO sample',
       batchNo: 'DEMO-BATCH-1',
-      declaredPackageCount: options.sampleCount ?? 1,
+
       slotId,
       preferredDropDate: slot ? slot.slotDate : addDays(istDate(now), 2),
       subtotalPaise,

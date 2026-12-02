@@ -11,83 +11,14 @@ describe('prices', () => {
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
 
   it(
-    'C-12 allows one published price list per lab site',
+    'C-58 rejects nonsensical prices',
     inTx(async () => {
-      const draft = await insert(db(), 'price_list', {
-        organisation_id: world.orgs.lab,
-        lab_site_id: world.lab.site,
-        version_no: 2,
-      });
-      await expectPgError(db(), PG.unique, () =>
-        update(db(), 'price_list', draft, { status: 'PUBLISHED' }),
-      );
-      await update(db(), 'price_list', world.lab.priceList, {
-        status: 'SUPERSEDED',
-        effective_to: new Date(),
-      });
-      await update(db(), 'price_list', draft, { status: 'PUBLISHED' });
-    }),
-  );
-
-  it(
-    'C-13 freezes a published price list and its items',
-    inTx(async () => {
-      await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'price_list', world.lab.priceList, { version_no: 9 }),
-      );
-      await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'price_list', world.lab.priceList, { status: 'DRAFT' }),
-      );
-      await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'price_item', world.lab.priceItem, { price_paise: 1 }),
-      );
-      await expectPgError(db(), PG.frozen, () =>
-        db().query('DELETE FROM price_item WHERE id = $1', [world.lab.priceItem]),
-      );
-      await expectPgError(db(), PG.frozen, () =>
-        db().query('DELETE FROM price_list WHERE id = $1', [world.lab.priceList]),
-      );
-      // superseding is the one allowed change, and it is final
-      await update(db(), 'price_list', world.lab.priceList, {
-        status: 'SUPERSEDED',
-        effective_to: new Date(),
-      });
-      await expectPgError(db(), PG.frozen, () =>
-        update(db(), 'price_list', world.lab.priceList, { status: 'PUBLISHED' }),
-      );
-    }),
-  );
-
-  it(
-    'C-58 rejects nonsensical prices and items for another site’s scope line',
-    inTx(async () => {
-      const draft = await insert(db(), 'price_list', {
-        organisation_id: world.orgs.lab,
-        lab_site_id: world.lab.site,
-        version_no: 2,
-      });
-      const item = {
-        organisation_id: world.orgs.lab,
-        price_list_id: draft,
-        scope_line_id: world.lab.scopeLine,
-        price_paise: 100,
-        sample_qty: 1,
-        sample_unit_node_id: world.nodes.unit,
-        tat_days: 5,
-      };
-      await expectPgError(db(), PG.check, () =>
-        insert(db(), 'price_item', { ...item, price_paise: -1 }),
-      );
-      await expectPgError(db(), PG.check, () =>
-        insert(db(), 'price_item', { ...item, gst_rate_bp: 2801 }),
-      );
-      await expectPgError(db(), PG.check, () =>
-        insert(db(), 'price_item', { ...item, tat_days: 0 }),
-      );
-      await expectPgError(db(), PG.rule, () =>
-        insert(db(), 'price_item', { ...item, scope_line_id: world.otherLab.scopeLine }),
-      );
-      await insert(db(), 'price_item', item);
+      const price = (values: Record<string, unknown>) =>
+        update(db(), 'scope_line', world.lab.scopeLine, values);
+      await expectPgError(db(), PG.check, () => price({ price_paise: -1 }));
+      await expectPgError(db(), PG.check, () => price({ gst_rate_bp: 2801 }));
+      await expectPgError(db(), PG.check, () => price({ tat_days: 0 }));
+      await price({ price_paise: 100 });
     }),
   );
 
@@ -319,28 +250,20 @@ describe('ledger and financial documents', () => {
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
 
   it(
-    'C-18 C-71 keep the ledger double-entry',
+    'C-18 keeps the ledger double-entry',
     inTx(async () => {
-      const account = (code: string, party: string | null = null) =>
-        insert(db(), 'ledger_account', { code, party_org_id: party, normal_balance: 'DEBIT' });
-      const clearing = await account('GATEWAY_CLEARING');
-      const prepayment = await account('CUSTOMER_PREPAYMENT');
-      // one account per code when there is no party; one per party otherwise
-      await expectPgError(db(), PG.unique, () => account('GATEWAY_CLEARING'));
-      await account('LAB_PAYABLE', world.orgs.lab);
-      await account('LAB_PAYABLE', world.orgs.otherLab);
-      await expectPgError(db(), PG.unique, () => account('LAB_PAYABLE', world.orgs.lab));
-
+      const clearing = 'GATEWAY_CLEARING';
+      const prepayment = 'CUSTOMER_PREPAYMENT';
       const journal = () =>
         insert(db(), 'ledger_journal', {
           journal_type: 'PAYMENT_CAPTURED',
           description: 'demo',
           occurred_at: new Date(),
         });
-      const entry = (journalId: string, accountId: string, debit: number, credit: number) =>
+      const entry = (journalId: string, accountCode: string, debit: number, credit: number) =>
         insert(db(), 'ledger_entry', {
           journal_id: journalId,
-          account_id: accountId,
+          account_code: accountCode,
           debit_paise: debit,
           credit_paise: credit,
         });

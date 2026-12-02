@@ -19,32 +19,12 @@ model CustomerSite {
 
   organisation Organisation @relation("customer_site_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("customer_site_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customerSettingses CustomerSettings[] @relation("customer_settings_default_customer_site_id")
   bookings Booking[] @relation("booking_customer_site_id_customer_org_id")
   defaultOfOrganisations Organisation[] @relation("organisation_default_customer_site_id")
 
   @@unique([id, organisationId])
   @@index([organisationId])
   @@map("customer_site")
-}
-
-model CustomerSettings {
-  id String @id @db.Uuid
-  organisationId String @map("organisation_id") @db.Uuid
-  requesterCanPay Boolean @default(false) @map("requester_can_pay")
-  defaultCustomerSiteId String? @map("default_customer_site_id") @db.Uuid
-  reportRecipients Json? @map("report_recipients")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-  lockVersion Int @default(0) @map("lock_version")
-
-  organisation Organisation @relation("customer_settings_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  defaultCustomerSite CustomerSite? @relation("customer_settings_default_customer_site_id", fields: [defaultCustomerSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("customer_settings_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([organisationId])
-  @@map("customer_settings")
 }
 
 model LeadRequest {

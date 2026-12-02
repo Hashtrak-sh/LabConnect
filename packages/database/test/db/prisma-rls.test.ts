@@ -235,34 +235,41 @@ describe('row-level security through Prisma (P1-08, ADR-005)', () => {
     });
 
     it('cannot insert a row that belongs to another organisation (WITH CHECK)', async () => {
-      const draft = (lab: World['lab'], versionNo: number) => ({
+      const draft = (lab: World['lab']) => ({
         id: uuid(),
         organisationId: lab.org,
         labSiteId: lab.site,
-        versionNo,
+        name: 'DEMO package',
+        pricePaise: 100n,
       });
       const refused = await failure(() =>
-        withDbContext(api, labA(), (tx) => tx.priceList.create({ data: draft(world.otherLab, 7) })),
+        withDbContext(api, labA(), (tx) => tx.testPackage.create({ data: draft(world.otherLab) })),
       );
       expect(refused.state).toBe(PG.privilege);
 
       const created = await withDbContext(api, labA(), (tx) =>
-        tx.priceList.create({ data: draft(world.lab, 7) }),
+        tx.testPackage.create({ data: draft(world.lab) }),
       );
-      expect(created.status).toBe('DRAFT');
+      expect(created.status).toBe('ACTIVE');
     });
 
     it('rolls back everything in the unit of work when it fails', async () => {
       const id = uuid();
       await expect(
         withDbContext(api, labA(), async (tx) => {
-          await tx.priceList.create({
-            data: { id, organisationId: world.lab.org, labSiteId: world.lab.site, versionNo: 8 },
+          await tx.testPackage.create({
+            data: {
+              id,
+              organisationId: world.lab.org,
+              labSiteId: world.lab.site,
+              name: 'DEMO package',
+              pricePaise: 100n,
+            },
           });
           throw new Error('after the insert');
         }),
       ).rejects.toThrow('after the insert');
-      const { rowCount } = await db().query('SELECT 1 FROM price_list WHERE id = $1', [id]);
+      const { rowCount } = await db().query('SELECT 1 FROM test_package WHERE id = $1', [id]);
       expect(rowCount).toBe(0);
     });
 

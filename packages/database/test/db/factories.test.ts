@@ -6,7 +6,6 @@ import {
   createCustomer,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   type CustomerFixture,
   gstPaise,
   type LabFixture,
@@ -31,14 +30,9 @@ describe('factories', () => {
       await seedReference(tx);
       reference = await loadReference(tx);
       const platform = await createPlatformTeam(tx);
-      const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO test data');
-      const catalogue = await createCatalogue(tx, reference, changeSetId);
+      const catalogue = await createCatalogue(tx, reference);
       customer = await createCustomer(tx);
-      lab = await createLab(
-        tx,
-        { reference, platform, catalogue, changeSetId },
-        { sites: [{}, {}] },
-      );
+      lab = await createLab(tx, { reference, platform, catalogue }, { sites: [{}, {}] });
     }, PATIENT);
   });
 
@@ -172,15 +166,14 @@ describe('factories', () => {
     );
     const entries = await prisma().ledgerEntry.findMany({
       where: { journal: { bookingId: booking.id } },
-      include: { account: true },
     });
     expect(
-      entries.map((entry) => [entry.account.code, entry.debitPaise, entry.creditPaise]).sort(),
+      entries.map((entry) => [entry.accountCode, entry.debitPaise, entry.creditPaise]).sort(),
     ).toEqual([
       ['CUSTOMER_PREPAYMENT', 0n, booking.totalPaise],
       ['GATEWAY_CLEARING', booking.totalPaise, 0n],
     ]);
-    expect(entries.find((entry) => entry.creditPaise > 0n)?.account.partyOrgId).toBe(
+    expect(entries.find((entry) => entry.creditPaise > 0n)?.partyOrgId).toBe(
       customer.organisationId,
     );
   });
@@ -210,14 +203,13 @@ describe('factories', () => {
     await expect(
       prisma().$transaction(async (tx) => {
         const platform = await createPlatformTeam(tx);
-        const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO');
         const catalogue = {
           parameters: lab.sites[0]?.scopeLines.map((line) => line.parameter) ?? [],
           disciplineIds: [],
         };
         const listed = await createLab(
           tx,
-          { reference, platform, catalogue, changeSetId },
+          { reference, platform, catalogue },
           { onboarded: false },
         );
         return bookingInState(tx, 'REQUESTED', { reference, customer, lab: listed });

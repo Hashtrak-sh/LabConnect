@@ -30,9 +30,7 @@ describe('booking', () => {
           lab_org_id: world.lab.org,
           status: 'REQUESTED',
           item_name: 'x',
-          declared_package_count: 1,
           preferred_drop_date: '2026-12-01',
-          price_list_id: world.lab.priceList,
           subtotal_paise: 0,
           gst_paise: 0,
           total_paise: 0,
@@ -167,7 +165,7 @@ describe('booking', () => {
   );
 
   it(
-    'C-46 rejects a line whose scope line or price item belongs to another lab site',
+    'C-46 rejects a line whose scope line belongs to another lab site',
     inTx(async () => {
       const booking = await createBooking(db(), world);
       const line = {
@@ -184,14 +182,6 @@ describe('booking', () => {
         insert(db(), 'booking_line', {
           ...line,
           scope_line_id: world.otherLab.scopeLine,
-          scope_line_version_id: world.otherLab.scopeLineVersion,
-          price_item_id: world.otherLab.priceItem,
-        }),
-      );
-      // the version must be a version of that scope line
-      await expectPgError(db(), PG.foreignKey, () =>
-        update(db(), 'booking_line', booking.line, {
-          scope_line_version_id: world.otherLab.scopeLineVersion,
         }),
       );
     }),
@@ -205,9 +195,6 @@ describe('booking', () => {
       await expectPgError(db(), PG.check, () => transition(db(), booking.id, 'T-05', 'REJECTED'));
       await expectPgError(db(), PG.check, () =>
         update(db(), 'booking', booking.id, { frozen_at: new Date() }),
-      );
-      await expectPgError(db(), PG.check, () =>
-        update(db(), 'booking', booking.id, { declared_package_count: 51 }),
       );
       await transition(db(), booking.id, 'T-05', 'REJECTED', {
         rejection_reason_node_id: world.nodes.rejectReason,

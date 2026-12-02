@@ -48,9 +48,7 @@ async function snapshot(prisma: PrismaClient): Promise<Record<string, unknown>> 
   const lines = await prisma.scopeLine.findMany({
     include: { parameterNode: true, labSite: true, rangeUnitNode: true, methodNode: true },
   });
-  const prices = await prisma.priceItem.findMany({
-    include: { scopeLine: { include: { parameterNode: true, labSite: true } } },
-  });
+  const prices = lines.filter((line) => line.pricePaise !== null);
   const geo = await prisma.$queryRaw<{ site_code: string; lat: number; lon: number }[]>`
     SELECT site_code, ST_Y(geo_point::geometry) AS lat, ST_X(geo_point::geometry) AS lon FROM lab_site ORDER BY site_code`;
   return {
@@ -95,11 +93,11 @@ async function snapshot(prisma: PrismaClient): Promise<Record<string, unknown>> 
       ),
     prices: prices
       .map((item) => [
-        item.scopeLine.labSite.siteCode,
-        item.scopeLine.parameterNode.code,
+        item.labSite.siteCode,
+        item.parameterNode.code,
         item.pricePaise,
         item.tatDays,
-        item.sampleQty.toString(),
+        item.sampleQty?.toString() ?? null,
       ])
       .sort((a, b) =>
         `${String(a[0])}|${String(a[1])}`.localeCompare(`${String(b[0])}|${String(b[1])}`),
@@ -265,7 +263,6 @@ describe('seed:demo content', () => {
       expect(rows.find((row) => row.term.toLowerCase() === 'ts')?.expandsTo).toEqual([
         'tensile strength',
       ]);
-      expect(await first.prisma().searchSynonymVersion.count()).toBe(DEMO_SYNONYMS.length);
     });
 
     it('is the same list that the catalogue file declares', async () => {

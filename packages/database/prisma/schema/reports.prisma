@@ -44,7 +44,6 @@ model ReportVersion {
   originalSha256 Bytes? @map("original_sha256")
   stampedFileId String? @map("stamped_file_id") @db.Uuid
   stampedSha256 Bytes? @map("stamped_sha256")
-  boundPackageId String? @map("bound_package_id") @db.Uuid
   boundSampleId String? @map("bound_sample_id") @db.Uuid
   reviewChecklist Json? @map("review_checklist")
   bindEventId String? @map("bind_event_id") @db.Uuid
@@ -52,7 +51,6 @@ model ReportVersion {
   preparedByUserId String @map("prepared_by_user_id") @db.Uuid
   submittedAt DateTime? @map("submitted_at") @db.Timestamptz(6)
   signedByUserId String? @map("signed_by_user_id") @db.Uuid
-  checkerMfaAt DateTime? @map("checker_mfa_at") @db.Timestamptz(6)
   decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
   reviewComments String? @map("review_comments")
   verificationCode String? @map("verification_code") @db.VarChar(16)
@@ -74,7 +72,6 @@ model ReportVersion {
   createdByUser AppUser? @relation("report_version_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   booking Booking @relation("report_version_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
   report Report @relation("report_version_report_id_booking_id", fields: [reportId, bookingId], references: [id, bookingId], onDelete: Restrict, onUpdate: Restrict)
-  boundPackage Package? @relation("report_version_bound_package_id_booking_id", fields: [boundPackageId, bookingId], references: [id, bookingId], onDelete: Restrict, onUpdate: Restrict)
   reports Report[] @relation("report_current_released_version_id")
   reportVersions ReportVersion[] @relation("report_version_superseded_by_version_id")
   reportParameterResults ReportParameterResult[] @relation("report_parameter_result_report_version_id_booking_id")
@@ -165,21 +162,6 @@ model ReportAccessLog {
 
   @@index([reportVersionId, occurredAt])
   @@map("report_access_log")
-}
-
-model VerificationEvent {
-  id String @id @db.Uuid
-  verificationCode String @map("verification_code") @db.VarChar(16)
-  result VerificationResult
-  ipHash Bytes @map("ip_hash")
-  userAgentFamily String? @map("user_agent_family") @db.VarChar(40)
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-
-  @@index([verificationCode, occurredAt])
-  @@index([ipHash, occurredAt])
-  @@map("verification_event")
 }
 
 model BreakGlassGrant {

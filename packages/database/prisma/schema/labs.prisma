@@ -21,7 +21,6 @@ model LabSite {
   missedSlaCount Int @default(0) @map("missed_sla_count")
   responsivenessScore Decimal? @map("responsiveness_score") @db.Decimal(5, 2)
   status MdStatus @default(ACTIVE)
-  currentVersionNo Int @default(1) @map("current_version_no")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
@@ -30,9 +29,7 @@ model LabSite {
   organisation Organisation @relation("lab_site_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("lab_site_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   membershipSites MembershipSite[] @relation("membership_site_lab_site_id")
-  invitationSites InvitationSite[] @relation("invitation_site_lab_site_id")
   importJobs ImportJob[] @relation("import_job_lab_site_id")
-  labSiteVersions LabSiteVersion[] @relation("lab_site_version_lab_site_id")
   accreditations Accreditation[] @relation("accreditation_lab_site_id_organisation_id")
   scopeLines ScopeLine[] @relation("scope_line_lab_site_id_organisation_id")
   labClaimRequests LabClaimRequest[] @relation("lab_claim_request_lab_site_id")
@@ -40,11 +37,9 @@ model LabSite {
   receivingHourses ReceivingHours[] @relation("receiving_hours_lab_site_id_organisation_id")
   siteClosures SiteClosure[] @relation("site_closure_lab_site_id_organisation_id")
   retentionRules RetentionRule[] @relation("retention_rule_lab_site_id_organisation_id")
-  priceLists PriceList[] @relation("price_list_lab_site_id_organisation_id")
   slotTemplates SlotTemplate[] @relation("slot_template_lab_site_id_organisation_id")
   slots Slot[] @relation("slot_lab_site_id_organisation_id")
   labSitePrivates LabSitePrivate[] @relation("lab_site_private_lab_site_id_organisation_id")
-  labPenalties LabPenalty[] @relation("lab_penalty_lab_site_id")
   leadRequests LeadRequest[] @relation("lead_request_lab_site_id")
   bookings Booking[] @relation("booking_lab_site_id_lab_org_id")
   custodyEvents CustodyEvent[] @relation("custody_event_lab_site_id")
@@ -60,30 +55,10 @@ model LabSite {
   @@map("lab_site")
 }
 
-model LabSiteVersion {
-  id String @id @db.Uuid
-  labSiteId String @map("lab_site_id") @db.Uuid
-  versionNo Int @map("version_no")
-  snapshot Json
-  changeSetId String @map("change_set_id") @db.Uuid
-  publishedAt DateTime @map("published_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  labSite LabSite @relation("lab_site_version_lab_site_id", fields: [labSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  changeSet MdChangeSet @relation("lab_site_version_change_set_id", fields: [changeSetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("lab_site_version_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([labSiteId, versionNo])
-  @@map("lab_site_version")
-}
-
 model Accreditation {
   id String @id @db.Uuid
   organisationId String @map("organisation_id") @db.Uuid
   labSiteId String @map("lab_site_id") @db.Uuid
-  accreditationBodyId String @map("accreditation_body_id") @db.Uuid
-  standardId String @map("standard_id") @db.Uuid
   labCategory LabCategory @map("lab_category")
   certificateNo String @map("certificate_no") @db.VarChar(50)
   validFrom DateTime @map("valid_from") @db.Date
@@ -91,43 +66,21 @@ model Accreditation {
   status AccreditationStatus
   statusAsOf DateTime @map("status_as_of") @db.Date
   sourceRef String? @map("source_ref")
-  currentVersionNo Int @default(1) @map("current_version_no")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
   lockVersion Int @default(0) @map("lock_version")
 
-  accreditationBody AccreditationBody @relation("accreditation_accreditation_body_id", fields: [accreditationBodyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  standard AccreditationStandard @relation("accreditation_standard_id", fields: [standardId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("accreditation_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   labSite LabSite @relation("accreditation_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
-  accreditationVersions AccreditationVersion[] @relation("accreditation_version_accreditation_id")
   scopeLines ScopeLine[] @relation("scope_line_accreditation_id_lab_site_id")
   accreditationEvents AccreditationEvent[] @relation("accreditation_event_accreditation_id")
 
-  @@unique([accreditationBodyId, certificateNo])
+  @@unique([certificateNo])
   @@unique([id, labSiteId])
   @@index([labSiteId, status])
   @@index([validTo])
   @@map("accreditation")
-}
-
-model AccreditationVersion {
-  id String @id @db.Uuid
-  accreditationId String @map("accreditation_id") @db.Uuid
-  versionNo Int @map("version_no")
-  snapshot Json
-  changeSetId String @map("change_set_id") @db.Uuid
-  publishedAt DateTime @map("published_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  accreditation Accreditation @relation("accreditation_version_accreditation_id", fields: [accreditationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  changeSet MdChangeSet @relation("accreditation_version_change_set_id", fields: [changeSetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("accreditation_version_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([accreditationId, versionNo])
-  @@map("accreditation_version")
 }
 
 model ScopeLine {
@@ -160,7 +113,6 @@ model ScopeLine {
   tatDays Int? @map("tat_days")
   isAvailable Boolean @default(true) @map("is_available")
   naturalKeyHash Bytes @map("natural_key_hash")
-  currentVersionNo Int @default(1) @map("current_version_no")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
@@ -176,8 +128,6 @@ model ScopeLine {
   createdByUser AppUser? @relation("scope_line_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   labSite LabSite @relation("scope_line_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   accreditation Accreditation @relation("scope_line_accreditation_id_lab_site_id", fields: [accreditationId, labSiteId], references: [id, labSiteId], onDelete: Restrict, onUpdate: Restrict)
-  scopeLineVersions ScopeLineVersion[] @relation("scope_line_version_scope_line_id")
-  priceItems PriceItem[] @relation("price_item_scope_line_id")
   bookingLines BookingLine[] @relation("booking_line_scope_line_id")
   testPackageLines TestPackageLine[] @relation("test_package_line_scope_line_id")
 
@@ -189,26 +139,6 @@ model ScopeLine {
   @@index([disciplineNodeId])
   @@index([methodNodeId])
   @@map("scope_line")
-}
-
-model ScopeLineVersion {
-  id String @id @db.Uuid
-  scopeLineId String @map("scope_line_id") @db.Uuid
-  versionNo Int @map("version_no")
-  snapshot Json
-  changeSetId String @map("change_set_id") @db.Uuid
-  publishedAt DateTime @map("published_at") @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  scopeLine ScopeLine @relation("scope_line_version_scope_line_id", fields: [scopeLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  changeSet MdChangeSet @relation("scope_line_version_change_set_id", fields: [changeSetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("scope_line_version_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  bookingLines BookingLine[] @relation("booking_line_scope_line_version_id_scope_line_id")
-
-  @@unique([scopeLineId, versionNo])
-  @@unique([id, scopeLineId])
-  @@map("scope_line_version")
 }
 
 model LabClaimRequest {
@@ -348,65 +278,6 @@ model RetentionRule {
   @@map("retention_rule")
 }
 
-model PriceList {
-  id String @id @db.Uuid
-  organisationId String @map("organisation_id") @db.Uuid
-  labSiteId String @map("lab_site_id") @db.Uuid
-  versionNo Int @map("version_no")
-  status PriceListStatus @default(DRAFT)
-  effectiveFrom DateTime? @map("effective_from") @db.Timestamptz(6)
-  effectiveTo DateTime? @map("effective_to") @db.Timestamptz(6)
-  publishedByUserId String? @map("published_by_user_id") @db.Uuid
-  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
-  importJobId String? @map("import_job_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-  lockVersion Int @default(0) @map("lock_version")
-
-  publishedByUser AppUser? @relation("price_list_published_by_user_id", fields: [publishedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  importJob ImportJob? @relation("price_list_import_job_id", fields: [importJobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("price_list_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  labSite LabSite @relation("price_list_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
-  importJobs ImportJob[] @relation("import_job_price_list_id")
-  priceItems PriceItem[] @relation("price_item_price_list_id_organisation_id")
-  bookings Booking[] @relation("booking_price_list_id_lab_site_id")
-
-  @@unique([labSiteId, versionNo])
-  @@unique([labSiteId], map: "uq_price_list_published", where: { status: "PUBLISHED" })
-  @@unique([id, labSiteId])
-  @@unique([id, organisationId])
-  @@map("price_list")
-}
-
-model PriceItem {
-  id String @id @db.Uuid
-  organisationId String @map("organisation_id") @db.Uuid
-  priceListId String @map("price_list_id") @db.Uuid
-  scopeLineId String @map("scope_line_id") @db.Uuid
-  pricePaise BigInt @map("price_paise")
-  samplePrepPaise BigInt @default(0) @map("sample_prep_paise")
-  gstRateBp Int @default(1800) @map("gst_rate_bp")
-  sampleQty Decimal @map("sample_qty") @db.Decimal(12, 3)
-  sampleUnitNodeId String @map("sample_unit_node_id") @db.Uuid
-  packagingInstructions String? @map("packaging_instructions")
-  tatDays Int @map("tat_days")
-  isAvailable Boolean @default(true) @map("is_available")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  scopeLine ScopeLine @relation("price_item_scope_line_id", fields: [scopeLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  sampleUnitNode MdNode @relation("price_item_sample_unit_node_id", fields: [sampleUnitNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("price_item_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  priceList PriceList @relation("price_item_price_list_id_organisation_id", fields: [priceListId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
-  bookingLines BookingLine[] @relation("booking_line_price_item_id")
-
-  @@unique([priceListId, scopeLineId])
-  @@index([scopeLineId])
-  @@map("price_item")
-}
-
 model SlotTemplate {
   id String @id @db.Uuid
   organisationId String @map("organisation_id") @db.Uuid
@@ -477,28 +348,6 @@ model LabSitePrivate {
 
   @@unique([labSiteId])
   @@map("lab_site_private")
-}
-
-model LabPenalty {
-  id String @id @db.Uuid
-  labOrgId String @map("lab_org_id") @db.Uuid
-  labSiteId String @map("lab_site_id") @db.Uuid
-  bookingId String? @map("booking_id") @db.Uuid
-  rule String @db.VarChar(10)
-  reason String
-  occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
-  recordedByUserId String? @map("recorded_by_user_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  labOrg Organisation @relation("lab_penalty_lab_org_id", fields: [labOrgId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  labSite LabSite @relation("lab_penalty_lab_site_id", fields: [labSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  booking Booking? @relation("lab_penalty_booking_id", fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  recordedByUser AppUser? @relation("lab_penalty_recorded_by_user_id", fields: [recordedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("lab_penalty_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@index([labOrgId, occurredAt])
-  @@map("lab_penalty")
 }
 
 model AccreditationEvent {

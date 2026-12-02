@@ -6,7 +6,6 @@ import {
   createCustomer,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   createUser,
   loadReference,
   seedReference,
@@ -58,15 +57,10 @@ export function useAccess() {
       await seedReference(tx);
       const reference = await loadReference(tx);
       const platform = await createPlatformTeam(tx);
-      const changeSetId = await createPublishedChangeSet(tx, platform, 'DEMO access tests');
-      const catalogue = await createCatalogue(tx, reference, changeSetId);
+      const catalogue = await createCatalogue(tx, reference);
       const a = await createCustomer(tx);
       const b = await createCustomer(tx);
-      const lab = await createLab(
-        tx,
-        { reference, platform, catalogue, changeSetId },
-        { sites: [{}, {}] },
-      );
+      const lab = await createLab(tx, { reference, platform, catalogue }, { sites: [{}, {}] });
       const siteIds = lab.sites.map((site) => site.id);
       const [first, second] = siteIds;
       if (first === undefined || second === undefined) throw new Error('two sites expected');

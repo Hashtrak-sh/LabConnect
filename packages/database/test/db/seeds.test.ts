@@ -9,7 +9,6 @@ import { createLocalLoginUsers } from '../../src/seed/local-users.js';
 import { seedPlatformAdmin } from '../../src/seed/platform-admin.js';
 import {
   CONFIG_DEFAULTS,
-  LEDGER_ACCOUNTS,
   NOTIFICATION_TEMPLATES,
   TAXONOMIES,
 } from '../../src/seed/reference-data.js';
@@ -30,7 +29,6 @@ describe('seed:reference', () => {
     const first = await prisma().$transaction((tx) => seedReference(tx, { now: NOW }), PATIENT);
     expect(first.md_taxonomy).toBe(TAXONOMIES.length);
     expect(first.config_parameter).toBe(CONFIG_DEFAULTS.length);
-    expect(first.ledger_account).toBe(LEDGER_ACCOUNTS.length);
     expect(first.qr_signing_key).toBe(3);
     expect(first.holiday_calendar).toBe(8);
 
@@ -106,27 +104,11 @@ describe('seed:reference', () => {
     for (const code of listed) expect(seeded).toContain(code);
   });
 
-  it('has the ledger accounts of the schema specification', async () => {
-    const line = doc('03-database/SCHEMA_SPECIFICATION.md')
-      .split('\n')
-      .find((text) => text.startsWith('`code varchar(40)`'));
-    const listed = (
-      /\(([^)]+)\)/.exec(line?.slice('`code varchar(40)`'.length) ?? '')?.[1] ?? ''
-    ).match(/[A-Z_]{4,}/g);
-    const accounts = await prisma().ledgerAccount.findMany({ where: { partyOrgId: null } });
-    expect(accounts.map((account) => account.code).sort()).toEqual([...(listed ?? [])].sort());
-  });
-
-  it('has a default for a rule that exists, and only supports testing for booking', async () => {
+  it('has a default for a rule that exists', () => {
     const rules = doc('01-product/BUSINESS_RULES.md') + doc('01-product/CONFIRMED_DECISIONS.md');
     for (const config of CONFIG_DEFAULTS) {
       for (const rule of config.source.split(', ')) expect(rules).toContain(rule);
     }
-    const standards = await prisma().accreditationStandard.findMany();
-    expect(
-      standards.filter((standard) => standard.isBookable).map((standard) => standard.code),
-    ).toEqual(['ISO_IEC_17025_TESTING']);
-    expect(standards.find((standard) => standard.code === 'ISO_15189')?.isSupported).toBe(false);
   });
 
   it('seeds a platform fee of zero and 10% cancellation and no-show fees', async () => {
@@ -212,7 +194,6 @@ describe('seed:platform-admin', () => {
       email: 'first.admin@example.test',
       isPlatformStaff: true,
       status: 'ACTIVE',
-      mfaEnrolledAt: null, // enrolment is forced at first sign-in
     });
     const roles = await prisma().membershipRole.findMany({
       where: { membership: { userId: first.userId } },
@@ -280,10 +261,9 @@ describe('seed:demo', () => {
     expect(await prisma().labSite.count()).toBe(DEMO_SITE_COUNT);
   });
 
-  it('has 200 sites and 5,000 scope lines, each with a published version', async () => {
+  it('has 200 sites and 5,000 scope lines', async () => {
     expect(await prisma().labSite.count()).toBe(200);
     expect(await prisma().scopeLine.count()).toBe(5000);
-    expect(await prisma().scopeLineVersion.count()).toBe(5000);
     const [located] = await prisma().$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM lab_site
        WHERE ST_Y(geo_point::geometry) BETWEEN 28.3 AND 28.8

@@ -3,7 +3,6 @@ import {
   createCatalogue,
   createLab,
   createPlatformTeam,
-  createPublishedChangeSet,
   loadReference,
   seedReference,
   type CatalogueSpec,
@@ -127,9 +126,8 @@ export function useSearchWorld() {
         await seedReference(tx);
         const reference = await loadReference(tx);
         const team = await createPlatformTeam(tx);
-        const changeSetId = await createPublishedChangeSet(tx, team, 'DEMO search tests');
-        const catalogue = await createCatalogue(tx, reference, changeSetId, CATALOGUE);
-        const context = { reference, platform: team, catalogue, changeSetId };
+        const catalogue = await createCatalogue(tx, reference, CATALOGUE);
+        const context = { reference, platform: team, catalogue };
         const lab = (options: LabOptions) => createLab(tx, context, { now: NOW, ...options });
         const first = (fixture: LabFixture): LabFixture['sites'][number] => {
           const site = fixture.sites[0];

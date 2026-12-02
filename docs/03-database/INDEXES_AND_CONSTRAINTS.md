@@ -11,7 +11,6 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 ### 1.1 Separation of duties and roles
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-04 | `md_change_set` | `approved_by_user_id IS NULL OR approved_by_user_id <> prepared_by_user_id` | CHECK | ✔ | Four-eyes on master data |
 | C-05 | `membership_role` | Partial unique (`membership_id`) WHERE role is a lab role AND `revoked_at IS NULL` | UNIQUE | ✔ | One lab role per user per lab |
 | C-06 | `membership_role` | `trg_role_matches_org_type` | TRG | ✔ | No customer role on a lab org, and so on |
 | C-07 | `membership_site` | Trigger: the site belongs to the membership's org | TRG | ✔ | Site scoping |
@@ -19,9 +18,7 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-32 | `break_glass_grant` | `approved_by_user_id IS NULL OR approved_by_user_id <> requested_by_user_id`; approved ⇒ `approved_at` and `expires_at` set | CHECK | ✔ | Break-glass needs a second person |
 | C-33 | `membership_role` | Partial unique (`membership_id`, `role`) WHERE `revoked_at IS NULL` | UNIQUE | | No duplicate active role |
 | C-34 | `membership_site` | Partial unique (`membership_id`, `lab_site_id`) WHERE `revoked_at IS NULL` | UNIQUE | | No duplicate assignment |
-| C-35 | `mfa_factor` | Partial unique (`user_id`, `factor_type`) WHERE verified and not revoked | UNIQUE | | One active factor |
 | C-36 | `user_session` | FK (`active_membership_id`, `user_id`) → `membership (id, user_id)` | FK | ✔ | A session activates only its own user's membership |
-| C-37 | `invitation_site` | Trigger: the site belongs to the invitation's org | TRG | | Site scoping |
 
 ### 1.2 Tenant keys
 | # | Table | Constraint | Kind | Crit | Purpose |
@@ -29,9 +26,9 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-08 | `booking` | FK (`lab_site_id`, `lab_org_id`) → `lab_site (id, organisation_id)` (replaces the earlier trigger) | FK | ✔ | Tenant key correctness |
 | C-38 | every **+TK** table | FK (`booking_id`, `customer_org_id`, `lab_org_id`) → `booking`, or the same three-column key to its parent | FK | ✔ | A child's tenant keys always equal its booking's (E-01) |
 | C-39 | every **+ORG** table | FK (`lab_site_id`, `organisation_id`) → `lab_site` | FK | ✔ | Lab-owned rows carry the right org (E-02) |
-| C-40 | `booking` | FKs (`customer_site_id`, `customer_org_id`) → `customer_site`; (`slot_id`, `lab_site_id`) → `slot`; (`price_list_id`, `lab_site_id`) → `price_list` | FK | ✔ | References stay inside the tenant and site |
+| C-40 | `booking` | FKs (`customer_site_id`, `customer_org_id`) → `customer_site`; (`slot_id`, `lab_site_id`) → `slot` | FK | ✔ | References stay inside the tenant and site |
 | C-41 | `payout` | FK (`bank_account_id`, `lab_org_id`) → `bank_account (id, organisation_id)` | FK | ✔ | Pay only into the lab's own account |
-| C-42 | `receipt_package`, `report_version`, `report_parameter_result` | FKs that include `booking_id` to `receipt_record`, `package`, `report`, `report_version`, `booking_line` | FK | ✔ | Both sides belong to the same booking (BR-063) |
+| C-42 | `report_version`, `report_parameter_result` | FKs that include `booking_id` to `sample`, `report`, `report_version`, `booking_line` | FK | ✔ | Same booking everywhere (BR-063) |
 
 ### 1.3 Booking
 | # | Table | Constraint | Kind | Crit | Purpose |
@@ -40,9 +37,9 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-10 | `booking` | `total_paise = subtotal_paise + gst_paise + platform_fee_paise`; every amount ≥ 0 | CHECK | ✔ | Money consistency |
 | C-11 | `booking_line` | Trigger: price columns are immutable once the booking status isn't REQUESTED | TRG | ✔ | Snapshot immutability |
 | C-43 | `booking` | Trigger: the four total columns are immutable once the status isn't REQUESTED | TRG | ✔ | Totals are frozen (A-09) |
-| C-44 | `booking` | CANCELLED ⇒ cancellation code and party set; REJECTED ⇒ rejection reason set; `frozen_at` ⇒ `frozen_reason`; `declared_package_count` 1–50 | CHECK | | State consistency |
+| C-44 | `booking` | CANCELLED ⇒ cancellation code and party set; REJECTED ⇒ rejection reason set; `frozen_at` ⇒ `frozen_reason` | CHECK | | State consistency |
 | C-45 | `booking_line` | `line_total_paise = unit_price_paise + sample_prep_paise + gst_paise`; all ≥ 0; `gst_rate_bp` 0–2800 | CHECK | ✔ | Money consistency |
-| C-46 | `booking_line` | FK (`scope_line_version_id`, `scope_line_id`) → `scope_line_version`; trigger: scope line on the booking's site, price item in the booking's price list | FK + TRG | | Snapshot coherence |
+| C-46 | `booking_line` | Trigger: the scope line is on the booking's site | TRG | ✔ | Lines of the booked site only |
 | C-29 | `counter_offer` | At least one of slot, drop date, per-line quantity or quantity notes | CHECK | | Meaningful counter |
 | C-47 | `counter_offer` | Partial unique (`booking_id`) WHERE `status = 'PENDING'` | UNIQUE | | One open counter |
 | C-15 | `slot` | `held_count + booked_count <= capacity`; both ≥ 0; `capacity > 0`; `ends_at > starts_at` | CHECK | ✔ | No overbooking |
@@ -60,7 +57,7 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-21 | `report` | Partial unique (`ulr_no`) WHERE not null; unique (`lab_site_id`, `report_no`) WHERE not null | UNIQUE | ✔ | ULR uniqueness. The ULR lives on `report`, so amendments keep it. |
 | C-22 | `report_version` | Partial unique (`report_id`) WHERE status in (DRAFT, IN_REVIEW) | UNIQUE | ✔ | One open version |
 | C-54 | `report_version` | Partial unique (`report_id`) WHERE `status = 'RELEASED'` | UNIQUE | ✔ | One current version |
-| C-55 | `report_version` | Not DRAFT ⇒ file, hash, bound package, bind event, issue date, `submitted_at`, verification code, signing key set; RETURNED ⇒ comments; RELEASED or SUPERSEDED ⇒ checker, MFA time, `decided_at`, `released_at`, stamped file and hash; `is_amendment` ⇒ reason | CHECK | ✔ | State consistency |
+| C-55 | `report_version` | Not DRAFT ⇒ file, hash, bound sample, bind event, issue date, `submitted_at`, verification code, signing key set; RETURNED ⇒ comments; RELEASED or SUPERSEDED ⇒ checker, MFA time, `decided_at`, `released_at`, stamped file and hash; `is_amendment` ⇒ reason | CHECK | ✔ | State consistency |
 | C-56 | `report_version` | Trigger: a RELEASED row can only become SUPERSEDED (setting `superseded_by_version_id`); a SUPERSEDED row never changes | TRG | ✔ | Released reports are frozen |
 | C-30 | `report_parameter_result` | Trigger: the booking line isn't CANCELLED (same booking is guaranteed by C-42) | TRG | ✔ | Parameter subset (BR-061) |
 | C-57 | `report_access_log` | `access_type = 'BREAK_GLASS'` ⇒ `grant_id` set | CHECK | ✔ | Break-glass is always tied to a grant |
@@ -68,12 +65,10 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 ### 1.5 Prices and lab configuration
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-12 | `price_list` | Partial unique (`lab_site_id`) WHERE `status = 'PUBLISHED'` | UNIQUE | ✔ | One effective list |
-| C-13 | `price_list`, `price_item` | Trigger: no UPDATE or DELETE when published (except PUBLISHED → SUPERSEDED with `effective_to`) | TRG | ✔ | Price immutability |
-| C-58 | `price_item` | `price_paise ≥ 0`, `sample_prep_paise ≥ 0`, `gst_rate_bp` 0–2800, `tat_days > 0`, `sample_qty > 0`; trigger: the scope line is on the price list's site | CHECK + TRG | | Sane prices |
+| C-58 | `scope_line` | `price_paise ≥ 0`, `sample_prep_paise ≥ 0`, `gst_rate_bp` 0–2800, `tat_days > 0`, `sample_qty > 0` | CHECK | ✔ | Sane prices |
 | C-14 | `scope_line` | FK (`accreditation_id`, `lab_site_id`) → `accreditation (id, lab_site_id)` | FK | | Coherence |
 | C-59 | `scope_line` | Partial unique (`lab_site_id`, `natural_key_hash`) WHERE `status = 'ACTIVE'` | UNIQUE | | De-duplication |
-| C-60 | `accreditation` | `valid_to >= valid_from`; unique (`accreditation_body_id`, `certificate_no`) | CHECK + UNIQUE | | Sane validity |
+| C-60 | `accreditation` | `valid_to >= valid_from`; unique (`certificate_no`) | CHECK + UNIQUE | | Sane validity |
 | C-61 | `lab_site` | `(listing_status = 'BOOKABLE') = is_bookable` | CHECK | | The two derived flags agree |
 | C-62 | `receiving_hours` | `closes_at > opens_at`; weekday 1–7; no overlapping rows per (site, weekday) | CHECK + EXCL | | Sane hours |
 | C-63 | `site_closure`, `slot_template`, `retention_rule` | `ends_on >= starts_on`; `end_time > start_time`, `capacity > 0`, weekday 1–7; `retention_days > 0` | CHECK | | Sane configuration |
@@ -94,7 +89,6 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-68 | `financial_document` | Unique (`document_series_id`, `doc_no`); total = taxable + CGST + SGST + IGST; IGST excludes CGST and SGST | UNIQUE + CHECK | ✔ | Gapless numbering, tax arithmetic |
 | C-69 | `document_series` | Unique (`issuer_org_id`, `doc_type`, `financial_year`); `next_number ≥ 1` | UNIQUE + CHECK | | One series |
 | C-70 | `fee_rule`, `config_parameter` | No overlapping effective windows per key and scope; `effective_to > effective_from` | EXCL + CHECK | | One value at any time |
-| C-71 | `ledger_account` | Unique NULLS NOT DISTINCT (`code`, `party_org_id`) | UNIQUE | | One account per party |
 
 ### 1.7 Disputes, master data, platform
 | # | Table | Constraint | Kind | Crit | Purpose |
@@ -102,9 +96,8 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-72 | `dispute` | Partial unique (`booking_id`) WHERE status is open; unique (`dispute_no`); decided ⇒ outcome, rationale, decider; refund amount ≥ 0 | UNIQUE + CHECK | | One open dispute |
 | C-73 | `dispute` | Trigger: after `decided_at` only `status` may change, and only to CLOSED | TRG | ✔ | Decisions are frozen |
 | C-74 | `rating` | Scores 1–5; LAB_TO_CUSTOMER ⇒ not public; unique (`booking_id`, `direction`) | CHECK + UNIQUE | | Sane ratings |
-| C-75 | `md_change_set` | APPROVED or PUBLISHED ⇒ approver and time; PUBLISHED ⇒ `published_at` | CHECK | | State consistency |
 | C-76 | `md_node` | `effective_to > effective_from`; unique (`taxonomy_id`, `code`); trigger: parent in the same taxonomy, at the level above | CHECK + UNIQUE + TRG | | Tree coherence |
-| C-77 | columns that point at a taxonomy node | `assert_md_node(node_id, taxonomy_code, node_type_code)` trigger on `scope_line`, `receipt_record.condition_node_id`, `hold_case.reason_node_id`, `booking` reason codes, `dispute.type_node_id`, `refund.reason_code` | TRG | | A reason code comes from the right list (C-15 of the review) |
+| C-77 | columns that point at a taxonomy node | `assert_md_node(node_id, taxonomy_code, node_type_code)` trigger on `scope_line`, `intake.reason_node_id`, `booking` reason codes, `dispute.type_node_id`, `refund.reason_code` | TRG | | A reason code comes from the right list (C-15 of the review) |
 | C-26 | `organisation` | `(org_type = 'CUSTOMER') = (customer_segment IS NOT NULL)` | CHECK | | Segment required |
 | C-27 | `gstin` columns | `gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'`; `organisation`: partial unique (`org_type`, `gstin`) | CHECK + UNIQUE | | Format; one org per type per GSTIN |
 | C-78 | `config_parameter`, `holiday_calendar`, `retention_rule`, `slot`, `idempotency_record` | Unique keys declared NULLS NOT DISTINCT (see the spec) | UNIQUE | | The "null means default" row is unique |
@@ -122,7 +115,6 @@ Unique keys from the register above are not repeated here.
 - `scope_line`: (`lab_site_id`, `status`); (`parameter_node_id`, `status`); (`product_node_id`); (`discipline_node_id`); (`method_node_id`).
 - `md_node`: (`taxonomy_id`, `node_type_id`, `status`); (`parent_id`); GIST (`path`); GIN trigram on `name` (`pg_trgm`) for admin lookup; GIN (`aliases`).
 - `accreditation`: (`lab_site_id`, `status`); (`valid_to`) for expiry sweeps.
-- `price_item`: (`scope_line_id`).
 
 ### Booking and operations
 - `booking`: (`customer_org_id`, `status`, `created_at DESC`); (`lab_site_id`, `status`, `created_at DESC`); (`lab_org_id`, `status`); (`status`, `status_changed_at`) for the ops board; (`requester_user_id`, `created_at DESC`) for "own records only"; (`slot_id`); (`customer_org_id`, `lower(btrim(item_name))`, `lower(btrim(batch_no))`, `created_at`) for duplicate detection, case- and space-insensitive.
@@ -131,17 +123,12 @@ Unique keys from the register above are not repeated here.
 - `counter_offer`: (`booking_id`).
 - `slot`: (`lab_site_id`, `slot_date`, `status`).
 - `slot_hold`: (`slot_id`) WHERE `released_at IS NULL`; (`expires_at`) WHERE `released_at IS NULL`.
-- `package`: (`booking_id`).
 - `custody_event`: (`booking_id`, `server_received_at`); (`package_id`).
-- `receipt_record`: partial (`booking_id`) WHERE `decision IS NULL` for pending approvals.
-- `hold_case`: (`status`, `due_at`).
-- `label_print`: (`booking_id`).
 - `report`: (`lab_org_id`); (`customer_org_id`).
 - `report_version`: partial (`status`) WHERE `status = 'IN_REVIEW'`; unique (`verification_code`).
 - `report_parameter_result`: (`booking_line_id`).
 - `report_share_link`: (`report_version_id`); unique (`token_hash`).
 - `report_access_log`: (`report_version_id`, `occurred_at`).
-- `verification_event`: (`verification_code`, `occurred_at`); (`ip_hash`, `occurred_at`).
 - `dispute`: (`customer_org_id`, `status`); (`lab_org_id`, `status`); (`status`, `lab_response_due_at`).
 - `lead_request`: (`status`, `created_at`).
 
@@ -158,7 +145,6 @@ Unique keys from the register above are not repeated here.
 - `lab_penalty`: (`lab_org_id`, `occurred_at`).
 
 ### Master data
-- `md_change_set`: (`status`, `submitted_at`). `md_change_item`: (`change_set_id`); (`target_type`, `target_id`).
 - `import_job`: (`status`); (`organisation_id`).
 
 ### Platform
@@ -184,4 +170,4 @@ Unique keys from the register above are not repeated here.
 
 ## 4. Partitioning
 - `audit_log`: monthly range partitions. The primary key is (`id`, `occurred_at`). A default partition exists, so an insert never fails for want of a partition. Creating monthly partitions is DDL and needs the owner role; how that job runs is OQ-28.
-- `custody_event`, `notification`, `verification_event`: plain tables in year 1, with monthly partitioning considered once they pass ~50M rows.
+- `custody_event`, `notification`: plain tables in year 1, with monthly partitioning considered once they pass ~50M rows.

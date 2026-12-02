@@ -117,7 +117,6 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | GET/PUT | `/lab/sites/{siteId}/retention-rules` | L-User | Retention | ONB-07 |
 | GET/PATCH | GET `/lab/sites/{siteId}/scope-lines` · PATCH `/lab/sites/{siteId}/scope-lines/{id}/availability` | L-User | Temporarily unavailable | LAB-07 |
 | PUT | `/lab/sites/{siteId}/scope-lines/{id}/price` | L-User | Set the price, sample requirements and turnaround of a test | ONB-05 |
-| POST | `/lab/sites/{siteId}/proposals` | L-User | Pin or scope correction proposal → change set | EC-04 |
 | GET | `/lab/inbox?status=` | L-User | Requests, pending approvals, expected drops | LAB-01 |
 
 ## 7. Dispatch and intake
@@ -160,13 +159,8 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | POST | `/admin/claims/{id}/letterhead/download-url` | P-Ops | 15-minute signed URL for the claim's letterhead, any claim status, `CLEAN` files only, audited (OQ-225) | ADM-01 |
 | POST | `/admin/kyc-documents/{id}/verify` · `/admin/bank-accounts/{id}/verify` | P-Ops / P-Fin | Verification | ADM-01 |
 | GET | `/admin/geocode-queue` · POST `/admin/lab-sites/{id}/pin` | P-Ops | Pin approval | DAT-03 |
-| GET | `/admin/taxonomies[/{id}]` · `/admin/taxonomies/{id}/node-types` · `/admin/attribute-definitions?nodeTypeId=` | P-Data, P-Admin | Configuration, read-only: a change item cannot target a taxonomy, level or attribute definition yet, so there is no write path | MDM-01 |
-| GET/POST | `/admin/change-sets[/{id}]` · `/admin/change-sets/{id}/items` | P-Data (prepare), P-Admin (read) | Change sets and their items (items are added, never deleted) | MDM-03..09 |
-| POST | `/admin/change-sets/{id}/submit\|send-back\|approve\|reject\|publish\|cancel` | P-Data / approver ≠ preparer (P-Data, P-Admin) | Change-set workflow | MDM-07/08 |
-| GET | `/admin/change-sets/{id}/impact` | P-Data, P-Admin | Impact analysis | MDM-07 |
-| GET/POST/PATCH | `/admin/mapping-templates[/{id}]` | P-Data | Templates (a change increments the version; deactivated, never deleted) | MDM-04 |
+| GET | `/admin/taxonomies[/{id}]` · `/admin/taxonomies/{id}/node-types` | P-Data, P-Admin | Configuration, read-only | MDM-01 |
 | POST | `/admin/imports/upload-url` · `/admin/imports` (upload) · GET `/admin/imports/{id}` · `/rows` · POST `/commit` · `/discard` | P-Data | Import pipeline | MDM-04..06 |
-| GET | `/admin/records/{type}/{id}/versions` | P-Data, P-Ops | History | MDM-03 |
 | GET | `/admin/disputes` · POST `/admin/disputes/{id}/assign\|decide` | P-Ops | Disputes | SUP-02/03 |
 | POST | `/admin/bookings/{id}/payout-holds` · DELETE `/admin/bookings/{id}/payout-holds/{holdId}` | P-Ops, P-Fin place / P-Fin release | Holds | SUP-05 |
 | GET | `/admin/refunds` · POST `/admin/refunds/{id}/approve` | P-Fin (P-Ops up to the threshold) | Refunds | PAY-06 |

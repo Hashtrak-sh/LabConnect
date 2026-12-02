@@ -17,8 +17,6 @@ export const KNOWN_ADMIN_DIFFERENCES: readonly string[] = [
   'POST /admin/reconciliation/settlements/upload-url',
   'GET /admin/reconciliation/exceptions',
   'GET /admin/exports/{kind}',
-  // x-roles names steward and Ops; audit_log.view is held by four platform roles.
-  'GET /admin/records/{type}/{id}/versions',
   // Lab claims (I2-ADM-01 to 04): x-roles is PLATFORM_OPS alone, but the only permission that names
   // claims, kyc.verify, is also held by PLATFORM_FINANCE (condition BANK_VERIFICATION_ONLY, note
   // 10). The handler refuses Finance with 403 before it reads the request, and the matrix test

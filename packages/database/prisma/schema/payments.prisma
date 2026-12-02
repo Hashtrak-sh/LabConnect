@@ -171,51 +171,6 @@ model PayoutItem {
   @@map("payout_item")
 }
 
-model PayoutHold {
-  id String @id @db.Uuid
-  bookingId String @map("booking_id") @db.Uuid
-  customerOrgId String @map("customer_org_id") @db.Uuid
-  labOrgId String @map("lab_org_id") @db.Uuid
-  reasonType PayoutHoldReason @map("reason_type")
-  disputeId String? @map("dispute_id") @db.Uuid
-  placedByUserId String? @map("placed_by_user_id") @db.Uuid
-  placedAt DateTime @default(now()) @map("placed_at") @db.Timestamptz(6)
-  releasedByUserId String? @map("released_by_user_id") @db.Uuid
-  releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
-  notes String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-  lockVersion Int @default(0) @map("lock_version")
-
-  dispute Dispute? @relation("payout_hold_dispute_id", fields: [disputeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  placedByUser AppUser? @relation("payout_hold_placed_by_user_id", fields: [placedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  releasedByUser AppUser? @relation("payout_hold_released_by_user_id", fields: [releasedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("payout_hold_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  booking Booking @relation("payout_hold_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
-
-  @@index([bookingId], map: "ix_payout_hold_open", where: { releasedAt: null })
-  @@map("payout_hold")
-}
-
-model LedgerAccount {
-  id String @id @db.Uuid
-  code String @db.VarChar(40)
-  partyOrgId String? @map("party_org_id") @db.Uuid
-  normalBalance LedgerNormalBalance @map("normal_balance")
-  status MdStatus @default(ACTIVE)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
-  createdByUserId String? @map("created_by_user_id") @db.Uuid
-
-  partyOrg Organisation? @relation("ledger_account_party_org_id", fields: [partyOrgId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdByUser AppUser? @relation("ledger_account_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  ledgerEntries LedgerEntry[] @relation("ledger_entry_account_id")
-
-  @@unique([code, partyOrgId], map: "uq_ledger_account_code_party")
-  @@map("ledger_account")
-}
-
 model LedgerJournal {
   id String @id @db.Uuid
   bookingId String? @map("booking_id") @db.Uuid
@@ -252,18 +207,19 @@ model LedgerJournal {
 model LedgerEntry {
   id String @id @db.Uuid
   journalId String @map("journal_id") @db.Uuid
-  accountId String @map("account_id") @db.Uuid
+  accountCode String @map("account_code") @db.VarChar(40)
+  partyOrgId String? @map("party_org_id") @db.Uuid
   debitPaise BigInt @default(0) @map("debit_paise")
   creditPaise BigInt @default(0) @map("credit_paise")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
 
   journal LedgerJournal @relation("ledger_entry_journal_id", fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  account LedgerAccount @relation("ledger_entry_account_id", fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  partyOrg Organisation? @relation("ledger_entry_party_org_id", fields: [partyOrgId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("ledger_entry_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@index([accountId, journalId])
   @@index([journalId])
+  @@index([accountCode, partyOrgId])
   @@map("ledger_entry")
 }
 
