@@ -79,6 +79,12 @@ export default async function CounterPage({
     offer.perLineQuantity.map((quantity) => [quantity.lineId, quantity.sampleQty]),
   );
   const proposedPrice = new Map(offer.perLinePrice.map((price) => [price.lineId, price.unitPrice]));
+  // The total the customer agrees to: each line's price and preparation, and its GST half up.
+  const proposedTotal = booking.lines.reduce((sum, line) => {
+    const net =
+      (proposedPrice.get(line.id) ?? line.unitPrice).amountPaise + line.samplePrep.amountPaise;
+    return sum + net + Math.floor((net * line.gstRateBp + 5000) / 10_000);
+  }, booking.platformFee.amountPaise);
   const yours = slotLabel(booking.slot) ?? '—';
   const theirs = offer.proposedSlot === null ? yours : (slotLabel(offer.proposedSlot) ?? yours);
   const slotChanged = offer.proposedSlot !== null && offer.proposedSlot.id !== booking.slot?.id;
@@ -159,6 +165,14 @@ export default async function CounterPage({
                   </tr>
                 );
               })}
+              <tr>
+                <th scope="row" className={CELL}>
+                  {t('counter.totalRow')}
+                </th>
+                <td className={CELL}>{formatMoney(booking.total)}</td>
+                <td className={CELL}>{formatMoney({ amountPaise: proposedTotal })}</td>
+                <td className={CELL}>{change(proposedTotal !== booking.total.amountPaise)}</td>
+              </tr>
             </tbody>
           </table>
         </div>

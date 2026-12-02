@@ -43,6 +43,23 @@ export function registerHandoverRules(registry: TransitionRegistry): TransitionR
     },
   });
 
+  // A replacement (T-17) gets a new deadline when the first one is too near or past.
+  registry.addColumns('T-17', {
+    name: 'custody.replacement-deadline',
+    async build(context) {
+      const grace = await context.services.config.get(
+        context.tx,
+        ARRIVAL_GRACE_KEY,
+        configParsers.positiveInteger,
+      );
+      const from = addMinutes(context.now, grace);
+      const { dropDeadlineAt } = context.booking;
+      return dropDeadlineAt !== null && dropDeadlineAt.getTime() > from.getTime()
+        ? {}
+        : { dropDeadlineAt: from };
+    },
+  });
+
   registry.addEffect(['T-11', 'T-17'], {
     name: 'custody.arrival-watch',
     async run(context) {
@@ -54,12 +71,10 @@ export function registerHandoverRules(registry: TransitionRegistry): TransitionR
         ARRIVAL_GRACE_KEY,
         configParsers.positiveInteger,
       );
-      // After a replacement (T-17) the first deadline may be past: the watch starts again from now.
-      const from = deadline.getTime() > context.now.getTime() ? deadline : context.now;
       await context.services.timers.schedule(tx, {
         type: 'ARRIVAL_WATCH',
         aggregate: bookingAggregate(booking.id),
-        dueAt: addMinutes(from, grace),
+        dueAt: addMinutes(deadline, grace),
       });
     },
   });

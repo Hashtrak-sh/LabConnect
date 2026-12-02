@@ -317,6 +317,19 @@ describe('bookings: submit and edit', () => {
       );
     expect(timers.rowCount).toBe(1);
 
+    // Only what is sent changes: the samples stay.
+    const noted = await t.api.patch(`/v1/bookings/${created.id}`, {
+      token: await tokenOf(owner()),
+      headers: { 'If-Match': `"${String(view.lockVersion)}"` },
+      body: { specialInstructions: 'Keep dry' },
+    });
+    expect(noted.status).toBe(200);
+    expect(noted.body).toMatchObject({
+      specialInstructions: 'Keep dry',
+      samples: [{ itemName: 'DEMO edited item' }],
+    });
+    view.lockVersion = (noted.body as ViewBody).lockVersion;
+
     // The version it was shown at, a colleague requester, and a booking no longer REQUESTED.
     const stale = await t.api.patch(`/v1/bookings/${created.id}`, {
       token: await tokenOf(owner()),

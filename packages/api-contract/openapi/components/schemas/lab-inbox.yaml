@@ -1,5 +1,5 @@
 # Lab inbox (API_CONTRACTS.md §6, FR-LAB-01, LAB_USER_FLOWS L2 and dashboards). Bookings of the
-# caller's assigned sites (RR-3) as a minimal summary. Booking detail, TRF and the decisions
+# caller's assigned sites (RR-3) as a minimal summary. Booking detail, samples and the decisions
 # themselves are in the booking module (§4). About the customer the inbox shows only the
 # organisation's display name: no requester identity or contact details, no customer site
 # address, GSTIN, PAN or trust flags.
@@ -44,7 +44,7 @@ LabInboxBookingSummary:
         person's name.
     itemName:
       type: string
-      description: The item under test, from the TRF.
+      description: The item under test, from the first sample.
     batchNo:
       type:
         - string

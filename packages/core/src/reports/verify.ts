@@ -79,8 +79,9 @@ export async function verifyReportCode(
       LEFT JOIN report_version n ON n.id = v.superseded_by_version_id
      WHERE (v.verification_code = ${input.code} OR r.ulr_no = ${input.code})
        AND v.status IN ('RELEASED', 'SUPERSEDED')
-     -- A ULR names every released version of its report: the latest one answers.
-     ORDER BY v.version_no DESC LIMIT 1`;
+     -- A code names one version, and wins. A ULR names every released version of its report: the
+     -- latest one answers.
+     ORDER BY (v.verification_code = ${input.code}) DESC, v.version_no DESC LIMIT 1`;
   const row = rows[0];
   let view: VerificationView;
   if (row === undefined || row.certificate_no === null || row.signatory_name === null) {

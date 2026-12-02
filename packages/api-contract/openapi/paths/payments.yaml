@@ -26,9 +26,7 @@ booking-payments:
       capture per booking counts (BR-033); any further capture is refunded automatically.
 
 
-      Who: `CUSTOMER_ADMIN`, `CUSTOMER_FINANCE`, and `CUSTOMER_REQUESTER` on their own bookings
-      only when the organisation setting `requester_can_pay` is on (ROLES_AND_PERMISSIONS §2,
-      note 3). Ops cannot pay on a customer's behalf (note 1).
+      Who: `CUSTOMER_ADMIN` and `CUSTOMER_FINANCE` (ROLES_AND_PERMISSIONS §2). Ops cannot pay on a customer's behalf (note 1).
     parameters:
       - name: id
         in: path
@@ -55,8 +53,7 @@ booking-payments:
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
         description: >-
-          `FORBIDDEN`: the role may not pay, or the caller is a requester and
-          `requester_can_pay` is off or the booking is not theirs.
+          `FORBIDDEN`: the role may not pay.
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: no such booking in the active organisation.'

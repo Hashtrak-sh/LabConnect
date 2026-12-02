@@ -16,7 +16,7 @@
 | G-6 | A daily settlement report (format, delivery method) | FR-FIN-03 | Must |
 | G-7 | A sandbox or UAT environment with test instruments | Testing | Must |
 | G-8 | Marketplace or split settlement to lab bank accounts | FR-PAY-09 | Unknown |
-| G-9 | Delayed, held or conditional settlement (72 h after report release) | CD-15 | Unknown |
+| G-9 | Delayed, held or conditional settlement (15 days after report release) | CD-15, BR-077 | Unknown |
 | G-10 | Payout API to arbitrary verified bank accounts | FR-PAY-09 alternative | Unknown |
 | G-11 | Bank account verification (penny drop) | Lab onboarding | Should |
 | G-12 | Payment links or QR (UPI intent) on mobile web | UX | Should |
@@ -65,7 +65,7 @@ export interface PaymentGateway {
 - Amounts are always compared in paise. Any mismatch → `PAYMENT_AMOUNT_MISMATCH` → Finance exception + automatic refund.
 
 ## 5. Settlement options (decide after §3, ADR-009 is pending)
-| Option | How the 72 h hold works | Pros | Cons |
+| Option | How the dispute-window hold works | Pros | Cons |
 |---|---|---|---|
 | A. Gateway marketplace split with delayed release | Gateway holds and releases on instruction | Funds never pass through platform accounts | Needs G-8 + G-9 |
 | B. Platform collects into a designated account, then pays out via gateway payouts | Platform triggers the payout after eligibility | Full control of timing | Regulatory review (holding funds), needs G-10 |

@@ -12,8 +12,6 @@ model Organisation {
   kycStatus VerificationStatus @default(NOT_STARTED) @map("kyc_status")
   status OrgStatus @default(ACTIVE)
   nablLabRef String? @map("nabl_lab_ref") @db.VarChar(50)
-  defaultCustomerSiteId String? @map("default_customer_site_id") @db.Uuid
-  reportRecipients Json? @map("report_recipients")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
@@ -39,7 +37,6 @@ model Organisation {
   financialDocumentsAsRecipientOrg FinancialDocument[] @relation("financial_document_recipient_org_id")
   notifications Notification[] @relation("notification_organisation_id")
   testPackages TestPackage[] @relation("test_package_organisation_id")
-  defaultCustomerSite CustomerSite? @relation("organisation_default_customer_site_id", fields: [defaultCustomerSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   ledgerEntries LedgerEntry[] @relation("ledger_entry_party_org_id")
 
   @@unique([orgType, gstin])
@@ -328,12 +325,15 @@ model OrganisationPrivate {
   panCiphertext Bytes? @map("pan_ciphertext")
   panLast4 String? @map("pan_last4") @db.VarChar(4)
   trustFlags Json? @map("trust_flags")
+  defaultCustomerSiteId String? @map("default_customer_site_id") @db.Uuid
+  reportRecipients Json? @map("report_recipients")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
   lockVersion Int @default(0) @map("lock_version")
 
   organisation Organisation @relation("organisation_private_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  defaultCustomerSite CustomerSite? @relation("organisation_private_default_customer_site_id", fields: [defaultCustomerSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("organisation_private_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([organisationId])

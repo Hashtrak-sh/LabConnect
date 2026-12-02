@@ -41,8 +41,8 @@ This pack is the reference for everyone working on LabConnect. Documents marked 
 | [ERD.md](03-database/ERD.md) | Entity relationship diagrams (Mermaid) |
 | [SCHEMA_SPECIFICATION.md](03-database/SCHEMA_SPECIFICATION.md) | Table-by-table specification |
 | [INDEXES_AND_CONSTRAINTS.md](03-database/INDEXES_AND_CONSTRAINTS.md) | Keys, checks, partial uniques, triggers, indexes |
-| [VERSIONING_AND_SNAPSHOTS.md](03-database/VERSIONING_AND_SNAPSHOTS.md) | Effective dating, versioning, booking snapshots |
-| [MASTER_DATA_MANAGEMENT.md](03-database/MASTER_DATA_MANAGEMENT.md) | Configurable taxonomies, imports, review and publication |
+| [VERSIONING_AND_SNAPSHOTS.md](03-database/VERSIONING_AND_SNAPSHOTS.md) | Effective dating, history, booking snapshots |
+| [MASTER_DATA_MANAGEMENT.md](03-database/MASTER_DATA_MANAGEMENT.md) | Configurable taxonomies and imports |
 | [MIGRATION_AND_SEED_STRATEGY.md](03-database/MIGRATION_AND_SEED_STRATEGY.md) | Migrations, seed data, environments |
 | [DESIGN_REVIEW_P1-01.md](03-database/DESIGN_REVIEW_P1-01.md) | Consistency review of this folder (task P1-01). Open findings for the P1-02 meeting. |
 
@@ -51,7 +51,7 @@ This pack is the reference for everyone working on LabConnect. Documents marked 
 |---|---|
 | [API_CONVENTIONS.md](04-api/API_CONVENTIONS.md) | URL, versioning, pagination, idempotency, concurrency |
 | [API_CONTRACTS.md](04-api/API_CONTRACTS.md) | The initial endpoint catalogue with request and response shapes |
-| [AUTHENTICATION_AND_AUTHORISATION.md](04-api/AUTHENTICATION_AND_AUTHORISATION.md) | OTP, MFA, sessions, RBAC, guards |
+| [AUTHENTICATION_AND_AUTHORISATION.md](04-api/AUTHENTICATION_AND_AUTHORISATION.md) | One-time code sign-in, sessions, RBAC, guards |
 | [ERROR_HANDLING.md](04-api/ERROR_HANDLING.md) | The error envelope and codes |
 
 ## 05: Integrations and capabilities
@@ -61,7 +61,7 @@ This pack is the reference for everyone working on LabConnect. Documents marked 
 | [PAYMENTS_AND_LEDGER.md](05-integrations/PAYMENTS_AND_LEDGER.md) | Payments, refunds, payouts, ledger, financial documents |
 | [NOTIFICATIONS.md](05-integrations/NOTIFICATIONS.md) | Notification architecture (email and in-app now, SMS and WhatsApp later) |
 | [FILES_AND_REPORTS.md](05-integrations/FILES_AND_REPORTS.md) | Uploads, malware scanning, hashing, report lifecycle |
-| [QR_AND_VERIFICATION.md](05-integrations/QR_AND_VERIFICATION.md) | QR payloads, signing, key rotation, public verification |
+| [QR_AND_VERIFICATION.md](05-integrations/QR_AND_VERIFICATION.md) | The report QR and public verification |
 | [MAPS_AND_GEOCODING.md](05-integrations/MAPS_AND_GEOCODING.md) | OpenStreetMap, geocoding, the provider abstraction |
 | [SEARCH.md](05-integrations/SEARCH.md) | The OpenSearch index design and sync |
 

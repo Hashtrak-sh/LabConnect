@@ -499,6 +499,7 @@ export class BookingsService {
           ...(command.perLineQuantity !== undefined && {
             perLineQuantity: command.perLineQuantity,
           }),
+          ...(command.perLinePrice !== undefined && { perLinePrice: command.perLinePrice }),
           message: command.message,
         };
       }

@@ -196,7 +196,7 @@ describe('reports over HTTP', () => {
         fileId: await cleanReport(booking.id),
         reportNo: `R-${String((reportSeq += 1))}-${booking.id.slice(-6)}`,
         issueDate: '2026-11-25',
-        ulrNo: `TC${String(100_000_000 + reportSeq)}${booking.id.slice(-6)}F`,
+        ulrNo: `TC${String(100_000_000 + reportSeq)}${String(Number.parseInt(booking.id.slice(-6), 16)).padStart(8, '0')}F`,
         ...booking.bind,
         parameterResults: [{ bookingLineId: booking.lineIds[0] ?? '', conformity: 'CONFORMS' }],
         ...extra,
@@ -371,6 +371,8 @@ describe('reports over HTTP', () => {
     ]) {
       expect((await draft(booking, wrong)).status).toBe(422);
     }
+    const notAUlr = await draft(booking, { ulrNo: '7GQ2X9KD4M1TRV8B' });
+    expect(notAUlr.status).toBe(422);
     const unbooked = await draft(booking, {
       parameterResults: [{ bookingLineId: other.lineIds[0] ?? '', conformity: 'CONFORMS' }],
     });
@@ -531,13 +533,16 @@ describe('reports over HTTP', () => {
       invalidRequest: 'not the shape of a ULR or a code',
     });
     expect(malformed.status).toBe(422);
-    // The ULR printed on the report verifies it too (H-04).
+    // The ULR printed on the report verifies it too, also as people type it (H-04).
     const { ulrNo } = (
       await t.api.get(`/v1/bookings/${booking.id}/report`, {
         token: await tokenOf(maker()),
       })
     ).body as ReportViewBody;
     expect((await verify(ulrNo ?? '')).body).toMatchObject({ result: 'GENUINE_CURRENT' });
+    expect((await verify((ulrNo ?? '').toLowerCase())).body).toMatchObject({
+      result: 'GENUINE_CURRENT',
+    });
 
     // The dispute window (15 days) ends: the worker's timer completes the booking (T-23).
     t.clock.advance((15 * 24 + 1) * 60 * 60 * 1000);

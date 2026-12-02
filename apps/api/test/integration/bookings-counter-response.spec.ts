@@ -22,9 +22,12 @@ interface ViewBody {
   paymentDueAt: string | null;
   slot: { id: string } | null;
   counterOffer: { status: string } | null;
+  total: { amountPaise: number };
   lines: {
     id: string;
     requiredSampleQty: number | null;
+    unitPrice: { amountPaise: number };
+    lineTotal: { amountPaise: number };
     snapshot: { sampleQty: number; sampleUnit: { code: string } };
   }[];
   statusHistory: { transitionId: string }[];
@@ -109,7 +112,7 @@ describe('bookings: the customer answers a counter-offer', () => {
     ).rows[0]?.id ?? '';
 
   /** A REQUESTED booking of customer A's requester, countered by lab A's Checker over HTTP. */
-  const countered = async (options: { slot?: boolean; more?: boolean } = {}) => {
+  const countered = async (options: { slot?: boolean; more?: boolean; price?: number } = {}) => {
     const booking = await t.owner(async (tx) =>
       bookingInState(tx, 'REQUESTED', {
         reference: await loadReference(tx),
@@ -133,6 +136,14 @@ describe('bookings: the customer answers a counter-offer', () => {
               lineId: line?.id ?? '',
               sampleQty: (line?.snapshot.sampleQty ?? 0) + 2,
               unitCode: line?.snapshot.sampleUnit.code ?? '',
+            },
+          ],
+        }),
+        ...(options.price !== undefined && {
+          perLinePrice: [
+            {
+              lineId: line?.id ?? '',
+              unitPrice: { amountPaise: options.price, currency: 'INR' },
             },
           ],
         }),
@@ -185,6 +196,17 @@ describe('bookings: the customer answers a counter-offer', () => {
     expect(response.status).toBe(200);
     expect((response.body as ViewBody).slot?.id).toBe(oldSlotId);
     expect(await liveHoldOf(booking.id)).toEqual({ kind: 'CONFIRMED', slot_id: oldSlotId });
+  });
+
+  it('accepts a counter that changes a price: the line and the booking total follow (D-02)', async () => {
+    const { booking } = await countered({ slot: false, more: false, price: 432_100 });
+    const response = await answer(admin(), 'accept', booking.id);
+    expect(response.status).toBe(200);
+    const view = response.body as ViewBody;
+    expect(view.lines[0]?.unitPrice.amountPaise).toBe(432_100);
+    expect(view.total.amountPaise).toBe(
+      view.lines.reduce((sum, line) => sum + line.lineTotal.amountPaise, 0),
+    );
   });
 
   it('declines: EXPIRED, the hold released, the offer DECLINED', async () => {

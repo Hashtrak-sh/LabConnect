@@ -253,8 +253,7 @@ LabOnboardingChecklist:
     - bankAccountVerified
     - accreditationValid
     - testingCategory
-    - makerAssigned
-    - checkerAssigned
+    - labUserAssigned
     - receivingHoursSet
     - slotTemplatesActive
     - retentionRuleSet
@@ -276,14 +275,9 @@ LabOnboardingChecklist:
     testingCategory:
       type: boolean
       description: BR-001. That accreditation is in the `TESTING` category.
-    makerAssigned:
+    labUserAssigned:
       type: boolean
       description: BR-001. At least one active `LAB_USER` is assigned to the site.
-    checkerAssigned:
-      type: boolean
-      description: >-
-        BR-001. At least one active `LAB_USER` is assigned to the site, a different user from
-        the lab user.
     receivingHoursSet:
       type: boolean
       description: The site has receiving hours.

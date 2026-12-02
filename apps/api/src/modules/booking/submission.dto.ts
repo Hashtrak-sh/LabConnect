@@ -197,8 +197,8 @@ function sample(value: unknown, issues: ProblemIssue[]): SampleInput | undefined
   };
 }
 
-/** The samples with the statement of conformity and the instructions (`BookingCreate`). */
-function requestDetails(body: Body, issues: ProblemIssue[]): RequestDetails | undefined {
+/** `samples`: one to 50 (`BookingCreate`, `BookingUpdate`). */
+function samplesOf(body: Body, issues: ProblemIssue[]): SampleInput[] {
   const samples: SampleInput[] = [];
   if (!Array.isArray(body.samples) || body.samples.length < 1 || body.samples.length > 50) {
     issues.push({
@@ -220,6 +220,12 @@ function requestDetails(body: Body, issues: ProblemIssue[]): RequestDetails | un
       if (parsed !== undefined) samples.push(parsed);
     });
   }
+  return samples;
+}
+
+/** The samples with the statement of conformity and the instructions (`BookingCreate`). */
+function requestDetails(body: Body, issues: ProblemIssue[]): RequestDetails | undefined {
+  const samples = samplesOf(body, issues);
   const { conformityRequired } = body;
   if (typeof conformityRequired !== 'boolean') {
     issues.push({ path: 'conformityRequired', code: 'REQUIRED', message: 'true or false.' });
@@ -330,10 +336,27 @@ export function parseBookingUpdate(raw: unknown): EditBookingInput {
   if (dropDate !== undefined) result.preferredDropDate = dropDate;
   const scopeLineIds = lines(body, issues, false);
   if (scopeLineIds !== undefined) result.scopeLineIds = scopeLineIds;
-  if (REQUEST_FIELDS.some((field) => body[field] !== undefined)) {
-    const request = requestDetails(body, issues);
-    if (request !== undefined) result.request = request;
+  // Only the fields that were sent change.
+  const request: NonNullable<EditBookingInput['request']> = {};
+  if (body.samples !== undefined) request.samples = samplesOf(body, issues);
+  if (body.conformityRequired !== undefined) {
+    if (typeof body.conformityRequired === 'boolean') {
+      request.conformityRequired = body.conformityRequired;
+    } else {
+      issues.push({
+        path: 'conformityRequired',
+        code: 'INVALID_VALUE',
+        message: 'true or false.',
+      });
+    }
   }
+  if (body.decisionRule !== undefined) {
+    request.decisionRule = optionalText(body, 'decisionRule', 2000, issues);
+  }
+  if (body.specialInstructions !== undefined) {
+    request.specialInstructions = optionalText(body, 'specialInstructions', 2000, issues);
+  }
+  if (Object.keys(request).length > 0) result.request = request;
   if (issues.length > 0) fail(issues);
   return result;
 }

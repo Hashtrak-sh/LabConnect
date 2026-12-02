@@ -1,6 +1,7 @@
 import { Controller, Get, Param, Res } from '@nestjs/common';
 import type { components } from '@labconnect/api-contract';
 import { TenantScope, type VerificationView, verifyReportCode } from '@labconnect/core';
+import { normaliseUlr } from '@labconnect/shared';
 import type { Response } from 'express';
 import { DomainError } from '../../common/domain-error.js';
 
@@ -52,7 +53,7 @@ export class PublicReportsController {
       });
     }
     const view = await this.scope.runAsSystem(VERIFY_REASON, (tx) =>
-      verifyReportCode(tx, { code }),
+      verifyReportCode(tx, { code: normaliseUlr(code) ?? code }),
     );
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Robots-Tag', 'noindex');

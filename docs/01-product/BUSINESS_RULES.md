@@ -5,9 +5,9 @@
 ## Discovery and lab eligibility
 | ID | Rule |
 |---|---|
-| BR-001 | A lab site is **bookable** only if all of these hold: the organisation is claimed; KYC is verified; bank is verified; an accreditation is `VALID` and in date; the category is `TESTING`; a published price list is in effect; there's at least one active `LAB_MAKER` and one active `LAB_CHECKER` assigned to the site, and they're different users. The computed flag `lab_site.is_bookable` is recalculated on every relevant change. |
+| BR-001 | A lab site is **bookable** only if all of these hold: the organisation is claimed; KYC is verified; bank is verified; an accreditation is `VALID` and in date; the category is `TESTING`; at least one active test is priced; and at least one active `LAB_USER` is assigned to the site. The computed flag `lab_site.is_bookable` is recalculated on every relevant change. |
 | BR-002 | Sites with a `SUSPENDED`, `WITHDRAWN` or `EXPIRED` accreditation are removed from search results immediately (EC-01). |
-| BR-003 | A booking may only include scope lines that are active, on the selected site, under a valid accreditation, and priced in the effective price list. |
+| BR-003 | A booking may only include scope lines that are active, on the selected site, under a valid accreditation, and priced. |
 | BR-004 | Distance filters use only the Ops-approved geo point (EC-04). |
 | BR-005 | Medical (ISO 15189) records are rejected at import. |
 
@@ -24,7 +24,7 @@
 | BR-017 | A counter-offer may change the slot, the price of a line and/or the sample quantity, never a method (D-02) | — |
 | BR-018 | Customer response window for a counter-offer | 24 h |
 | BR-019 | The estimate total is the sum of line prices + sample-prep charges + GST. The platform fee is 0. | — |
-| BR-020 | The booking freezes line prices, the GST rate, scope line versions, method and accreditation details at submission. An edit in REQUESTED re-snapshots against the price list in effect at that moment. | — |
+| BR-020 | The booking freezes line prices, the GST rate, method and accreditation details at submission. An edit in REQUESTED re-snapshots at the prices in effect at that moment. | — |
 | BR-021 | Attachments total ≤ 25 MB. Allowed types: PDF, PNG, JPG, XLSX, DOCX (scanned). | — |
 
 ## Payment

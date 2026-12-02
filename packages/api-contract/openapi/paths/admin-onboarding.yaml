@@ -481,9 +481,8 @@ lab-site-pin:
     summary: Approve a lab site's map pin
     description: >-
       Ops sets the approved pin of a site in the queue: the site's location becomes this point and
-      its geocode status `MANUAL_APPROVED` (ROLES_AND_PERMISSIONS §2 note 5). Only an approved pin
-      is used for distance (BR-004). A pin correction proposed by the lab goes through a change set
-      instead (EC-04). Audited. Roles: `PLATFORM_OPS`.
+      its geocode status `MANUAL_APPROVED` (ROLES_AND_PERMISSIONS §2 note 4). Only an approved pin
+      is used for distance (BR-004). Audited. Roles: `PLATFORM_OPS`.
     x-roles:
       - PLATFORM_OPS
     parameters:

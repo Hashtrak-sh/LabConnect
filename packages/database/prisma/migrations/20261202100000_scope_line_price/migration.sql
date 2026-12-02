@@ -21,6 +21,35 @@ ALTER TABLE "scope_line" ADD CONSTRAINT "ck_scope_line_price" -- C-58
        OR ("price_paise" >= 0 AND "sample_qty" > 0 AND "sample_unit_node_id" IS NOT NULL AND "tat_days" > 0
            AND "sample_qty" IS NOT NULL AND "tat_days" IS NOT NULL)));
 
+-- `scope_line` is public, so it has no row-level security: the price of a test is written only by its
+-- lab, the platform or a system job. Roles that bypass row security (migrations, seeds) are not checked.
+CREATE FUNCTION trg_scope_line_price_owner() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_price text[] := ARRAY['price_paise','sample_prep_paise','gst_rate_bp','sample_qty','sample_unit_node_id',
+                          'packaging_instructions','tat_days','is_available'];
+  k text;
+BEGIN
+  IF NOT row_security_active('booking'::regclass) OR app_is_privileged() OR app_is_org(NEW.organisation_id) THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.price_paise IS NOT NULL THEN
+      RAISE EXCEPTION 'only the lab sets the price of its tests' USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+  FOREACH k IN ARRAY v_price LOOP
+    IF (to_jsonb(NEW) -> k) IS DISTINCT FROM (to_jsonb(OLD) -> k) THEN
+      RAISE EXCEPTION 'only the lab sets the price of its tests' USING ERRCODE = '42501';
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER trg_scope_line_price_owner BEFORE INSERT OR UPDATE ON scope_line
+  FOR EACH ROW EXECUTE FUNCTION trg_scope_line_price_owner();
+
 DROP TRIGGER trg_assert_md_node ON scope_line;
 CREATE TRIGGER trg_assert_md_node BEFORE INSERT OR UPDATE ON scope_line FOR EACH ROW EXECUTE FUNCTION trg_assert_md_node(
   'discipline_node_id', 'SCOPE', 'DISCIPLINE', 'group_node_id', 'SCOPE', 'GROUP', 'product_node_id', 'SCOPE', 'PRODUCT',

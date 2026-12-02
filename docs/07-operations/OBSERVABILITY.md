@@ -12,9 +12,9 @@
 |---|---|
 | Service health | RPS, p50/p95/p99 latency per route group, 5xx rate, task count, CPU and memory, DB connections, queue depth and age, DLQ counts |
 | Booking funnel | Search → booking → accepted → paid → received → released → completed (FS §14.1 events) |
-| SLA board | Lab decisions pending (by age vs SLA), approvals pending (receipt and report), holds awaiting the customer, overdue drops, overdue reports |
+| SLA board | Lab decisions pending (by age vs SLA), reports awaiting review, intakes awaiting the customer, samples not arrived, overdue reports |
 | Payments | Orders created, captured, failed, pending, reconciliation exceptions, refunds, payouts eligible and released |
-| Integrity | Audit chain verification status, rejected QR scans by reason, self-approval attempts, verification lookups (not-found rate) |
+| Integrity | Audit chain verification status, intake mismatches. Verification lookups are not logged (ADR-025). |
 
 ## 3. Alerts (initial)
 | Alert | Condition | Severity |

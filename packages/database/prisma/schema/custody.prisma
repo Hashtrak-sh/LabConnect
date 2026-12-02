@@ -96,7 +96,7 @@ model Sample {
 
   createdByUser AppUser? @relation("sample_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   booking Booking @relation("sample_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)
-  sampleLabIds SampleLabId[] @relation("sample_lab_id_sample_id")
+  sampleLabIds SampleLabId[] @relation("sample_lab_id_sample_id_booking_id")
   reportVersions ReportVersion[] @relation("report_version_bound_sample_id_booking_id")
 
   @@unique([bookingId, seqNo])
@@ -159,6 +159,7 @@ model Intake {
   escalatedAt DateTime? @map("escalated_at") @db.Timestamptz(6)
   opsConfirmedByUserId String? @map("ops_confirmed_by_user_id") @db.Uuid
   clientRequestId String? @map("client_request_id") @db.VarChar(64)
+  labSampleIds Json? @map("lab_sample_ids")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
@@ -190,7 +191,7 @@ model SampleLabId {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   createdByUserId String? @map("created_by_user_id") @db.Uuid
 
-  sample Sample @relation("sample_lab_id_sample_id", fields: [sampleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sample Sample @relation("sample_lab_id_sample_id_booking_id", fields: [sampleId, bookingId], references: [id, bookingId], onDelete: Restrict, onUpdate: Restrict)
   assignedByUser AppUser @relation("sample_lab_id_assigned_by_user_id", fields: [assignedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("sample_lab_id_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   booking Booking @relation("sample_lab_id_booking_id_customer_org_id_lab_org_id", fields: [bookingId, customerOrgId, labOrgId], references: [id, customerOrgId, labOrgId], onDelete: Restrict, onUpdate: Restrict)

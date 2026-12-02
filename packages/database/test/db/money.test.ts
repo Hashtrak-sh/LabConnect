@@ -1,6 +1,6 @@
 import { beforeAll, describe, it } from 'vitest';
 import { capture, createBooking, createPaymentOrder, createWorld, type World } from './fixtures.js';
-import { expectPgError, insert, PG, rollback, update, useDatabase } from './helpers.js';
+import { expectPgError, insert, PG, rollback, update, useDatabase, setLocal } from './helpers.js';
 
 describe('prices', () => {
   const { db } = useDatabase();
@@ -11,7 +11,7 @@ describe('prices', () => {
   const inTx = (body: () => Promise<void>) => () => rollback(db(), body);
 
   it(
-    'C-58 rejects nonsensical prices',
+    'C-58 rejects nonsensical prices, and a price set by anyone but the lab',
     inTx(async () => {
       const price = (values: Record<string, unknown>) =>
         update(db(), 'scope_line', world.lab.scopeLine, values);
@@ -19,6 +19,12 @@ describe('prices', () => {
       await expectPgError(db(), PG.check, () => price({ gst_rate_bp: 2801 }));
       await expectPgError(db(), PG.check, () => price({ tat_days: 0 }));
       await price({ price_paise: 100 });
+      await db().query('SET LOCAL ROLE app_rw');
+      await setLocal(db(), 'app.org_id', world.orgs.otherLab);
+      await expectPgError(db(), PG.privilege, () => price({ price_paise: 1 }));
+      await setLocal(db(), 'app.org_id', world.orgs.lab);
+      await price({ price_paise: 200 });
+      await db().query('RESET ROLE');
     }),
   );
 

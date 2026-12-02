@@ -150,6 +150,10 @@ async function checkIntake(context: TransitionContext): Promise<void> {
   }
   const ids = intake.labSampleIds.map((item) => item.sampleId.toLowerCase());
   if (new Set(ids).size !== ids.length) throw invalid('labSampleIds', 'A sample is listed twice.');
+  const labIds = intake.labSampleIds.map((item) => item.labSampleId.trim().toLowerCase());
+  if (new Set(labIds).size !== labIds.length) {
+    throw invalid('labSampleIds', 'Two samples have the same id.');
+  }
   for (const [index, item] of intake.labSampleIds.entries()) {
     if (!samples.some((sample) => sample.id === item.sampleId.toLowerCase())) {
       throw invalid(`labSampleIds[${String(index)}].sampleId`, 'A sample of this booking.');
@@ -248,6 +252,8 @@ async function recordIntake(context: EffectContext): Promise<void> {
       deviationNotes: intake.deviationNotes,
       consentDueAt,
       clientRequestId: intake.clientRequestId,
+      // Kept for a T-16, which receives the samples under the ids the lab gave them.
+      labSampleIds: intake.labSampleIds.map((item) => ({ ...item })),
       createdByUserId: actor.userId,
     },
   });
@@ -338,11 +344,12 @@ async function receiveSamples(
 interface OpenIntake {
   id: string;
   received_at: Date;
+  lab_sample_ids: IntakeInput['labSampleIds'] | null;
 }
 
 async function openIntake(context: TransitionContext): Promise<OpenIntake> {
   const rows = await context.tx.$queryRaw<OpenIntake[]>`
-    SELECT id::text AS id, received_at FROM intake
+    SELECT id::text AS id, received_at, lab_sample_ids FROM intake
      WHERE booking_id = ${context.booking.id}::uuid
        AND outcome = 'AWAITING_CONSENT' AND consent_decision IS NULL
      FOR UPDATE`;
@@ -430,7 +437,7 @@ export function registerIntakeRules(registry: TransitionRegistry): TransitionReg
     async run(context) {
       const intake = await openIntake(context);
       await answer(context, intake.id, 'PROCEED', 'ACCEPTED_WITH_DEVIATION');
-      await receiveSamples(context, intake.received_at, []);
+      await receiveSamples(context, intake.received_at, intake.lab_sample_ids ?? []);
     },
   });
   registry.addEffect('T-17', {

@@ -18,6 +18,6 @@ Web: a `MapView` component wrapping **MapLibre GL JS** (or Leaflet, decided in t
 
 ## 3. Rules
 - Search radius queries use `lab_site.geo_point` (approved only) with PostGIS `ST_DWithin` in Postgres and `geo_distance` in OpenSearch.
-- Low-confidence geocodes (< 0.7) go to the Ops pin queue. Labs propose corrections through the change-set workflow (EC-04).
+- Low-confidence geocodes (< 0.7) go to the Ops pin queue. How a lab asks for a correction (EC-04) is still to be specified: the contract has no operation for it.
 - Customer device location is used only in the browser for the query and is never stored.
 - No routing, dispatch or tracking (FS A.7).

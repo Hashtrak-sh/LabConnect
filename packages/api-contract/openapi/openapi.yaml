@@ -81,8 +81,7 @@ tags:
     description: Lab claims, KYC and bank verification, and the geocode pin queue.
   - name: Admin Master Data
     description: >-
-      Taxonomy configuration, change sets and their four-eyes workflow, impact analysis, record
-      history, mapping templates and imports.
+      Taxonomy configuration and imports.
   - name: Admin Finance
     description: Payout holds, refunds, payouts, settlement reconciliation and accounting exports.
   - name: Admin Platform

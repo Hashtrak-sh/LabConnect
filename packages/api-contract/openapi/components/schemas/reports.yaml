@@ -73,7 +73,9 @@ ReportVersionCreate:
         - 'null'
       minLength: 1
       maxLength: 30
-      description: The NABL ULR number. Unique on the platform (BR-062); needed to submit (H-04).
+      description: >-
+        The NABL ULR number, for example TC123426000000001F; spaces and dashes are dropped. Unique on
+        the platform (BR-062); needed to submit (H-04).
     issueDate:
       $ref: './common.yaml#/Date'
     sampleId:

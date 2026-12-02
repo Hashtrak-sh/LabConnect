@@ -7,9 +7,8 @@
 LabSite:
   type: object
   description: >-
-    The lab's view of one of its sites. Name, address and accreditations come from NABL data and
-    change only through master-data change sets; a pin correction is proposed with
-    `/lab/sites/{siteId}/proposals`. The lab user edits the operational fields with PATCH.
+    The lab's view of one of its sites. Name, address and accreditations come from NABL data
+    and are not edited by the lab. The lab user edits the operational fields with PATCH.
   required:
     - id
     - siteCode

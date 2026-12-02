@@ -1,7 +1,5 @@
-# Admin views for master data (API_CONTRACTS.md §10, MASTER_DATA_MANAGEMENT.md,
-# VERSIONING_AND_SNAPSHOTS.md, FR-MDM-01..09): taxonomy configuration, change sets and their
-# items, impact analysis and record version history. Master records change only by publishing a
-# change set, and are never deleted.
+# Admin views for master data (API_CONTRACTS.md §10, MASTER_DATA_MANAGEMENT.md): taxonomy
+# configuration.
 
 AdminTaxonomy:
   type: object

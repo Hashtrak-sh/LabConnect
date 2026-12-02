@@ -280,6 +280,9 @@ export function parseBookingCounter(body: unknown): {
   return result;
 }
 
+/** Ten crore rupees: more is a typing mistake, and totals stay exact in JSON. */
+const MAX_PRICE_PAISE = 10_000_000_000;
+
 /** `BookingCounterLinePrice`: `{ lineId, unitPrice: { amountPaise, currency } }`. */
 function linePrices(
   items: unknown,
@@ -311,12 +314,13 @@ function linePrices(
       typeof amountPaise !== 'number' ||
       !Number.isSafeInteger(amountPaise) ||
       amountPaise < 1 ||
+      amountPaise > MAX_PRICE_PAISE ||
       currency !== 'INR'
     ) {
       issues.push({
         path: `${path}.unitPrice`,
         code: 'INVALID_VALUE',
-        message: 'A whole number of paise above 0, in INR.',
+        message: 'A whole number of paise above 0, at most ten crore rupees, in INR.',
       });
       return [];
     }

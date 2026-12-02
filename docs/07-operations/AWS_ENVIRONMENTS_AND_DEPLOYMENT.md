@@ -23,9 +23,9 @@ Recommended: separate AWS accounts for UAT and Production under AWS Organization
 | Search | Amazon OpenSearch Service | 1 × small | 3 × r6g.large.search (2 AZ) |
 | Cache | ElastiCache (Redis/Valkey) | 1 × t4g.small | 2 nodes, Multi-AZ |
 | Queues | SQS standard + FIFO, with DLQs | ✔ | ✔ |
-| Files | S3 (uploads, reports, financial docs, labels, imports), versioning, SSE-KMS, Object Lock on report and finance prefixes | ✔ | ✔ + cross-region replication to ap-south-2 |
+| Files | S3 (uploads, reports, financial docs, imports), versioning, SSE-KMS, Object Lock on report and finance prefixes | ✔ | ✔ + cross-region replication to ap-south-2 |
 | Malware scan | GuardDuty Malware Protection for S3 (verify, ADR-010) | ✔ | ✔ |
-| Keys | KMS: data keys per data class, HMAC keys per QR purpose | ✔ | ✔ |
+| Keys | KMS: data keys per data class, HMAC keys per QR purpose (recorded in `qr_signing_key`; nothing signs with them since ADR-025) | ✔ | ✔ |
 | Secrets | Secrets Manager + SSM | ✔ | ✔ |
 | Email | SES (domain verification, DKIM) | ✔ | ✔ |
 | Observability | CloudWatch Logs, X-Ray/ADOT collector, CloudWatch dashboards and alarms | ✔ | ✔ |
@@ -97,7 +97,7 @@ AWS Budgets with alerts per environment. UAT scales to zero at night (web, api, 
 - *No ElastiCache:* nothing reads `REDIS_URL` (OQ-176). *OpenSearch is off by default* (OQ-156, OQ-176).
 - *No AWS Backup plan, restore drill, cross-region copy or replication, Object Lock* (OQ-119), nor the night-time scale-down; backups are the automated RDS ones (7 days, point-in-time).
 - *No X-Ray/ADOT collector, no dashboards, no Synthetics canaries.* Alarms exist for what the code logs or AWS measures; **not built** because the application emits no signal: outbox lag, timer backlog, stuck bookings, reconciliation exceptions, webhook signature failures, malware detections, certificate or key expiry.
-- *Secrets in Secrets Manager only* (no SSM parameters: configuration is plain environment variables). TOTP secrets are encrypted with a key from Secrets Manager, not KMS, until the adapter exists (OQ-94).
+- *Secrets in Secrets Manager only* (no SSM parameters: configuration is plain environment variables).
 - *Traffic from the load balancer to the tasks is plain HTTP* inside the VPC: the API has no TLS listener (SECURITY_AND_PRIVACY section 1 says "where supported").
 - *One AWS account per environment is not forced:* resource names are prefixed `labconnect-uat`, and the account is a parameter (OQ-18, OQ-170).
 - *Disaster recovery in ap-south-2* is not built (section 5): the code is parameterised by region, which is the starting point for "IaC to recreate the stack".

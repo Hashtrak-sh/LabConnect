@@ -346,6 +346,40 @@ describe('dispatch and intake over HTTP', () => {
       expect(pdf.status).toBe(422);
     });
 
+    it('answers an intake the device sends twice with the one it recorded (E31)', async () => {
+      const booking = await paid();
+      const clientRequestId = `dev-${booking.id}`;
+      const first = await intake(booking, { clientRequestId });
+      expect(first.status).toBe(201);
+      const again = await t.api.post(`/v1/bookings/${booking.id}/intake`, {
+        token: await tokenOf(lab()),
+        headers: { 'If-Match': (await view(lab(), booking.id)).etag },
+        body: {
+          outcome: 'ACCEPTED',
+          receivedAt: START,
+          observedBatchNo: booking.batchNo,
+          actualSampleCount: 1,
+          sealIntact: true,
+          quantitySufficient: true,
+          containerCorrect: true,
+          labelLegible: true,
+          conditionOk: true,
+          photoFileIds: (first.body as IntakeBody).photoFileIds,
+          clientRequestId,
+        },
+      });
+      expect(again.status).toBe(201);
+      expect((again.body as IntakeBody).id).toBe((first.body as IntakeBody).id);
+    });
+
+    it('refuses one lab sample id for two samples', async () => {
+      const booking = await paid(2);
+      const response = await intake(booking, {
+        labSampleIds: booking.samples.map(({ id }) => ({ sampleId: id, labSampleId: 'SAME' })),
+      });
+      expect(response.status).toBe(422);
+    });
+
     it('rejects a sample (T-15): the booking ends and its slot is free', async () => {
       const booking = await paid();
       const response = await intake(booking, { ...deviation, outcome: 'REJECTED' });
@@ -361,9 +395,9 @@ describe('dispatch and intake over HTTP', () => {
   });
 
   describe('decideIntakeDeviation', () => {
-    const held = async () => {
+    const held = async (extra: (booking: Paid) => Record<string, unknown> = () => ({})) => {
       const booking = await paid();
-      const response = await intake(booking, deviation);
+      const response = await intake(booking, { ...deviation, ...extra(booking) });
       expect(response.status).toBe(201);
       expect((response.body as IntakeBody).consentDueAt).not.toBeNull();
       expect(await statusOf(booking.id)).toBe('ON_HOLD');
@@ -371,7 +405,9 @@ describe('dispatch and intake over HTTP', () => {
     };
 
     it('PROCEED receives the sample with a deviation flag (T-16), once', async () => {
-      const booking = await held();
+      const booking = await held(({ samples }) => ({
+        labSampleIds: [{ sampleId: samples[0]?.id, labSampleId: 'LAB-HELD-1' }],
+      }));
       expect((await consent(booking, { decision: 'PROCEED' }, lab())).status).toBe(403);
       const response = await consent(booking, { decision: 'PROCEED', notes: 'Go ahead.' });
       expect(response.status).toBe(200);
@@ -381,7 +417,8 @@ describe('dispatch and intake over HTTP', () => {
         deviationNoted: true,
         intake: { outcome: 'ACCEPTED_WITH_DEVIATION', consentDecision: 'PROCEED' },
       });
-      expect(body.samples[0]?.labSampleId).toBeTruthy();
+      // The id the lab gave it while the booking was on hold.
+      expect(body.samples[0]?.labSampleId).toBe('LAB-HELD-1');
       expect((await consent(booking, { decision: 'PROCEED' })).status).toBe(409);
     });
 
@@ -390,6 +427,16 @@ describe('dispatch and intake over HTTP', () => {
       const response = await consent(booking, { decision: 'REPLACE' });
       expect(response.status).toBe(200);
       expect(await statusOf(booking.id)).toBe('HANDOVER_SET');
+      // A new deadline, and no dispatch of the new sample yet.
+      const handover = await t.api.get(`/v1/bookings/${booking.id}/handover`, {
+        token: await tokenOf(admin()),
+      });
+      const { dispatch: sent, dropDeadlineAt } = handover.body as {
+        dispatch: unknown;
+        dropDeadlineAt: string;
+      };
+      expect(sent).toBeNull();
+      expect(Date.parse(dropDeadlineAt)).toBeGreaterThan(Date.parse(START));
       const second = await intake(booking);
       expect(second.status).toBe(201);
       expect(second.body).toMatchObject({ versionNo: 2, outcome: 'ACCEPTED' });

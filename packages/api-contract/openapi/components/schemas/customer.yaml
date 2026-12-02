@@ -249,18 +249,12 @@ CustomerSiteUpdate:
 
 CustomerSettings:
   type: object
-  description: Organisation settings (`customer_settings`, FR-ONB-02). Returned with an `ETag`.
+  description: Organisation settings (FR-ONB-02). Returned with an `ETag`.
   required:
-    - requesterCanPay
     - defaultCustomerSiteId
     - lockVersion
   additionalProperties: false
   properties:
-    requesterCanPay:
-      type: boolean
-      description: >-
-        Whether `CUSTOMER_REQUESTER` members may pay for bookings (ROLES_AND_PERMISSIONS §2, note
-        3). Default `false`.
     defaultCustomerSiteId:
       description: The site preselected for search and booking. `null` when none is set.
       oneOf:
@@ -274,8 +268,6 @@ CustomerSettingsUpdate:
   minProperties: 1
   additionalProperties: false
   properties:
-    requesterCanPay:
-      type: boolean
     defaultCustomerSiteId:
       description: An active site of the organisation, or `null`.
       oneOf:

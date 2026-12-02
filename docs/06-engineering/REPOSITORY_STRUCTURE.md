@@ -14,12 +14,12 @@ LabConnect/
 ├── apps/
 │   ├── web/                  Next.js (App Router)
 │   │   ├── src/app/
-│   │   │   ├── (public)/     search, lab/[siteCode], v/[code], share/[token], request-lab
-│   │   │   ├── (auth)/       sign-in, mfa, invitation
-│   │   │   ├── customer/     dashboard, bookings, payments, reports, org settings
-│   │   │   ├── lab/          inbox, scan, receipts, testing, reports, catalogue, capacity, users, onboarding
-│   │   │   └── admin/        ops board, labs, master data, imports, change sets, disputes, finance, config, audit
-│   │   ├── src/features/     feature folders (customer-*, lab-*, admin-*, shared-*)
+│   │   │   ├── (public)      search, labs/[siteId], v/[code], request-a-lab
+│   │   │   ├── (auth)        sign-in, sign-up
+│   │   │   ├── (customer)    book/[siteId], bookings (detail, counter, pay, handover, slips.pdf), payments
+│   │   │   ├── lab/          claim, inbox, bookings/[id] (decision, receive, testing, report)
+│   │   │   └── admin/        claims (the other admin screens are not built)
+│   │   ├── src/features/     feature folders by task (booking-flow, intake, testing, report, verify, lab-desk, ...)
 │   │   ├── src/lib/          api client (generated), auth, i18n, formatting
 │   │   └── messages/en.json  i18n strings (hi.json later)
 │   ├── api/                  NestJS
@@ -38,7 +38,7 @@ LabConnect/
 │   ├── api-contract/         openapi/ (openapi.yaml, paths/, components/), src/generated/ (bundle, types; git-ignored), test/,
 │   │                         src/client.ts (typed client), src/examples.ts (contract examples as mocks)
 │   ├── shared/               enums, booking-state-machine.ts, permissions.ts, error-codes.ts, money, time
-│   ├── validation/           zod: trf.v1, imports, query params, config values
+│   ├── validation/           zod schemas for imports, query params, config values (empty so far)
 │   ├── ui/                   design-system components (design phase)
 │   └── config/               eslint, tsconfig, prettier, dependency-cruiser presets
 ├── infrastructure/           IaC (AWS CDK in TypeScript, ADR-015 adopted as a default, P3-11): lib/stacks/ delivery, network, data, messaging, edge, compute, observability; test/ (offline assertions); scripts/ (the login-user step of the migration task); README.md. A workspace package, @labconnect/infrastructure.

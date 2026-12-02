@@ -93,6 +93,19 @@ export async function getIntake(
   return row === null ? null : toView(tx, row);
 }
 
+/** The intake a device already sent under `clientRequestId` (E31), or `null`. */
+export async function intakeOfClientRequest(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  clientRequestId: string,
+): Promise<IntakeView | null> {
+  const row = await tx.intake.findFirst({
+    where: { bookingId, clientRequestId },
+    include: INCLUDE,
+  });
+  return row === null ? null : toView(tx, row);
+}
+
 /** The latest intake of a booking, or `null` (the booking detail's deviation). */
 export async function latestBookingIntake(
   tx: Prisma.TransactionClient,

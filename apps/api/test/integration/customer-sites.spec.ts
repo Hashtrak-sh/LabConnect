@@ -218,17 +218,19 @@ describe('customer sites: /v1/customer/sites', () => {
     const site = (await create(customer.token, { name: 'Default', address: ADDRESS }))
       .body as SiteBody;
     await t.owner((tx) =>
-      tx.organisation.update({
-        where: { id: customer.organisationId },
+      tx.organisationPrivate.update({
+        where: { organisationId: customer.organisationId },
         data: { defaultCustomerSiteId: site.id },
       }),
     );
     const retired = await patch(customer.token, site.id, '"0"', { status: 'INACTIVE' });
     expect(retired.status).toBe(200);
-    const organisation = await t.owner((tx) =>
-      tx.organisation.findUniqueOrThrow({ where: { id: customer.organisationId } }),
+    const settings = await t.owner((tx) =>
+      tx.organisationPrivate.findUniqueOrThrow({
+        where: { organisationId: customer.organisationId },
+      }),
     );
-    expect(organisation.defaultCustomerSiteId).toBeNull();
+    expect(settings.defaultCustomerSiteId).toBeNull();
   });
 
   it('lets every member read, and only the customer admin change', async () => {

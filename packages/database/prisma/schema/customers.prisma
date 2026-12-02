@@ -20,7 +20,7 @@ model CustomerSite {
   organisation Organisation @relation("customer_site_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("customer_site_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   bookings Booking[] @relation("booking_customer_site_id_customer_org_id")
-  defaultOfOrganisations Organisation[] @relation("organisation_default_customer_site_id")
+  defaultOfOrganisations OrganisationPrivate[] @relation("organisation_private_default_customer_site_id")
 
   @@unique([id, organisationId])
   @@index([organisationId])

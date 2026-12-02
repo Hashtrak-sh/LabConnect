@@ -1,7 +1,7 @@
 # Admin views for Platform Operations (API_CONTRACTS.md §10): ops board, bookings, break-glass
 # report access, leads and disputes. Platform staff see report metadata only; a report file needs
 # a break-glass grant (TENANT_ISOLATION.md §2 rule 6, CD-26). These schemas never carry a file
-# id of a report, a file's object key, TRF content or report results.
+# id of a report, a file's object key, sample content or report results.
 
 AdminStatusCount:
   type: object

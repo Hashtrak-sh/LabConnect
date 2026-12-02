@@ -454,8 +454,8 @@ export async function createCustomer(
       isDefaultBilling: true,
     },
   });
-  await tx.organisation.update({
-    where: { id: organisationId },
+  await tx.organisationPrivate.update({
+    where: { organisationId },
     data: { defaultCustomerSiteId: siteId },
   });
 

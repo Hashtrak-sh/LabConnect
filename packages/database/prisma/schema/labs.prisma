@@ -44,7 +44,7 @@ model LabSite {
   bookings Booking[] @relation("booking_lab_site_id_lab_org_id")
   custodyEvents CustodyEvent[] @relation("custody_event_lab_site_id")
   reports Report[] @relation("report_lab_site_id")
-  testPackages TestPackage[] @relation("test_package_lab_site_id")
+  testPackages TestPackage[] @relation("test_package_lab_site_id_organisation_id")
 
   @@unique([siteCode])
   @@unique([id, organisationId])
@@ -380,7 +380,7 @@ model TestPackage {
   createdByUserId String? @map("created_by_user_id") @db.Uuid
   lockVersion Int @default(0) @map("lock_version")
 
-  labSite LabSite @relation("test_package_lab_site_id", fields: [labSiteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  labSite LabSite @relation("test_package_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   organisation Organisation @relation("test_package_organisation_id", fields: [organisationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("test_package_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   testPackageLines TestPackageLine[] @relation("test_package_line_test_package_id")

@@ -1,18 +1,25 @@
 -- The last step of the marketplace revamp: the tables that nothing reads or writes any more. What
--- has a new home is copied first. Old scans, labels, receipts, request forms and price lists have
+-- has a new home is copied first. Old scans, labels, receipts and request forms have
 -- none: their bookings would need the new samples and intakes, and no environment holds any.
 
-UPDATE organisation o SET default_customer_site_id = COALESCE(o.default_customer_site_id, s.default_customer_site_id),
-       report_recipients = COALESCE(o.report_recipients, s.report_recipients)
-  FROM customer_settings s
- WHERE s.organisation_id = o.id;
+UPDATE organisation_private o SET default_customer_site_id = s.default_customer_site_id,
+       report_recipients = s.report_recipients
+  FROM customer_settings s WHERE s.organisation_id = o.organisation_id;
+
+-- The published price of a test moves to the test.
+UPDATE scope_line l
+   SET price_paise = i.price_paise, sample_prep_paise = i.sample_prep_paise, gst_rate_bp = i.gst_rate_bp,
+       sample_qty = i.sample_qty, sample_unit_node_id = i.sample_unit_node_id,
+       packaging_instructions = i.packaging_instructions, tat_days = i.tat_days, is_available = i.is_available
+  FROM price_item i JOIN price_list p ON p.id = i.price_list_id
+ WHERE i.scope_line_id = l.id AND p.status = 'PUBLISHED' AND l.price_paise IS NULL;
 
 INSERT INTO booking_flag (id, booking_id, customer_org_id, lab_org_id, flag_type, dispute_id, notes,
                           placed_by_user_id, placed_at, released_by_user_id, released_at, created_by_user_id)
-SELECT DISTINCT ON (booking_id, released_at IS NULL) id, booking_id, customer_org_id, lab_org_id, 'PAYOUT_HOLD',
+SELECT id, booking_id, customer_org_id, lab_org_id, 'PAYOUT_HOLD',
        dispute_id, notes, placed_by_user_id, placed_at, released_by_user_id, released_at, created_by_user_id
   FROM payout_hold h
- WHERE NOT EXISTS (SELECT 1 FROM booking_flag f
+ WHERE h.released_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM booking_flag f
                     WHERE f.booking_id = h.booking_id AND f.flag_type = 'PAYOUT_HOLD' AND f.released_at IS NULL);
 
 INSERT INTO file_link (id, file_id, entity_type, entity_id, role, created_by_user_id)

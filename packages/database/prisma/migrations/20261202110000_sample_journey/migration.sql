@@ -148,7 +148,7 @@ ALTER TABLE "counter_offer" ADD CONSTRAINT "ck_counter_offer_meaningful" -- C-29
   CHECK ("proposed_slot_id" IS NOT NULL OR "proposed_drop_date" IS NOT NULL
       OR "per_line_quantity" IS NOT NULL OR "per_line_price" IS NOT NULL OR "extra_quantity_notes" IS NOT NULL);
 ALTER TABLE "lab_site" ADD COLUMN "missed_sla_count" INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE "organisation"
+ALTER TABLE "organisation_private"
   ADD COLUMN "default_customer_site_id" UUID,
   ADD COLUMN "report_recipients" JSONB;
 
@@ -269,6 +269,7 @@ CREATE TABLE "intake" (
     "escalated_at" TIMESTAMPTZ(6),
     "ops_confirmed_by_user_id" UUID,
     "client_request_id" VARCHAR(64),
+    "lab_sample_ids" JSONB,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "created_by_user_id" UUID,
@@ -377,15 +378,15 @@ ALTER TABLE "intake" ADD CONSTRAINT "intake_ops_confirmed_by_user_id_fkey" FOREI
 ALTER TABLE "intake" ADD CONSTRAINT "intake_reason_node_id_fkey" FOREIGN KEY ("reason_node_id") REFERENCES "md_node"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "intake" ADD CONSTRAINT "intake_created_by_user_id_fkey" FOREIGN KEY ("created_by_user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "intake" ADD CONSTRAINT "intake_booking_id_customer_org_id_lab_org_id_fkey" FOREIGN KEY ("booking_id", "customer_org_id", "lab_org_id") REFERENCES "booking"("id", "customer_org_id", "lab_org_id") ON DELETE RESTRICT ON UPDATE RESTRICT;
-ALTER TABLE "sample_lab_id" ADD CONSTRAINT "sample_lab_id_sample_id_fkey" FOREIGN KEY ("sample_id") REFERENCES "sample"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+ALTER TABLE "sample_lab_id" ADD CONSTRAINT "sample_lab_id_sample_id_booking_id_fkey" FOREIGN KEY ("sample_id", "booking_id") REFERENCES "sample"("id", "booking_id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "sample_lab_id" ADD CONSTRAINT "sample_lab_id_created_by_user_id_fkey" FOREIGN KEY ("created_by_user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "sample_lab_id" ADD CONSTRAINT "sample_lab_id_booking_id_customer_org_id_lab_org_id_fkey" FOREIGN KEY ("booking_id", "customer_org_id", "lab_org_id") REFERENCES "booking"("id", "customer_org_id", "lab_org_id") ON DELETE RESTRICT ON UPDATE RESTRICT;
-ALTER TABLE "organisation" ADD CONSTRAINT "organisation_default_customer_site_id_fkey" FOREIGN KEY ("default_customer_site_id") REFERENCES "customer_site"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+ALTER TABLE "organisation_private" ADD CONSTRAINT "organisation_private_default_customer_site_id_fkey" FOREIGN KEY ("default_customer_site_id") REFERENCES "customer_site"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "consent" ADD CONSTRAINT "consent_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "consent" ADD CONSTRAINT "consent_created_by_user_id_fkey" FOREIGN KEY ("created_by_user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "accreditation_event" ADD CONSTRAINT "accreditation_event_accreditation_id_fkey" FOREIGN KEY ("accreditation_id") REFERENCES "accreditation"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "accreditation_event" ADD CONSTRAINT "accreditation_event_created_by_user_id_fkey" FOREIGN KEY ("created_by_user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
-ALTER TABLE "test_package" ADD CONSTRAINT "test_package_lab_site_id_fkey" FOREIGN KEY ("lab_site_id") REFERENCES "lab_site"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+ALTER TABLE "test_package" ADD CONSTRAINT "test_package_lab_site_id_organisation_id_fkey" FOREIGN KEY ("lab_site_id", "organisation_id") REFERENCES "lab_site"("id", "organisation_id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "test_package" ADD CONSTRAINT "test_package_organisation_id_fkey" FOREIGN KEY ("organisation_id") REFERENCES "organisation"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "test_package" ADD CONSTRAINT "test_package_created_by_user_id_fkey" FOREIGN KEY ("created_by_user_id") REFERENCES "app_user"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "test_package_line" ADD CONSTRAINT "test_package_line_test_package_id_fkey" FOREIGN KEY ("test_package_id") REFERENCES "test_package"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
@@ -416,6 +417,9 @@ DECLARE
                            'container','hazard_class','retention_preference'];
   k text;
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.booking_id IS DISTINCT FROM OLD.booking_id THEN
+    RAISE EXCEPTION 'a sample stays with its booking' USING ERRCODE = 'LC003';
+  END IF;
   SELECT status INTO v_status FROM booking WHERE id = COALESCE(NEW.booking_id, OLD.booking_id);
   IF v_status = 'REQUESTED' THEN
     RETURN COALESCE(NEW, OLD);
@@ -482,8 +486,13 @@ $$;
 -- Flags are placed by the platform or a system job; both parties may read them, and an intake may
 -- end the arrival flag.
 ALTER TABLE booking_flag ENABLE ROW LEVEL SECURITY;
-CREATE POLICY tenant_parties ON booking_flag
-  USING (app_is_party(customer_org_id, lab_org_id))
+CREATE POLICY party_read ON booking_flag FOR SELECT USING (app_is_party(customer_org_id, lab_org_id));
+CREATE POLICY flag_insert ON booking_flag FOR INSERT
+  WITH CHECK (app_is_privileged()
+           OR (flag_type = 'NOT_ARRIVED' AND app_is_party(customer_org_id, lab_org_id)));
+CREATE POLICY flag_update ON booking_flag FOR UPDATE
+  USING (app_is_privileged()
+      OR (flag_type = 'NOT_ARRIVED' AND app_is_party(customer_org_id, lab_org_id)))
   WITH CHECK (app_is_privileged()
            OR (flag_type = 'NOT_ARRIVED' AND app_is_party(customer_org_id, lab_org_id)));
 
@@ -499,10 +508,12 @@ CREATE POLICY lab_update ON test_package FOR UPDATE USING (app_is_org(organisati
 ALTER TABLE test_package_line ENABLE ROW LEVEL SECURITY;
 CREATE POLICY public_read ON test_package_line FOR SELECT USING (true);
 CREATE POLICY lab_insert ON test_package_line FOR INSERT
-  WITH CHECK (EXISTS (SELECT 1 FROM test_package p WHERE p.id = test_package_id AND app_is_org(p.organisation_id)));
+  WITH CHECK (EXISTS (SELECT 1 FROM test_package p JOIN scope_line s ON s.id = scope_line_id AND s.lab_site_id = p.lab_site_id
+                       WHERE p.id = test_package_id AND app_is_org(p.organisation_id)));
 CREATE POLICY lab_update ON test_package_line FOR UPDATE
   USING (EXISTS (SELECT 1 FROM test_package p WHERE p.id = test_package_id AND app_is_org(p.organisation_id)))
-  WITH CHECK (EXISTS (SELECT 1 FROM test_package p WHERE p.id = test_package_id AND app_is_org(p.organisation_id)));
+  WITH CHECK (EXISTS (SELECT 1 FROM test_package p JOIN scope_line s ON s.id = scope_line_id AND s.lab_site_id = p.lab_site_id
+                       WHERE p.id = test_package_id AND app_is_org(p.organisation_id)));
 
 -- Accreditation changes are public facts; only the platform records them.
 ALTER TABLE accreditation_event ENABLE ROW LEVEL SECURITY;

@@ -285,7 +285,7 @@ LeadStatus:
     - CLOSED_ONBOARDED
     - CLOSED_NO_ACTION
 
-# --- Master data, change sets and imports ---
+# --- Master data and imports ---
 
 MdStatus:
   type: string

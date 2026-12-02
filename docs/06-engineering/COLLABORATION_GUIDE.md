@@ -5,9 +5,9 @@
 ## 1. Who does what
 | | @akshit-anand (Developer 1) | @Hashtrak-sh (Developer 2) |
 |---|---|---|
-| Module | Customer: search UX, lab pages, booking creation, counter response, payment UX, handover view, customer dashboard, report download and share, disputes (customer side), customer org admin | Laboratory: claim and onboarding, users, catalogue and price import, capacity, inbox and decisions, scanner, receipts, testing, reports, amendments, lab dashboard |
+| Module | Customer: search UX, lab pages, booking creation, counter response, payment UX, handover and dispatch, customer dashboard, report download and share, disputes (customer side), customer org admin | Laboratory: claim and onboarding, users, catalogue and prices, capacity, inbox and decisions, intake, testing, reports, amendments, lab dashboard |
 | Branch | `dev-customer` | `dev-lab` |
-| Also leads (shared) | Search service, notifications templates, E2E harness | Database schema, booking engine, payments core, custody/QR, infrastructure, release management |
+| Also leads (shared) | Search service, notifications templates, E2E harness | Database schema, booking engine, payments core, custody, infrastructure, release management |
 | Admin console | Split per feature in the task tracker | Split per feature in the task tracker |
 
 Both developers review each other's PRs. Each developer runs Claude Code on **their own branch only**.

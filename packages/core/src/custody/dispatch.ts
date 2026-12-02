@@ -55,6 +55,7 @@ const invalid = (path: string, message: string) =>
 
 interface LockedBooking {
   id: string;
+  requester_user_id: string;
   status: string;
   lock_version: number;
   frozen_at: Date | null;
@@ -88,10 +89,16 @@ export async function recordDispatch(
   const rows = await tx.$queryRaw<LockedBooking[]>`
     SELECT id::text AS id, status::text AS status, lock_version, frozen_at,
            customer_org_id::text AS customer_org_id, lab_org_id::text AS lab_org_id,
-           lab_site_id::text AS lab_site_id
+           lab_site_id::text AS lab_site_id, requester_user_id::text AS requester_user_id
       FROM booking WHERE id = ${input.bookingId}::uuid FOR UPDATE`;
   const booking = rows[0];
   if (booking === undefined) throw new BookingError('NOT_FOUND', { detail: 'No such booking.' });
+  // T-12 checks it too; an in-person dispatch and a correction are no transition.
+  if (input.actor.role !== 'CUSTOMER_ADMIN' && booking.requester_user_id !== input.actor.userId) {
+    throw new BookingError('FORBIDDEN', {
+      detail: 'Only the person who placed the booking or a Customer Admin sends its samples.',
+    });
+  }
   const correction = booking.status === 'SHIPPED';
   if (
     (booking.status !== 'HANDOVER_SET' && !correction) ||
@@ -235,8 +242,17 @@ export async function latestDispatch(
   tx: Prisma.TransactionClient,
   bookingId: string,
 ): Promise<DispatchView | null> {
+  // After a replacement (T-17) the earlier dispatch is history: the new sample has none yet.
+  const replaced = await tx.intake.findFirst({
+    where: { bookingId, outcome: 'REPLACEMENT_REQUESTED' },
+    orderBy: { versionNo: 'desc' },
+    select: { consentAt: true },
+  });
   const row = await tx.dispatch.findFirst({
-    where: { bookingId },
+    where: {
+      bookingId,
+      ...(replaced?.consentAt != null && { createdAt: { gt: replaced.consentAt } }),
+    },
     orderBy: { versionNo: 'desc' },
   });
   if (row === null) return null;

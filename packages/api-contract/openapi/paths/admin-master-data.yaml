@@ -1,7 +1,5 @@
-# Admin: master data (API_CONTRACTS.md §10, MASTER_DATA_MANAGEMENT.md, FR-MDM-01..09): taxonomy
-# configuration, change sets and their workflow, impact analysis and record version history.
-# Master records change only by publishing a change set, which needs an approver other than the
-# preparer (RR-6), and are never deleted.
+# Admin: master data (API_CONTRACTS.md §10, MASTER_DATA_MANAGEMENT.md): taxonomy configuration. How
+# Ops edits a master list is still to be specified (ADR-025).
 # Each top-level key is one path item, referenced from openapi.yaml. `x-roles`: see
 # admin-operations.yaml.
 
@@ -12,9 +10,8 @@ taxonomies:
       - Admin Master Data
     summary: List taxonomies
     description: >-
-      Every taxonomy, active or not, ordered by code (FR-MDM-01). Read-only here: the contract has
-      no write path for taxonomies, levels or attribute definitions yet, because a change set
-      cannot carry them (see API_CONTRACTS §10). Roles: `PLATFORM_DATA_STEWARD`,
+      Every taxonomy, active or not, ordered by code (FR-MDM-01). Read-only: how Ops edits a
+      list is still to be specified (ADR-025). Roles: `PLATFORM_DATA_STEWARD`,
       `PLATFORM_ADMIN`.
     x-roles:
       - PLATFORM_DATA_STEWARD

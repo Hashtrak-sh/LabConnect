@@ -11,15 +11,13 @@ erDiagram
   ORGANISATION ||--o{ LAB_SITE : "owns (LAB)"
   LAB_SITE ||--o{ ACCREDITATION : has
   ACCREDITATION ||--o{ SCOPE_LINE : covers
-  LAB_SITE ||--o{ PRICE_LIST : publishes
-  PRICE_LIST ||--o{ PRICE_ITEM : contains
-  SCOPE_LINE ||--o{ PRICE_ITEM : priced_by
+  LAB_SITE ||--o{ TEST_PACKAGE : sells
   ORGANISATION ||--o{ BOOKING : "places (CUSTOMER)"
   LAB_SITE ||--o{ BOOKING : receives
   BOOKING ||--|{ BOOKING_LINE : has
-  BOOKING ||--|{ TRF : versions
-  BOOKING ||--o{ PACKAGE : labels
-  BOOKING ||--o{ RECEIPT_RECORD : records
+  BOOKING ||--|{ SAMPLE : declares
+  BOOKING ||--o{ DISPATCH : sent_by
+  BOOKING ||--o{ INTAKE : received_by
   BOOKING ||--o| REPORT : produces
   REPORT ||--|{ REPORT_VERSION : versions
   BOOKING ||--o{ PAYMENT_ORDER : paid_by
@@ -68,19 +66,14 @@ erDiagram
     uuid id PK
     uuid user_id FK
     uuid active_membership_id FK
-    timestamptz mfa_verified_at
-  }
-  MFA_FACTOR {
-    uuid id PK
-    uuid user_id FK
-    bytea secret_ciphertext
+    timestamptz expires_at
   }
   ORGANISATION ||--o{ MEMBERSHIP : ""
   APP_USER ||--o{ MEMBERSHIP : ""
   MEMBERSHIP ||--|{ MEMBERSHIP_ROLE : ""
   MEMBERSHIP ||--o{ MEMBERSHIP_SITE : ""
   APP_USER ||--o{ USER_SESSION : ""
-  APP_USER ||--o{ MFA_FACTOR : ""
+  APP_USER ||--o{ CONSENT : ""
   ORGANISATION ||--o{ INVITATION : ""
 ```
 
@@ -89,24 +82,16 @@ erDiagram
 ```mermaid
 erDiagram
   MD_TAXONOMY ||--|{ MD_NODE_TYPE : levels
-  MD_NODE_TYPE ||--o{ MD_ATTRIBUTE_DEFINITION : defines
   MD_TAXONOMY ||--o{ MD_NODE : contains
   MD_NODE ||--o{ MD_NODE : parent_of
-  MD_NODE ||--|{ MD_NODE_VERSION : history
-  MD_CHANGE_SET ||--|{ MD_CHANGE_ITEM : groups
   IMPORT_JOB ||--|{ IMPORT_ROW : stages
-  IMPORT_JOB }o--|| IMPORT_MAPPING_TEMPLATE : uses
-  IMPORT_JOB |o--o| MD_CHANGE_SET : produces
-  ACCREDITATION_STANDARD ||--o{ ACCREDITATION : classifies
   LAB_SITE ||--o{ ACCREDITATION : ""
-  LAB_SITE ||--|{ LAB_SITE_VERSION : history
-  ACCREDITATION ||--|{ ACCREDITATION_VERSION : history
+  ACCREDITATION ||--o{ ACCREDITATION_EVENT : history
   ACCREDITATION ||--o{ SCOPE_LINE : ""
-  SCOPE_LINE ||--|{ SCOPE_LINE_VERSION : history
   MD_NODE ||--o{ SCOPE_LINE : "discipline/group/product/parameter/method"
-  LAB_SITE ||--o{ PRICE_LIST : ""
-  PRICE_LIST ||--o{ PRICE_ITEM : ""
-  SCOPE_LINE ||--o{ PRICE_ITEM : ""
+  LAB_SITE ||--o{ TEST_PACKAGE : ""
+  TEST_PACKAGE ||--|{ TEST_PACKAGE_LINE : ""
+  SCOPE_LINE ||--o{ TEST_PACKAGE_LINE : ""
   LAB_SITE ||--o{ RECEIVING_HOURS : ""
   LAB_SITE ||--o{ SITE_CLOSURE : ""
   LAB_SITE ||--o{ RETENTION_RULE : ""
@@ -135,45 +120,52 @@ erDiagram
   BOOKING_LINE {
     uuid id PK
     uuid booking_id FK
-    uuid scope_line_version_id FK
-    uuid price_item_id FK
+    uuid scope_line_id FK
     bigint unit_price_paise
     int gst_rate_bp
     booking_line_status status
   }
-  RECEIPT_RECORD {
+  SAMPLE {
     uuid id PK
     uuid booking_id FK
-    uuid maker_user_id FK
-    uuid checker_user_id FK
-    receipt_decision decision
+    varchar sample_ref UK
+    varchar batch_no
+    varchar lab_sample_id
+    sample_status status
+  }
+  INTAKE {
+    uuid id PK
+    uuid booking_id FK
+    int version_no
+    uuid received_by_user_id FK
+    intake_outcome outcome
+    hold_decision consent_decision
   }
   REPORT_VERSION {
     uuid id PK
     uuid report_id FK
     int version_no
-    uuid maker_user_id FK
-    uuid checker_user_id FK
+    uuid bound_sample_id FK
+    uuid prepared_by_user_id FK
+    uuid signed_by_user_id FK
     bytea stamped_sha256
     varchar verification_code UK
   }
   BOOKING ||--|{ BOOKING_LINE : ""
-  BOOKING ||--|{ TRF : ""
+  BOOKING ||--|{ SAMPLE : ""
   BOOKING ||--|{ BOOKING_STATUS_HISTORY : ""
   BOOKING ||--o{ COUNTER_OFFER : ""
   BOOKING ||--o{ SLOT_HOLD : ""
   SLOT ||--o{ SLOT_HOLD : ""
-  BOOKING_LINE }o--|| SCOPE_LINE_VERSION : snapshot
-  BOOKING_LINE }o--|| PRICE_ITEM : priced_at
-  BOOKING ||--o{ PACKAGE : ""
-  PACKAGE ||--o{ CUSTODY_EVENT : ""
-  BOOKING ||--o{ RECEIPT_RECORD : ""
-  RECEIPT_RECORD ||--|{ RECEIPT_PACKAGE : ""
-  PACKAGE ||--o{ RECEIPT_PACKAGE : ""
-  RECEIPT_RECORD ||--o| HOLD_CASE : ""
+  BOOKING ||--o{ BOOKING_FLAG : ""
+  BOOKING_LINE }o--|| SCOPE_LINE : books
+  SAMPLE ||--o{ SAMPLE_LAB_ID : history
+  BOOKING ||--o{ DISPATCH : ""
+  BOOKING ||--o{ INTAKE : ""
+  BOOKING ||--o{ CUSTODY_EVENT : ""
   BOOKING ||--o| REPORT : ""
   REPORT ||--|{ REPORT_VERSION : ""
-  REPORT_VERSION }o--|| PACKAGE : bound_to
+  REPORT_VERSION }o--o| SAMPLE : bound_to
   REPORT_VERSION ||--o{ REPORT_PARAMETER_RESULT : ""
   BOOKING_LINE ||--o{ REPORT_PARAMETER_RESULT : ""
   REPORT_VERSION ||--o{ REPORT_SHARE_LINK : ""
@@ -191,17 +183,16 @@ erDiagram
   PAYMENT_ORDER ||--o{ REFUND : ""
   PAYOUT ||--|{ PAYOUT_ITEM : ""
   BOOKING ||--o{ PAYOUT_ITEM : ""
-  BOOKING ||--o{ PAYOUT_HOLD : ""
+  BOOKING ||--o{ BOOKING_FLAG : "payout hold"
   BANK_ACCOUNT ||--o{ PAYOUT : ""
   LEDGER_JOURNAL ||--|{ LEDGER_ENTRY : ""
-  LEDGER_ACCOUNT ||--o{ LEDGER_ENTRY : ""
+  ORGANISATION |o--o{ LEDGER_ENTRY : party
   BOOKING ||--o{ LEDGER_JOURNAL : ""
   BOOKING ||--o{ FINANCIAL_DOCUMENT : ""
   DOCUMENT_SERIES ||--o{ FINANCIAL_DOCUMENT : numbers
   BOOKING ||--o{ DISPUTE : ""
   DISPUTE ||--o{ DISPUTE_MESSAGE : ""
-  DISPUTE ||--o{ DISPUTE_EVIDENCE : ""
-  DISPUTE ||--o| PAYOUT_HOLD : ""
+  DISPUTE |o--o{ BOOKING_FLAG : ""
   DISPUTE ||--o{ REFUND : ""
   BOOKING ||--o{ RATING : ""
 ```
@@ -226,24 +217,15 @@ erDiagram
 erDiagram
   AUDIT_LOG ||--o| AUDIT_LOG_CHAIN : sealed_by
   ORGANISATION ||--|| ORGANISATION_PRIVATE : ""
-  ORGANISATION ||--o{ ORGANISATION_VERSION : history
-  INVITATION ||--o{ INVITATION_SITE : ""
-  LAB_SITE ||--o{ INVITATION_SITE : ""
   LAB_SITE ||--|| LAB_SITE_PRIVATE : ""
-  ORGANISATION ||--o{ LAB_PENALTY : ""
-  SEARCH_SYNONYM ||--o{ SEARCH_SYNONYM_VERSION : history
   BOOKING_TRANSITION }o--|| BOOKING : "guards status of"
   CUSTODY_EVENT ||--o{ CUSTODY_EVENT_PHOTO : ""
   FILE_OBJECT ||--o{ CUSTODY_EVENT_PHOTO : ""
   REPORT_VERSION ||--o{ BREAK_GLASS_GRANT : ""
   BREAK_GLASS_GRANT ||--o{ REPORT_ACCESS_LOG : ""
   REPORT_VERSION ||--o{ REPORT_ACCESS_LOG : ""
-  BOOKING ||--o{ LABEL_PRINT : ""
-  QR_SIGNING_KEY ||--o{ PACKAGE : signs
+  QR_SIGNING_KEY |o--o{ REPORT_VERSION : "recorded on"
   ORGANISATION ||--o{ CUSTOMER_SITE : "owns (CUSTOMER)"
-  ORGANISATION ||--o| CUSTOMER_SETTINGS : ""
-  ACCREDITATION_BODY ||--o{ ACCREDITATION : issues
-  APP_USER ||--o{ MFA_RECOVERY_CODE : ""
 ```
 
-Standalone tables with no drawn relationship: `config_parameter`, `holiday_calendar`, `idempotency_record`, `otp_challenge`, `fee_rule`, `lead_request`, `settlement_report_line`, `verification_event`.
+Standalone tables with no drawn relationship: `config_parameter`, `holiday_calendar`, `idempotency_record`, `otp_challenge`, `fee_rule`, `lead_request`, `search_synonym`, `settlement_report_line`.

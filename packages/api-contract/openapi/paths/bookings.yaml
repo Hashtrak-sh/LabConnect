@@ -17,7 +17,7 @@ estimate:
       - Bookings
     summary: Estimate a booking
     description: >-
-      Prices the chosen lines from the site's effective published price list and checks that they
+      Prices the chosen lines from the site's prices and checks that they
       can be booked (FR-BKG-05, BR-019, BR-003), without creating anything. Any customer role. The
       price is fixed only at submission (T-01).
 
@@ -133,7 +133,7 @@ bookings:
     summary: Submit a booking
     description: >-
       T-01 `SubmitBooking` (FR-BKG-01..06). Creates a `REQUESTED` booking with a booking number:
-      snapshots the lines, prices and accreditation (CD-39, BR-020), stores TRF version 1,
+      snapshots the lines, prices and accreditation (CD-39, BR-020), stores the samples,
       soft-holds the slot (BR-010; the first to commit wins the last place, BR-011) and starts
       the lab decision SLA (`labDecisionDueAt`, BR-012). Guards: the site is bookable (BR-001),
       every line is bookable (BR-003), the slot has capacity, and the organisation has fewer than
@@ -191,7 +191,7 @@ bookings:
         description: >-
           `SITE_NOT_BOOKABLE` (BR-001), `SCOPE_LINE_NOT_BOOKABLE` (BR-003, per line in
           `errors[]`), `VALIDATION_FAILED` (including an unknown site, a customer site of another
-          organisation, an invalid TRF form and, for Ops, a requester who is not a member of
+          organisation, an invalid sample and, for Ops, a requester who is not a member of
           `onBehalfOf.customerOrgId`), `IDEMPOTENCY_KEY_REUSED`.
       '429':
         $ref: '../components/responses.yaml#/TooManyRequests'
@@ -275,8 +275,8 @@ booking:
       - Bookings
     summary: Get a booking
     description: >-
-      The booking with its lines, current TRF, attachments, status, deadlines, latest
-      counter-offer and hold case, and its status history (FR-RPT-04). Custody events are in
+      The booking with its lines, samples, attachments, status, deadlines, latest
+      counter-offer and intake, and its status history (FR-RPT-04). Custody events are in
       `GET /bookings/{id}/timeline`. The view depends on the caller's side (`viewerParty`): a lab
       member never sees the customer's requester, sites or contacts; a customer member sees the
       lab's contact only once the booking has been paid.
@@ -321,8 +321,8 @@ booking:
     summary: Edit a requested booking
     description: >-
       T-02 `EditBooking` (FR-BKG-10, EC-11). Only while `REQUESTED`; after acceptance the
-      customer cancels and rebooks. Writes a new TRF version, re-snapshots every line against the
-      price list in effect now (BR-020), moves the slot hold when the slot changes, and restarts
+      customer cancels and rebooks. Re-snapshots every line at the prices in
+      effect now (BR-020), moves the slot hold when the slot changes, and restarts
       the lab decision SLA. Who: the owner or a `CUSTOMER_ADMIN` of the organisation.
     x-transitions:
       - T-02
@@ -776,7 +776,7 @@ cancel:
       customer cancels (BR-071, EC-18), in full when the lab cancels (BR-074, EC-20; a lab
       penalty is recorded). Who: the owner, a `CUSTOMER_ADMIN`, or a `LAB_USER` of the site.
 
-      - T-27 from `SAMPLE_RECORDED`, `ON_HOLD`, `RECEIVED` or `UNDER_TEST`: lines `NOT_STARTED`
+      - T-27 from `ON_HOLD`, `RECEIVED` or `UNDER_TEST`: lines `NOT_STARTED`
       are refunded, lines in progress or done are not (BR-073, EC-19), using the line statuses
       the lab has recorded; in full when the lab cancels (BR-074). Who: as T-26.
 

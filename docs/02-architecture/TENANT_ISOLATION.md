@@ -8,11 +8,11 @@
 
 | Class | Examples | Visibility |
 |---|---|---|
-| Public reference | Taxonomies, `lab_site`, published accreditation, scope lines, published price lists, receiving hours of **listed** sites. Private columns of sites and organisations live in `lab_site_private` and `organisation_private`. | Anyone, read-only |
+| Public reference | Taxonomies, `lab_site`, published accreditation, scope lines with their prices, test packages, receiving hours of **listed** sites. Private columns of sites and organisations live in `lab_site_private` and `organisation_private`. | Anyone, read-only |
 | Customer-owned | Customer sites, settings | That customer org and its members (per role) |
-| Lab-owned | KYC, bank, unpublished price-list drafts, slot templates, users | That lab org (per role and site assignment) |
-| **Shared transactional** | Booking, lines, TRF and attachments, packages, custody, receipt, reports, payments, disputes | Both parties on the booking, each per role, plus the platform per role. Three exceptions are narrower: `dispute_message` with `PLATFORM_ONLY` visibility (platform only), `rating` from lab to customer (lab and platform only), `break_glass_grant` (platform only). |
-| Platform | Change sets, imports, config, audit | Platform roles only |
+| Lab-owned | KYC, bank, slot templates, users | That lab org (per role and site assignment) |
+| **Shared transactional** | Booking, lines, samples and attachments, dispatch, intake, custody, flags, reports, payments, disputes | Both parties on the booking, each per role, plus the platform per role. Three exceptions are narrower: `dispute_message` with `PLATFORM_ONLY` visibility (platform only), `rating` from lab to customer (lab and platform only), `break_glass_grant` (platform only). |
+| Platform | Imports, config, audit | Platform roles only |
 
 ## 2. Rules
 1. Every tenant-owned table has `organisation_id` (or, for shared transactional rows, both `customer_org_id` and `lab_org_id`, denormalised from the booking). The keys are guaranteed by **composite foreign keys**, not by triggers: a child row cannot be written with tenant keys that differ from its booking's (schema spec §0, **+TK** and **+ORG**).
@@ -42,7 +42,7 @@
     )
     WITH CHECK ( /* same expression */ );
   ```
-- Public reference tables have no RLS (or a permissive SELECT policy). `price_list` and `price_item` are public only when the list is PUBLISHED or SUPERSEDED; drafts are visible to the owning lab. `md_change_set` is visible to the platform and to the lab named in `proposed_by_org_id`. `app_user` is visible to the user, to members of an organisation the user belongs to, and to the platform.
+- Public reference tables have no RLS (or a permissive SELECT policy). `consent` is visible to its own user. `app_user` is visible to the user, to members of an organisation the user belongs to, and to the platform.
 - The policies exist from the first migration and are tested with raw SQL as `app_rw` and `app_worker` (`row-level-security.test.ts`).
 - **Spike P1-08, done** (`packages/database/test/db/prisma-rls.test.ts`). Through Prisma 7.10 with the `pg` driver adapter, as a login user that inherits `app_rw`:
   - each party sees only its own rows, the platform sees all, and no context sees nothing and raises no error;
@@ -56,7 +56,7 @@
 ## 4. Testing
 - **Tenant-isolation suite:** for every endpoint that returns or changes tenant data, seed orgs A and B and assert that A can't read, list, count or change B's data (404 or empty).
 - **RLS suite:** run raw SQL as `app_rw` with A's settings and assert that B's rows are invisible. The same through Prisma, a shared pool and PgBouncer.
-- **Search:** the OpenSearch index contains only public reference data. A test asserts that no customer, booking or price-draft fields are indexed.
+- **Search:** the OpenSearch index contains only public reference data. A test asserts that no customer or booking fields are indexed.
 
 ## 5. As built (P3-04)
 
@@ -65,13 +65,13 @@
 | Method | Context | Use |
 |---|---|---|
 | `run(actor, work)` | `tenant` with the actor's organisation, or `platform` for platform staff | Every service that touches tenant data. A user with no membership is `403 FORBIDDEN` before any query. |
-| `runAsUser(userId, work)` | `tenant`, no organisation | The flows that come before an organisation is chosen: sessions, MFA, `/me`, loading the actor itself. The policies show the user only their own rows. |
+| `runAsUser(userId, work)` | `tenant`, no organisation | The flows that come before an organisation is chosen: sessions, `/me`, loading the actor itself. The policies show the user only their own rows. |
 | `runOnBehalfOf(actor, { organisationId, reason }, work)` | `platform` with that organisation | OQ-53, the one place an organisation id comes from the client. Only a `PLATFORM_OPS` actor (`403` otherwise); the organisation must be an `ACTIVE` customer (`404` otherwise); an audit row `platform.act_on_behalf` is written first in the same transaction (OQ-113). |
 | `runAsSystem(reason, work)` | `system` | No user yet (session by token, sign-in) or a job. `reason` is required. Feature code does not use it. |
 
 Rules for `work` (also stated in the source): use only its `tx`; keep it short, because it holds a pooled connection and Prisma's default timeout is 5 s; never make a slow or external call inside it (payment gateway, mail, file or HTTP call: do it before or after the transaction, and write an outbox event inside it instead); one request-level unit of work is one `run`, never nested.
 
-**`runAsSystem` is greppable and reviewed (OQ-30).** `apps/api/src/modules/identity/system-context.sources.spec.ts` lists every call of `runAsSystem`, every use of `withDbContext` and every spelling of `kind: 'system'` in `apps/` and `packages/`, with counts. The API must not build a system context by hand. A new caller fails the test and appears in the diff, where its reason is reviewed. Today the API's callers are the four pre-user flows of `IdentityService` and the two lab claim operations of `LabClaimsService` (the claimant belongs to no organisation, see AUTHENTICATION_AND_AUTHORISATION §5); the worker-side platform services (`audit-chain`, `relay`, `timers`) run as SYSTEM jobs with an explicit scope (rule 7).
+**`runAsSystem` is greppable and reviewed (OQ-30).** `apps/api/src/modules/identity/system-context.sources.spec.ts` lists every call of `runAsSystem`, every use of `withDbContext` and every spelling of `kind: 'system'` in `apps/` and `packages/`, with counts. The API must not build a system context by hand. A new caller fails the test and appears in the diff, where its reason is reviewed. Today the API's callers are the four pre-user flows of `IdentityService`, the lab claim operations of `LabClaimsService` (the claimant belongs to no organisation, see AUTHENTICATION_AND_AUTHORISATION §5), the lab contact reads of the booking detail and the handover, public report verification, and the payment webhook and payment reads; the worker-side platform services (`audit-chain`, `relay`, `timers`) run as SYSTEM jobs with an explicit scope (rule 7).
 
 **Repositories.** `TenantRepository` (`repository.ts`) is the base: it is built from the `tx` of a scope and the actor, takes the organisation from the actor (never from a parameter), and exposes `labSiteScope()` for site-bound data. A repository adds the organisation predicate itself in every method **in addition to** RLS (defence in depth), and answers `null` for a row that is not in scope, so the caller raises `404` and existence does not leak. `MembershipRepository` (`membership-repository.ts`) is the worked example on `membership`: `list()`, `find(id)`, `get(id)`. Its tests show that it returns nothing for another tenant's membership asked for by id, also when run under `system` or `platform` (where RLS would let the row through) and for the user's own membership in another organisation (which `membership_visibility` lets a user see). The lint rule of rule 3 does not exist yet (OQ-114).
 

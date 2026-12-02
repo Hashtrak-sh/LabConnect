@@ -390,8 +390,7 @@ settings:
       - Customer
     summary: Update the organisation settings
     description: >-
-      Changes the listed settings. Turning `requesterCanPay` off does not affect a payment already
-      started. `CUSTOMER_ADMIN` only.
+      Changes the listed settings. `CUSTOMER_ADMIN` only.
     parameters:
       - $ref: '../components/parameters.yaml#/IfMatch'
       - $ref: '../components/parameters.yaml#/ActiveMembership'

@@ -49,6 +49,7 @@ const REPORT_STATES = new Set([
 /** States with an intake to show. */
 const INTAKE_STATES = new Set([
   'HANDOVER_SET',
+  'SHIPPED',
   'INTAKE_REJECTED',
   'ON_HOLD',
   'RECEIVED',

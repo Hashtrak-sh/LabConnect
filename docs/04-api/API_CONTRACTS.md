@@ -33,7 +33,7 @@
 | POST | `/customer/organisations` | auth (no org) | Create a customer org (individual or organisation) | ONB-01 |
 | GET/PATCH | `/customer/organisation` | C-Admin | Profile, GSTIN | ONB-01 |
 | GET/POST/PATCH | `/customer/sites[/{id}]` | C-Admin | Customer sites | ONB-03 |
-| GET/PATCH | `/customer/settings` | C-Admin | `requesterCanPay`, etc. | ONB-02 |
+| GET/PATCH | `/customer/settings` | C-Admin | Default site | ONB-02 |
 | GET/POST/DELETE | GET `/customer/users` · DELETE `/customer/users/{id}` · GET/POST `/customer/invitations` · DELETE `/customer/invitations/{id}` | C-Admin | Users and roles: list and deactivate members, invite and revoke | ONB-02 |
 
 ## 4. Bookings
@@ -107,8 +107,8 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | POST | `/lab/claims/{id}/verify-otp` · `/lab/claims/{id}/manual/upload-url` · `/lab/claims/{id}/manual` | auth | Verify, or upload a letterhead | DAT-07 |
 | GET | `/lab/onboarding` | L-User | Checklist and bookability reasons | ONB-04 |
 | POST | `/lab/kyc-documents/upload-url` · POST `/lab/kyc-documents` | L-User | KYC | ONB-04 |
-| POST | `/lab/bank-accounts` | L-User (step-up) | Add bank details (masked in responses) | ONB-04 |
-| GET/POST/PATCH | GET `/lab/users` · PATCH `/lab/users/{id}` · GET/POST `/lab/invitations` · PATCH `/lab/invitations/{id}` | L-User | Makers and Checkers, site assignment; revoke an invitation | ONB-06 |
+| POST | `/lab/bank-accounts` | L-User | Add bank details (masked in responses) | ONB-04 |
+| GET/POST/PATCH | GET `/lab/users` · PATCH `/lab/users/{id}` · GET/POST `/lab/invitations` · PATCH `/lab/invitations/{id}` | L-User | Lab users, site assignment; revoke an invitation | ONB-06 |
 | GET/PATCH | `/lab/sites/{siteId}` | L-User | Instructions, contact, max jobs | LAB-06 |
 | PUT | `/lab/sites/{siteId}/receiving-hours` | L-User | Hours | LAB-06 |
 | GET/POST/DELETE | GET/POST `/lab/sites/{siteId}/closures` · DELETE `/lab/sites/{siteId}/closures/{closureId}` | L-User | Closures (cancels slots) | EC-13 |
@@ -164,11 +164,11 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | GET | `/admin/disputes` · POST `/admin/disputes/{id}/assign\|decide` | P-Ops | Disputes | SUP-02/03 |
 | POST | `/admin/bookings/{id}/payout-holds` · DELETE `/admin/bookings/{id}/payout-holds/{holdId}` | P-Ops, P-Fin place / P-Fin release | Holds | SUP-05 |
 | GET | `/admin/refunds` · POST `/admin/refunds/{id}/approve` | P-Fin (P-Ops up to the threshold) | Refunds | PAY-06 |
-| GET | `/admin/payouts` · POST `/admin/payouts/{id}/release` (step-up) | P-Fin | Payouts | PAY-09 |
+| GET | `/admin/payouts` · POST `/admin/payouts/{id}/release` | P-Fin | Payouts | PAY-09 |
 | GET/POST | `/admin/reconciliation/settlements` (import) · POST `/admin/reconciliation/settlements/upload-url` · GET `/admin/reconciliation/exceptions` | P-Fin | Reconciliation | FIN-03 |
 | GET | `/admin/exports/{kind}` | P-Fin | Accounting exports (CSV; `kind` is `payouts` or `reconciliation`) | FIN-04 |
 | GET/PUT | `/admin/config/{key}` | P-Admin | Config parameters | ADM-03 |
-| GET/POST/PATCH | `/admin/users[/{id}]` · PUT `/admin/users/{id}/platform-roles` | P-Admin | Platform users (deactivated, never deleted); role changes need step-up | — |
+| GET/POST/PATCH | `/admin/users[/{id}]` · PUT `/admin/users/{id}/platform-roles` | P-Admin | Platform users (deactivated, never deleted) | — |
 | GET/POST | `/admin/break-glass/report-access[/{id}]` · POST `/admin/break-glass/report-access/{id}/approve\|reject\|revoke\|download-url` | P-Ops request and download, P-Admin (≠ requester) approve | Time-boxed access | CD-26 |
 | GET | `/admin/audit-log?entityType=&entityId=&actor=` | platform | Audit search | ADM-05 |
 | GET/PATCH | `/admin/leads[/{id}]` | P-Ops | Leads | ADM-06 |

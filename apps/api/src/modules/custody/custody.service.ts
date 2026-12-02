@@ -10,6 +10,7 @@ import {
   FileService,
   getBookingDetail,
   getIntake,
+  intakeOfClientRequest,
   INTAKE_TRANSITIONS,
   type IntakeInput,
   isFilesError,
@@ -181,7 +182,15 @@ export class CustodyService {
     this.assertLabUser(actor);
     const intakeId = uuidv7(this.clock.now().getTime());
     return this.scope.run(actor, async (tx) => {
-      await getBookingDetail(tx, actor, bookingId);
+      const before = await getBookingDetail(tx, actor, bookingId);
+      const { clientRequestId } = body.intake;
+      const sent =
+        clientRequestId === null
+          ? null
+          : await intakeOfClientRequest(tx, bookingId, clientRequestId);
+      // E31: the device sent it before and lost the answer.
+      if (sent !== null)
+        return { body: toIntakeBody(sent), lockVersion: before.common.lockVersion };
       await this.engine.transition(tx, {
         bookingId,
         transitionId: INTAKE_TRANSITIONS[body.outcome],

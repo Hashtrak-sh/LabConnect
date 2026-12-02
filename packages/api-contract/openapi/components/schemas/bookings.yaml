@@ -57,7 +57,7 @@ BookingLineRefs:
   type: array
   description: >-
     One or more scope lines of the booked site (FR-BKG-01). Each must be active, under a valid
-    accreditation and priced in the effective published price list (BR-003); a line may appear
+    accreditation and priced (BR-003); a line may appear
     once.
   minItems: 1
   maxItems: 100
@@ -254,7 +254,7 @@ BookingUpdate:
   type: object
   description: >-
     Edits a `REQUESTED` booking (T-02, EC-11). Listed fields replace the current ones; `lines`
-    and `samples` replace the whole set (`samples` goes with `conformityRequired`). The lab site cannot change: cancel and rebook instead. Every edit
+    and `samples` replace the whole set. The lab site cannot change: cancel and rebook instead. Every edit
     re-snapshots every line at the prices in effect now (BR-020) and restarts the lab decision SLA.
   minProperties: 1
   additionalProperties: false

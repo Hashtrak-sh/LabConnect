@@ -31,7 +31,7 @@ LabSearchMatchedLine:
       $ref: './public-lab-sites.yaml#/PublicScopeLine'
     price:
       description: >-
-        Price in the effective published price list. `null` when the site is not bookable or the
+        Price of the test. `null` when the site is not bookable or the
         line is not priced.
       oneOf:
         - $ref: './common.yaml#/Money'
@@ -70,7 +70,7 @@ LabSearchResult:
     priceFrom:
       description: >-
         Lowest `price` among the matched lines; with no matched line, the lowest price in the
-        site's effective price list. `null` when the site is not bookable.
+        site's price. `null` when the site is not bookable.
       oneOf:
         - $ref: './common.yaml#/Money'
         - type: 'null'

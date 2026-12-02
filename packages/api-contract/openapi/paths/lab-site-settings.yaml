@@ -52,7 +52,7 @@ site:
     description: >-
       Sets the submission instructions, the maximum number of open jobs and the contact shown to
       customers after payment (FR-LAB-06). Audited. NABL-sourced fields (name, address,
-      accreditations) change only through master-data change sets.
+      accreditations) are not edited by the lab.
     parameters:
       - $ref: '../components/parameters.yaml#/PathSiteId'
       - $ref: '../components/parameters.yaml#/IfMatch'

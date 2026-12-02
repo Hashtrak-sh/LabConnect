@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { type ConformityResult, type Prisma, uuidv7 } from '@labconnect/database';
-import type { BookingStatus, TransitionId } from '@labconnect/shared';
+import { type BookingStatus, normaliseUlr, type TransitionId } from '@labconnect/shared';
 import { bookingAggregate } from '../booking/default-effects.js';
 import { BookingError } from '../booking/errors.js';
 import type { TransitionRegistry } from '../booking/registry.js';
@@ -143,7 +143,15 @@ export async function createReportVersion(
 
   const reportNo = body.reportNo?.trim() ?? report?.reportNo ?? null;
   if (reportNo === null || reportNo === '') throw invalid('reportNo', "The lab's report number.");
-  const ulrNo = body.ulrNo === undefined ? (report?.ulrNo ?? null) : body.ulrNo?.trim() || null;
+  const ulrNo =
+    body.ulrNo === undefined
+      ? (report?.ulrNo ?? null)
+      : body.ulrNo === null || body.ulrNo.trim() === ''
+        ? null
+        : normaliseUlr(body.ulrNo);
+  if (ulrNo === null && body.ulrNo != null && body.ulrNo.trim() !== '') {
+    throw invalid('ulrNo', 'A ULR such as TC123426000000001F.');
+  }
   const sameNo = await tx.report.findFirst({
     where: { labSiteId: booking.lab_site_id, reportNo, NOT: { bookingId: booking.id } },
     select: { id: true },

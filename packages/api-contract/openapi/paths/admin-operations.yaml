@@ -176,7 +176,7 @@ booking-cancel:
     description: >-
       Platform Operations cancels a booking in exceptional cases, with a reason code and notes
       (ROLES_AND_PERMISSIONS §2 note 2), through the booking engine: T-25 from `REQUESTED`,
-      `COUNTERED` or `ACCEPTED`; T-26 from `HANDOVER_SET`; T-27 from `SAMPLE_RECORDED`, `ON_HOLD`,
+      `COUNTERED` or `ACCEPTED`; T-26 from `HANDOVER_SET` or `SHIPPED`; T-27 from `ON_HOLD`,
       `RECEIVED` or `UNDER_TEST`. Ops cannot cancel from any later state (`REPORT_IN_REVIEW`,
       `REPORT_RELEASED`, `DISPUTED`) and cannot override a lab's decision: OQ-24 was decided for
       the MVP, and no such transition exists. A frozen booking (EC-01) can be cancelled. The

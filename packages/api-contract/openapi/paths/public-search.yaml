@@ -27,7 +27,7 @@ search-labs:
 
 
       Filters combine with AND. `tatMax` and `priceMax` match only lines priced in an effective
-      published price list, so they leave out sites that are not bookable. Rate limit: 60 per
+      price, so they leave out sites that are not bookable. Rate limit: 60 per
       minute per IP (API_CONVENTIONS §7).
     security: []
     parameters:

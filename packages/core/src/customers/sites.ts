@@ -372,8 +372,8 @@ export async function updateCustomerSite(
     await tx.$executeRaw`UPDATE customer_site SET geo_point = NULL WHERE id = ${siteId}::uuid AND organisation_id = ${organisationId}::uuid`;
   }
   if (status !== 'ACTIVE') {
-    await tx.organisation.updateMany({
-      where: { id: organisationId, defaultCustomerSiteId: siteId },
+    await tx.organisationPrivate.updateMany({
+      where: { organisationId, defaultCustomerSiteId: siteId },
       data: { defaultCustomerSiteId: null, lockVersion: { increment: 1 } },
     });
   }

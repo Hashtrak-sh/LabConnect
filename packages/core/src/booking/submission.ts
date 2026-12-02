@@ -134,8 +134,8 @@ async function nextBookingNo(tx: Prisma.TransactionClient, now: Date): Promise<s
 }
 
 /** The booking's item and batch, as lists show them, are its first sample's. */
-function firstSample(request: RequestDetails): SampleInput {
-  const first = request.samples[0];
+function firstSample(samples: readonly SampleInput[]): SampleInput {
+  const first = samples[0];
   if (first === undefined) throw invalid('samples', 'At least one sample.');
   return first;
 }
@@ -271,7 +271,7 @@ export async function submitBooking(
   const id = uuidv7(deps.now.getTime());
   const keys = { id, customerOrgId: actor.orgId, labOrgId: priced.labOrgId };
   const bookingNo = await nextBookingNo(tx, deps.now);
-  const first = firstSample(input.request);
+  const first = firstSample(input.request.samples);
   await deps.engine.submit(tx, {
     actor,
     booking: {
@@ -309,7 +309,8 @@ export interface EditBookingInput {
   slotId?: string;
   preferredDropDate?: string;
   scopeLineIds?: string[];
-  request?: RequestDetails;
+  /** Only what is sent changes. */
+  request?: Partial<RequestDetails>;
 }
 
 /**
@@ -372,7 +373,7 @@ export async function editBooking(
   await writeLines(tx, keys, priced);
 
   const { request } = input;
-  if (request !== undefined) {
+  if (request?.samples !== undefined) {
     await writeSamples(
       tx,
       { ...keys, bookingNo: booking.bookingNo },
@@ -391,11 +392,17 @@ export async function editBooking(
       ...(request === undefined
         ? {}
         : {
-            itemName: firstSample(request).itemName,
-            batchNo: firstSample(request).batchNo,
-            conformityRequired: request.conformityRequired,
-            decisionRule: request.decisionRule,
-            specialInstructions: request.specialInstructions,
+            ...(request.samples !== undefined && {
+              itemName: firstSample(request.samples).itemName,
+              batchNo: firstSample(request.samples).batchNo,
+            }),
+            ...(request.conformityRequired !== undefined && {
+              conformityRequired: request.conformityRequired,
+            }),
+            ...(request.decisionRule !== undefined && { decisionRule: request.decisionRule }),
+            ...(request.specialInstructions !== undefined && {
+              specialInstructions: request.specialInstructions,
+            }),
           }),
       slotId,
       preferredDropDate: new Date(`${dropDate}T00:00:00Z`),

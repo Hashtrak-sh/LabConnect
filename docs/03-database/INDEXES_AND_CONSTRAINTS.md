@@ -1,6 +1,6 @@
 # Indexes, constraints and triggers
 
-**Status:** DRAFT for gate G1, revised after the P1-01 design review (`DESIGN_REVIEW_P1-01.md`). This is the **register**: every CHECK, unique key, exclusion constraint and trigger in the schema is listed here, and every row needs a migration test (see `06-engineering/TESTING_STRATEGY.md` §4). **Crit** = critical to money, custody, separation of duties or tenant isolation. The tests are in `packages/database/test/db/`; a test there fails if a registered constraint has none.
+**Status:** DRAFT for gate G1, revised after the P1-01 design review (`DESIGN_REVIEW_P1-01.md`). This is the **register**: every CHECK, unique key, exclusion constraint and trigger in the schema is listed here, and every row needs a migration test (see `06-engineering/TESTING_STRATEGY.md` §4). **Crit** = critical to money, custody, role separation or tenant isolation. The tests are in `packages/database/test/db/`; a test there fails if a registered constraint has none.
 
 Triggers raise their own SQLSTATE codes so that callers and tests can tell them apart: `LC001` append-only table, `LC002` illegal booking transition, `LC003` frozen row, `LC004` cross-row rule.
 
@@ -8,10 +8,10 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 
 ## 1. Constraint register
 
-### 1.1 Separation of duties and roles
+### 1.1 Roles and sessions
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-05 | `membership_role` | Partial unique (`membership_id`) WHERE role is a lab role AND `revoked_at IS NULL` | UNIQUE | ✔ | One lab role per user per lab |
+| C-05 | `membership_role` | Partial unique (`membership_id`) WHERE `role = 'LAB_USER'` AND `revoked_at IS NULL` | UNIQUE | ✔ | One live lab role per membership |
 | C-06 | `membership_role` | `trg_role_matches_org_type` | TRG | ✔ | No customer role on a lab org, and so on |
 | C-07 | `membership_site` | Trigger: the site belongs to the membership's org | TRG | ✔ | Site scoping |
 | C-31 | `membership` | `trg_membership_platform_staff`: platform staff join only a PLATFORM org; nobody else joins one | TRG | ✔ | RR-5 |
@@ -35,12 +35,12 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 |---|---|---|---|---|---|
 | C-09 | `booking` | `trg_booking_status_guard`: a status change needs `current_setting('app.transition_id')`, and (`transition_id`, old, new) must be a row of `booking_transition` | TRG | ✔ | Only the engine changes status, and only along legal transitions |
 | C-10 | `booking` | `total_paise = subtotal_paise + gst_paise + platform_fee_paise`; every amount ≥ 0 | CHECK | ✔ | Money consistency |
-| C-11 | `booking_line` | Trigger: price columns are immutable once the booking status isn't REQUESTED | TRG | ✔ | Snapshot immutability |
-| C-43 | `booking` | Trigger: the four total columns are immutable once the status isn't REQUESTED | TRG | ✔ | Totals are frozen (A-09) |
+| C-11 | `booking_line` | Trigger: lines are added and removed, and their scope line and snapshot change, only while the booking is REQUESTED; the price columns only while REQUESTED or COUNTERED | TRG | ✔ | Snapshot immutability |
+| C-43 | `booking` | Trigger: the four total columns are immutable once the status isn't REQUESTED, except when an accepted counter-offer moves COUNTERED to ACCEPTED | TRG | ✔ | Totals are frozen (A-09) |
 | C-44 | `booking` | CANCELLED ⇒ cancellation code and party set; REJECTED ⇒ rejection reason set; `frozen_at` ⇒ `frozen_reason` | CHECK | | State consistency |
 | C-45 | `booking_line` | `line_total_paise = unit_price_paise + sample_prep_paise + gst_paise`; all ≥ 0; `gst_rate_bp` 0–2800 | CHECK | ✔ | Money consistency |
 | C-46 | `booking_line` | Trigger: the scope line is on the booking's site | TRG | ✔ | Lines of the booked site only |
-| C-29 | `counter_offer` | At least one of slot, drop date, per-line quantity or quantity notes | CHECK | | Meaningful counter |
+| C-29 | `counter_offer` | At least one of slot, drop date, per-line quantity, per-line price or quantity notes | CHECK | | Meaningful counter |
 | C-47 | `counter_offer` | Partial unique (`booking_id`) WHERE `status = 'PENDING'` | UNIQUE | | One open counter |
 | C-15 | `slot` | `held_count + booked_count <= capacity`; both ≥ 0; `capacity > 0`; `ends_at > starts_at` | CHECK | ✔ | No overbooking |
 | C-48 | `slot_hold` | Partial unique (`booking_id`) WHERE `released_at IS NULL`; `kind = 'SOFT'` ⇒ `expires_at` set | UNIQUE + CHECK | | One live hold |
@@ -57,7 +57,7 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 | C-21 | `report` | Partial unique (`ulr_no`) WHERE not null; unique (`lab_site_id`, `report_no`) WHERE not null | UNIQUE | ✔ | ULR uniqueness. The ULR lives on `report`, so amendments keep it. |
 | C-22 | `report_version` | Partial unique (`report_id`) WHERE status in (DRAFT, IN_REVIEW) | UNIQUE | ✔ | One open version |
 | C-54 | `report_version` | Partial unique (`report_id`) WHERE `status = 'RELEASED'` | UNIQUE | ✔ | One current version |
-| C-55 | `report_version` | Not DRAFT ⇒ file, hash, bound sample, bind event, issue date, `submitted_at`, verification code, signing key set; RETURNED ⇒ comments; RELEASED or SUPERSEDED ⇒ checker, MFA time, `decided_at`, `released_at`, stamped file and hash; `is_amendment` ⇒ reason | CHECK | ✔ | State consistency |
+| C-55 | `report_version` | Not DRAFT ⇒ file, hash, bound sample, bind event, issue date, `submitted_at`, verification code, signing key set; RETURNED ⇒ comments; RELEASED or SUPERSEDED ⇒ signatory, review checklist, `decided_at`, `released_at`, stamped file and hash; `is_amendment` ⇒ reason | CHECK | ✔ | State consistency |
 | C-56 | `report_version` | Trigger: a RELEASED row can only become SUPERSEDED (setting `superseded_by_version_id`); a SUPERSEDED row never changes | TRG | ✔ | Released reports are frozen |
 | C-30 | `report_parameter_result` | Trigger: the booking line isn't CANCELLED (same booking is guaranteed by C-42) | TRG | ✔ | Parameter subset (BR-061) |
 | C-57 | `report_access_log` | `access_type = 'BREAK_GLASS'` ⇒ `grant_id` set | CHECK | ✔ | Break-glass is always tied to a grant |
@@ -65,7 +65,7 @@ Kinds: **CHECK**, **UNIQUE** (including partial), **FK** (composite foreign key 
 ### 1.5 Prices and lab configuration
 | # | Table | Constraint | Kind | Crit | Purpose |
 |---|---|---|---|---|---|
-| C-58 | `scope_line` | `price_paise ≥ 0`, `sample_prep_paise ≥ 0`, `gst_rate_bp` 0–2800, `tat_days > 0`, `sample_qty > 0` | CHECK | ✔ | Sane prices |
+| C-58 | `scope_line` | `sample_prep_paise ≥ 0`, `gst_rate_bp` 0–2800; unpriced, or `price_paise ≥ 0` with `sample_qty > 0`, its unit and `tat_days > 0` | CHECK | ✔ | Sane prices |
 | C-14 | `scope_line` | FK (`accreditation_id`, `lab_site_id`) → `accreditation (id, lab_site_id)` | FK | | Coherence |
 | C-59 | `scope_line` | Partial unique (`lab_site_id`, `natural_key_hash`) WHERE `status = 'ACTIVE'` | UNIQUE | | De-duplication |
 | C-60 | `accreditation` | `valid_to >= valid_from`; unique (`certificate_no`) | CHECK + UNIQUE | | Sane validity |
@@ -114,7 +114,8 @@ Unique keys from the register above are not repeated here.
 - `lab_site`: GIST (`geo_point`); B-tree (`is_bookable`, `listing_status`); (`organisation_id`); (`pincode`).
 - `scope_line`: (`lab_site_id`, `status`); (`parameter_node_id`, `status`); (`product_node_id`); (`discipline_node_id`); (`method_node_id`).
 - `md_node`: (`taxonomy_id`, `node_type_id`, `status`); (`parent_id`); GIST (`path`); GIN trigram on `name` (`pg_trgm`) for admin lookup; GIN (`aliases`).
-- `accreditation`: (`lab_site_id`, `status`); (`valid_to`) for expiry sweeps.
+- `accreditation`: (`lab_site_id`, `status`); (`valid_to`) for expiry sweeps. `accreditation_event`: (`accreditation_id`, `occurred_on`).
+- `test_package`: (`lab_site_id`, `status`).
 
 ### Booking and operations
 - `booking`: (`customer_org_id`, `status`, `created_at DESC`); (`lab_site_id`, `status`, `created_at DESC`); (`lab_org_id`, `status`); (`status`, `status_changed_at`) for the ops board; (`requester_user_id`, `created_at DESC`) for "own records only"; (`slot_id`); (`customer_org_id`, `lower(btrim(item_name))`, `lower(btrim(batch_no))`, `created_at`) for duplicate detection, case- and space-insensitive.
@@ -123,7 +124,8 @@ Unique keys from the register above are not repeated here.
 - `counter_offer`: (`booking_id`).
 - `slot`: (`lab_site_id`, `slot_date`, `status`).
 - `slot_hold`: (`slot_id`) WHERE `released_at IS NULL`; (`expires_at`) WHERE `released_at IS NULL`.
-- `custody_event`: (`booking_id`, `server_received_at`); (`package_id`).
+- `custody_event`: (`booking_id`, `server_received_at`).
+- `booking_flag`: (`booking_id`).
 - `report`: (`lab_org_id`); (`customer_org_id`).
 - `report_version`: partial (`status`) WHERE `status = 'IN_REVIEW'`; unique (`verification_code`).
 - `report_parameter_result`: (`booking_line_id`).
@@ -142,7 +144,6 @@ Unique keys from the register above are not repeated here.
 - `lab_claim_request`: (`organisation_id`, `status`).
 - `customer_site`, `bank_account`, `kyc_document`: (`organisation_id`).
 - `receiving_hours`: (`lab_site_id`, `weekday`). `site_closure`: (`lab_site_id`, `starts_on`).
-- `lab_penalty`: (`lab_org_id`, `occurred_at`).
 
 ### Master data
 - `import_job`: (`status`); (`organisation_id`).
@@ -160,8 +161,7 @@ Unique keys from the register above are not repeated here.
 - `gateway_webhook_event`: partial (`received_at`) WHERE `processing_status IN ('RECEIVED','FAILED')`.
 - `refund`: (`booking_id`); (`payment_order_id`); (`status`).
 - `payout`: (`lab_org_id`, `status`); (`status`, `eligible_at`). `payout_item`: (`payout_id`).
-- `payout_hold`: (`booking_id`) WHERE `released_at IS NULL`.
-- `ledger_entry`: (`account_id`, `journal_id`). `ledger_journal`: (`booking_id`); (`payment_transaction_id`); (`refund_id`); (`payout_id`).
+- `ledger_entry`: (`account_code`, `party_org_id`); (`journal_id`). `ledger_journal`: (`booking_id`); (`payment_transaction_id`); (`refund_id`); (`payout_id`).
 - `financial_document`: (`booking_id`).
 - `settlement_report_line`: (`gateway_txn_ref`); (`match_status`).
 
