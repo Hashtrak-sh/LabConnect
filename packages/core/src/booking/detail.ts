@@ -605,17 +605,16 @@ async function readBookingDetail(
            pa.code AS parameter_code, pa.name AS parameter_name,
            mn.code AS method_code, mn.name AS method_name,
            sc.method_text, sc.range_text, sc.site_type,
-           pi.sample_qty::text AS sample_qty, un.code AS unit_code, un.name AS unit_name,
-           pi.packaging_instructions, pi.tat_days
+           sc.sample_qty::text AS sample_qty, un.code AS unit_code, un.name AS unit_name,
+           sc.packaging_instructions, sc.tat_days
       FROM booking_line bl
       JOIN scope_line sc ON sc.id = bl.scope_line_id
-      JOIN price_item pi ON pi.id = bl.price_item_id
       JOIN md_node dn ON dn.id = sc.discipline_node_id
       LEFT JOIN md_node gn ON gn.id = sc.group_node_id
       LEFT JOIN md_node pn ON pn.id = sc.product_node_id
       JOIN md_node pa ON pa.id = sc.parameter_node_id
       LEFT JOIN md_node mn ON mn.id = sc.method_node_id
-      JOIN md_node un ON un.id = pi.sample_unit_node_id
+      LEFT JOIN md_node un ON un.id = sc.sample_unit_node_id
      WHERE bl.booking_id = ${row.id}::uuid
      ORDER BY bl.line_no`);
 

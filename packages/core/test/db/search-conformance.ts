@@ -212,8 +212,7 @@ export function defineSearchConformance(label: string, ctx: ConformanceContext):
       const cheap = await run({ priceMax: 95_000 });
       expect(ids(cheap)).toEqual([w0.b.id]);
       expect(cheap.items[0]?.matchedLines[0]?.pricePaise).toBe(90_000n);
-      // The draft price list of A1 costs one paisa a line. It must never be found or shown.
-      expect((await run({ priceMax: Number(w0.draftPricePaise) })).items).toEqual([]);
+      expect((await run({ priceMax: 1 })).items).toEqual([]);
     });
 
     it('takes the price from the matched lines, not from the whole list', async () => {

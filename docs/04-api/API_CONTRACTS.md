@@ -21,7 +21,6 @@
 | GET | `/public/search/suggest?q=` | Typeahead (parameters, products, standards, labs) | DIS-01 |
 | GET | `/public/lab-sites/{siteId}` | Profile: accreditation, listing status, hours, address, rating | DIS-06 |
 | GET | `/public/lab-sites/{siteId}/scope?q=&cursor=` | Scope tree and search inside the scope | DIS-06 |
-| GET | `/public/lab-sites/{siteId}/prices` | Published price list (bookable sites only) | DIS-06 |
 | GET | `/public/lab-sites/{siteId}/slots?from=&to=&discipline=` | Available slots | BKG-04 |
 | POST | `/public/leads` | "Request a lab" or no-result lead | DIS-07 |
 | GET | `/public/taxonomies/{code}/nodes?parent=` | Filter values | DIS-03 |
@@ -118,10 +117,7 @@ The `gatewayCheckout` shape is **adapter-defined** and stays opaque to the contr
 | GET/PATCH | GET `/lab/sites/{siteId}/slots` · PATCH `/lab/sites/{siteId}/slots/{slotId}` | L-Checker | Adjust or close generated slots | LAB-06 |
 | GET/PUT | `/lab/sites/{siteId}/retention-rules` | L-Checker | Retention | ONB-07 |
 | GET/PATCH | GET `/lab/sites/{siteId}/scope-lines` · PATCH `/lab/sites/{siteId}/scope-lines/{id}/availability` | L-Checker | Temporarily unavailable | LAB-07 |
-| GET/POST | `/lab/sites/{siteId}/price-lists` | L-Checker | Versions; new DRAFT (copy of current) | ONB-05 |
-| GET/POST | POST `/lab/sites/{siteId}/price-lists/imports/upload-url` · `/lab/sites/{siteId}/price-lists/imports` · GET `/lab/price-list-imports/{id}` · `/lab/price-list-imports/{id}/rows` · POST `/lab/price-list-imports/{id}/commit` · `/lab/price-list-imports/{id}/discard` | L-Checker | Bulk import → preview → commit to a DRAFT | ONB-05 |
-| GET/PATCH | `/lab/price-lists/{id}/items` | L-Checker | Read and edit the draft | ONB-05 |
-| POST | `/lab/price-lists/{id}/publish` · `/lab/price-lists/{id}/discard` | L-Checker | Publish (supersedes the previous one), or discard a draft | ONB-05 |
+| PUT | `/lab/sites/{siteId}/scope-lines/{id}/price` | L-Checker | Set the price, sample requirements and turnaround of a test | ONB-05 |
 | POST | `/lab/sites/{siteId}/proposals` | L-Checker | Pin or scope correction proposal → change set | EC-04 |
 | GET | `/lab/inbox?status=` | L-Maker, L-Checker | Requests, pending approvals, expected drops | LAB-01 |
 

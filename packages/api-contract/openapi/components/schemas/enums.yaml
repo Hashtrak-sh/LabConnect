@@ -251,17 +251,6 @@ AdminGeocodeQueueStatus:
     - PENDING
     - LOW_CONFIDENCE
 
-PriceListStatus:
-  type: string
-  description: >-
-    `DRAFT` lists are private to the lab and editable. `PUBLISHED` lists are immutable; publishing
-    a new version makes the previous one `SUPERSEDED`. A discarded draft is `DISCARDED`.
-  enum:
-    - DRAFT
-    - PUBLISHED
-    - SUPERSEDED
-    - DISCARDED
-
 SlotStatus:
   type: string
   description: >-

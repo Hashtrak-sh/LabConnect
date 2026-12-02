@@ -611,7 +611,7 @@ scope-lines:
     summary: List the site's scope lines
     description: >-
       The site's active scope lines, ordered along the scope tree, with their availability, lock
-      version and whether the effective price list prices them. `q` searches inside the scope.
+      version and price. `q` searches inside the scope.
     parameters:
       - $ref: '../components/parameters.yaml#/PathSiteId'
       - name: q
@@ -678,6 +678,66 @@ scope-line-availability:
         application/json:
           schema:
             $ref: '../components/schemas/lab-site-settings.yaml#/LabScopeLineAvailabilityUpdate'
+    responses:
+      '200':
+        description: Saved.
+        headers:
+          X-Request-Id:
+            $ref: '../components/headers.yaml#/RequestId'
+          ETag:
+            $ref: '../components/headers.yaml#/ETag'
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/lab-site-settings.yaml#/LabScopeLine'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthenticated'
+        description: '`UNAUTHENTICATED`.'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+        description: '`FORBIDDEN`: the active membership is not a lab `LAB_CHECKER`.'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+        description: "`NOT_FOUND`: no active scope line with this id at one of the caller's sites."
+      '412':
+        $ref: '../components/responses.yaml#/PreconditionFailed'
+      '422':
+        $ref: '../components/responses.yaml#/UnprocessableEntity'
+        description: '`VALIDATION_FAILED`.'
+      '429':
+        $ref: '../components/responses.yaml#/TooManyRequests'
+        description: '`RATE_LIMITED`.'
+      '500':
+        $ref: '../components/responses.yaml#/InternalError'
+
+scope-line-price:
+  put:
+    operationId: setLabScopeLinePrice
+    tags:
+      - Lab sites
+    summary: Set the price of a test
+    description: >-
+      Sets the price, sample requirements, turnaround and availability of a test (FR-ONB-05). It
+      applies to bookings sent from now on; existing bookings keep their own copy. Audited.
+    parameters:
+      - $ref: '../components/parameters.yaml#/PathSiteId'
+      - name: id
+        in: path
+        required: true
+        description: The scope line id.
+        schema:
+          $ref: '../components/schemas/common.yaml#/Uuid'
+      - $ref: '../components/parameters.yaml#/IfMatch'
+      - $ref: '../components/parameters.yaml#/ActiveMembership'
+      - $ref: '../components/parameters.yaml#/RequestId'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/lab-site-settings.yaml#/LabScopeLinePriceUpdate'
     responses:
       '200':
         description: Saved.

@@ -17,7 +17,6 @@ assignAdminDispute
 cancelAdminBooking
 cancelAdminChangeSet
 commitAdminImport
-commitLabPriceListImport
 createAdminChangeSet
 createAdminImport
 createAdminImportUploadUrl
@@ -33,9 +32,6 @@ createLabBankAccount
 createLabInvitation
 createLabKycDocument
 createLabKycUploadUrl
-createLabPriceListDraft
-createLabPriceListImport
-createLabPriceListImportUploadUrl
 createLabProposal
 createLabSiteClosure
 createReportShareLink
@@ -43,8 +39,6 @@ deactivateCustomerUser
 decideAdminDispute
 deleteLabSiteClosure
 discardAdminImport
-discardLabPriceList
-discardLabPriceListImport
 exportAdminAccountingCsv
 getAdminBooking
 getAdminChangeSet
@@ -63,7 +57,6 @@ getCustomerSettings
 getDispute
 getFinancialDocumentDownloadUrl
 getLabOnboarding
-getLabPriceListImport
 getLabRetentionRules
 getLabSite
 getLabSlotTemplates
@@ -91,16 +84,12 @@ listCustomerInvitations
 listCustomerUsers
 listFinancialDocuments
 listLabInvitations
-listLabPriceListImportRows
-listLabPriceListItems
-listLabPriceLists
 listLabScopeLines
 listLabSiteClosures
 listLabSlots
 listLabUsers
 placeAdminPayoutHold
 publishAdminChangeSet
-publishLabPriceList
 raiseDispute
 rateBooking
 rejectAdminChangeSet
@@ -121,6 +110,7 @@ setAdminPlatformUserRoles
 setLabReceivingHours
 setLabRetentionRules
 setLabScopeLineAvailability
+setLabScopeLinePrice
 setLabSlotTemplates
 submitAdminChangeSet
 syncCustodyScanBatch
@@ -130,7 +120,6 @@ updateAdminNotificationTemplate
 updateAdminPlatformUser
 updateCustomerOrganisation
 updateCustomerSettings
-updateLabPriceListItems
 updateLabSite
 updateLabSlot
 updateLabUser

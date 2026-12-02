@@ -58,9 +58,7 @@ tags:
   - name: Lab sites
     description: >-
       Site settings of the lab: profile, receiving hours, closures, slot templates, slots,
-      retention, scope-line availability and correction proposals.
-  - name: Lab price lists
-    description: Price-list drafts, bulk import with preview, and publication.
+      retention, scope-line availability and prices, and correction proposals.
   - name: Lab inbox
     description: Bookings and approvals waiting for the lab's Makers and Checkers.
   # §7
@@ -129,8 +127,6 @@ paths:
     $ref: './paths/public-lab-sites.yaml#/lab-site'
   /public/lab-sites/{siteId}/scope:
     $ref: './paths/public-lab-sites.yaml#/lab-site-scope'
-  /public/lab-sites/{siteId}/prices:
-    $ref: './paths/public-lab-sites.yaml#/lab-site-prices'
   /public/lab-sites/{siteId}/slots:
     $ref: './paths/public-lab-sites.yaml#/lab-site-slots'
   /public/leads:
@@ -261,26 +257,8 @@ paths:
     $ref: './paths/lab-site-settings.yaml#/scope-lines'
   /lab/sites/{siteId}/scope-lines/{id}/availability:
     $ref: './paths/lab-site-settings.yaml#/scope-line-availability'
-  /lab/sites/{siteId}/price-lists:
-    $ref: './paths/lab-price-lists.yaml#/site-price-lists'
-  /lab/sites/{siteId}/price-lists/imports/upload-url:
-    $ref: './paths/lab-price-lists.yaml#/import-upload-url'
-  /lab/sites/{siteId}/price-lists/imports:
-    $ref: './paths/lab-price-lists.yaml#/imports'
-  /lab/price-list-imports/{id}:
-    $ref: './paths/lab-price-lists.yaml#/import'
-  /lab/price-list-imports/{id}/rows:
-    $ref: './paths/lab-price-lists.yaml#/import-rows'
-  /lab/price-list-imports/{id}/commit:
-    $ref: './paths/lab-price-lists.yaml#/import-commit'
-  /lab/price-list-imports/{id}/discard:
-    $ref: './paths/lab-price-lists.yaml#/import-discard'
-  /lab/price-lists/{id}/items:
-    $ref: './paths/lab-price-lists.yaml#/price-list-items'
-  /lab/price-lists/{id}/publish:
-    $ref: './paths/lab-price-lists.yaml#/price-list-publish'
-  /lab/price-lists/{id}/discard:
-    $ref: './paths/lab-price-lists.yaml#/price-list-discard'
+  /lab/sites/{siteId}/scope-lines/{id}/price:
+    $ref: './paths/lab-site-settings.yaml#/scope-line-price'
   /lab/sites/{siteId}/proposals:
     $ref: './paths/lab-site-settings.yaml#/proposals'
   /lab/inbox:
@@ -597,8 +575,6 @@ components:
       $ref: './components/schemas/enums.yaml#/GeocodeStatus'
     AdminGeocodeQueueStatus:
       $ref: './components/schemas/enums.yaml#/AdminGeocodeQueueStatus'
-    PriceListStatus:
-      $ref: './components/schemas/enums.yaml#/PriceListStatus'
     SlotStatus:
       $ref: './components/schemas/enums.yaml#/SlotStatus'
     LabSlotSettableStatus:
@@ -782,12 +758,12 @@ components:
       $ref: './components/schemas/public-lab-sites.yaml#/PublicLabSite'
     PublicScopeLine:
       $ref: './components/schemas/public-lab-sites.yaml#/PublicScopeLine'
+    PublicSiteScopeLine:
+      $ref: './components/schemas/public-lab-sites.yaml#/PublicSiteScopeLine'
     PublicScopeLineList:
       $ref: './components/schemas/public-lab-sites.yaml#/PublicScopeLineList'
-    PublicPriceItem:
-      $ref: './components/schemas/public-lab-sites.yaml#/PublicPriceItem'
-    PublicPriceList:
-      $ref: './components/schemas/public-lab-sites.yaml#/PublicPriceList'
+    PublicLinePrice:
+      $ref: './components/schemas/public-lab-sites.yaml#/PublicLinePrice'
     PublicSlot:
       $ref: './components/schemas/public-lab-sites.yaml#/PublicSlot'
     PublicSlotList:
@@ -1030,6 +1006,8 @@ components:
       $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLineList'
     LabScopeLineAvailabilityUpdate:
       $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLineAvailabilityUpdate'
+    LabScopeLinePriceUpdate:
+      $ref: './components/schemas/lab-site-settings.yaml#/LabScopeLinePriceUpdate'
     LabPinProposalCreate:
       $ref: './components/schemas/lab-site-settings.yaml#/LabPinProposalCreate'
     LabScopeLineProposed:
@@ -1042,27 +1020,6 @@ components:
       $ref: './components/schemas/lab-site-settings.yaml#/LabProposalCreate'
     LabProposal:
       $ref: './components/schemas/lab-site-settings.yaml#/LabProposal'
-    # §6 Lab: price lists: components/schemas/lab-price-lists.yaml
-    LabPriceList:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceList'
-    LabPriceListList:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceListList'
-    LabPriceItemList:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceItemList'
-    LabPriceItemInput:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceItemInput'
-    LabPriceItemsUpdate:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceItemsUpdate'
-    LabPriceListImportCreate:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceListImportCreate'
-    LabPriceListImport:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceListImport'
-    LabImportMessage:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabImportMessage'
-    LabPriceListImportRow:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceListImportRow'
-    LabPriceListImportRowList:
-      $ref: './components/schemas/lab-price-lists.yaml#/LabPriceListImportRowList'
     # §6 Lab: inbox: components/schemas/lab-inbox.yaml
     LabInboxPendingApproval:
       $ref: './components/schemas/lab-inbox.yaml#/LabInboxPendingApproval'

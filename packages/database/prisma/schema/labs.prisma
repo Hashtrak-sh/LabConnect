@@ -148,6 +148,14 @@ model ScopeLine {
   effectiveFrom DateTime? @map("effective_from") @db.Date
   effectiveTo DateTime? @map("effective_to") @db.Date
   sourceRef String? @map("source_ref")
+  pricePaise BigInt? @map("price_paise")
+  samplePrepPaise BigInt @default(0) @map("sample_prep_paise")
+  gstRateBp Int @default(1800) @map("gst_rate_bp")
+  sampleQty Decimal? @map("sample_qty") @db.Decimal(12, 3)
+  sampleUnitNodeId String? @map("sample_unit_node_id") @db.Uuid
+  packagingInstructions String? @map("packaging_instructions")
+  tatDays Int? @map("tat_days")
+  isAvailable Boolean @default(true) @map("is_available")
   naturalKeyHash Bytes @map("natural_key_hash")
   currentVersionNo Int @default(1) @map("current_version_no")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -161,6 +169,7 @@ model ScopeLine {
   parameterNode MdNode @relation("scope_line_parameter_node_id", fields: [parameterNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   methodNode MdNode? @relation("scope_line_method_node_id", fields: [methodNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   rangeUnitNode MdNode? @relation("scope_line_range_unit_node_id", fields: [rangeUnitNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sampleUnitNode MdNode? @relation("scope_line_sample_unit_node_id", fields: [sampleUnitNodeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdByUser AppUser? @relation("scope_line_created_by_user_id", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   labSite LabSite @relation("scope_line_lab_site_id_organisation_id", fields: [labSiteId, organisationId], references: [id, organisationId], onDelete: Restrict, onUpdate: Restrict)
   accreditation Accreditation @relation("scope_line_accreditation_id_lab_site_id", fields: [accreditationId, labSiteId], references: [id, labSiteId], onDelete: Restrict, onUpdate: Restrict)

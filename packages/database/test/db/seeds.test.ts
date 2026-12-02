@@ -335,8 +335,10 @@ describe('seed:demo', () => {
         }),
       ).toBe(1);
       expect(
-        await prisma().priceList.count({ where: { labSiteId: site.id, status: 'PUBLISHED' } }),
-      ).toBe(1);
+        await prisma().scopeLine.count({
+          where: { labSiteId: site.id, pricePaise: { not: null } },
+        }),
+      ).toBeGreaterThan(0);
       const staff = await prisma().membershipRole.findMany({
         where: {
           revokedAt: null,

@@ -22,7 +22,7 @@ import { withPublicReadContext } from '../platform/public-context.js';
  */
 export const SEARCH_SYNC_EVENTS = [
   'masterdata.published',
-  'pricelist.published',
+  'scope_line.price_changed',
   'lab_site.bookability_changed',
   'slot.capacity_changed',
   'rating.updated',

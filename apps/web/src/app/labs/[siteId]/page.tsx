@@ -26,7 +26,9 @@ import { mapTileUrl } from '@/lib/map-config';
 
 type PublicLabSite = components['schemas']['PublicLabSite'];
 type PublicScopeLine = components['schemas']['PublicScopeLine'];
-type PublicPriceItem = components['schemas']['PublicPriceItem'];
+type PublicPriceItem = components['schemas']['PublicLinePrice'] & {
+  scopeLine: components['schemas']['PublicScopeLine'];
+};
 
 const PAGE_SIZE = 50;
 
@@ -99,32 +101,19 @@ export default async function LabPage({ params, searchParams }: Props) {
   const canBook = bookable && (await canStartBooking());
   const client = api();
 
-  // Bookable: the effective price list (FR-DIS-06). Otherwise: the accredited scope only.
-  const prices = bookable
-    ? await client
-        .GET('/public/lab-sites/{siteId}/prices', {
-          params: {
-            path: { siteId },
-            query: { limit: PAGE_SIZE, ...(cursor === '' ? {} : { cursor }) },
-          },
-        })
-        .then(({ data }) => data ?? null)
-    : null;
-  const scope =
-    prices === null
-      ? await client
-          .GET('/public/lab-sites/{siteId}/scope', {
-            params: {
-              path: { siteId },
-              query: {
-                limit: PAGE_SIZE,
-                ...(q === '' ? {} : { q }),
-                ...(cursor === '' ? {} : { cursor }),
-              },
-            },
-          })
-          .then(({ data }) => data ?? null)
-      : null;
+  // The scope, with prices when the site takes bookings (FR-DIS-06).
+  const scope = await client
+    .GET('/public/lab-sites/{siteId}/scope', {
+      params: {
+        path: { siteId },
+        query: {
+          limit: PAGE_SIZE,
+          ...(q === '' ? {} : { q }),
+          ...(cursor === '' ? {} : { cursor }),
+        },
+      },
+    })
+    .then(({ data }) => data ?? null);
   const nextSlot = bookable
     ? await client
         .GET('/public/lab-sites/{siteId}/slots', {
@@ -136,10 +125,10 @@ export default async function LabPage({ params, searchParams }: Props) {
         .then(({ data }) => data?.data[0] ?? null)
     : null;
 
-  const priceItems: PublicPriceItem[] = (prices?.data ?? []).filter((item) => {
-    if (q === '') return true;
-    return methodOf(item.scopeLine).toLowerCase().includes(q.toLowerCase());
-  });
+  const priceItems: PublicPriceItem[] = (scope?.data ?? []).flatMap((line) =>
+    line.price === null ? [] : [{ ...line.price, scopeLine: line.scopeLine }],
+  );
+  const priced = bookable && priceItems.length > 0;
   const gstRates = [...new Set(priceItems.map((item) => item.gstRateBp))];
   const requirements = [
     ...new Set(
@@ -148,7 +137,7 @@ export default async function LabPage({ params, searchParams }: Props) {
         .filter((text): text is string => text !== null),
     ),
   ];
-  const nextCursor = prices?.page.nextCursor ?? scope?.page.nextCursor ?? null;
+  const nextCursor = scope?.page.nextCursor ?? null;
   const location = site.location;
 
   return (
@@ -289,14 +278,6 @@ export default async function LabPage({ params, searchParams }: Props) {
             {t('lab.scopeSearchSubmit')}
           </Button>
         </form>
-        {prices !== null && (
-          <p className="text-sm text-text-muted">
-            {t('lab.priceListNote', {
-              version: prices.priceList.versionNo,
-              date: formatDate(istDate(new Date(prices.priceList.effectiveFrom))),
-            })}
-          </p>
-        )}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">{t('lab.scopeCaption')}</caption>
@@ -308,7 +289,7 @@ export default async function LabPage({ params, searchParams }: Props) {
                 <th scope="col" className="border-b border-border px-3 py-2.5">
                   {t('lab.colRange')}
                 </th>
-                {prices !== null && (
+                {priced && (
                   <>
                     <th scope="col" className="border-b border-border px-3 py-2.5">
                       {t('lab.colSample')}
@@ -324,7 +305,7 @@ export default async function LabPage({ params, searchParams }: Props) {
               </tr>
             </thead>
             <tbody>
-              {prices !== null
+              {priced
                 ? priceItems.map((item) => (
                     <tr key={item.scopeLine.id} className="border-b border-border">
                       <th scope="row" className="px-3 py-3 text-left font-medium">
@@ -353,7 +334,7 @@ export default async function LabPage({ params, searchParams }: Props) {
                       </td>
                     </tr>
                   ))
-                : (scope?.data ?? []).map((line) => (
+                : (scope?.data ?? []).map(({ scopeLine: line }) => (
                     <tr key={line.id} className="border-b border-border">
                       <th scope="row" className="px-3 py-3 text-left font-medium">
                         {methodOf(line)}
@@ -372,10 +353,10 @@ export default async function LabPage({ params, searchParams }: Props) {
             </tbody>
           </table>
         </div>
-        {(prices !== null ? priceItems.length : (scope?.data.length ?? 0)) === 0 && (
+        {(priced ? priceItems.length : (scope?.data.length ?? 0)) === 0 && (
           <p className="text-text-muted">{t('lab.scopeEmpty')}</p>
         )}
-        {prices !== null && gstRates.length === 1 && gstRates[0] !== undefined && (
+        {priced && gstRates.length === 1 && gstRates[0] !== undefined && (
           <p className="text-sm text-text-muted">
             {t('lab.gstNote', { rate: (gstRates[0] / 100).toFixed(0) })}
           </p>

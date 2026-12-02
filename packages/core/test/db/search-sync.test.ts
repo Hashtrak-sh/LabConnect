@@ -62,7 +62,7 @@ describe('search sync (database)', () => {
     await handleSearchSyncEvent(deps(index), message(body));
     await handleSearchSyncEvent(
       deps(index),
-      message(envelope('pricelist.published', { site: site.id })),
+      message(envelope('scope_line.price_changed', { site: site.id })),
     );
     expect(index.size).toBe(3);
     expect(
@@ -201,7 +201,7 @@ describe('search sync (database)', () => {
     await handleSearchSyncEvent(
       deps(index),
       message(
-        envelope('pricelist.published', {
+        envelope('scope_line.price_changed', {
           data: { labSiteIds: [a1.id, b.id, randomUUID(), 'not-a-uuid'] },
         }),
       ),
@@ -213,7 +213,7 @@ describe('search sync (database)', () => {
   it('refuses an event that names no site, except masterdata.published, which reindexes everything', async () => {
     const index = new InMemorySearchIndex();
     await expect(
-      handleSearchSyncEvent(deps(index), message(envelope('pricelist.published'))),
+      handleSearchSyncEvent(deps(index), message(envelope('scope_line.price_changed'))),
     ).rejects.toBeInstanceOf(SearchSyncError);
     expect(index.size).toBe(0);
 

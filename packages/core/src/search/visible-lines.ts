@@ -94,9 +94,9 @@ export function visibleLinesSql(asOf: Date, options: VisibleLinesOptions): Prism
       sl.range_text,
       sl.site_type::text AS site_type,
       sl.temporarily_unavailable,
-      CASE WHEN bk.bookable AND a.lab_category = 'TESTING' THEN pi.price_paise END AS price_paise,
-      CASE WHEN bk.bookable AND a.lab_category = 'TESTING' AND pi.price_paise IS NOT NULL
-           THEN pi.tat_days END AS tat_days,
+      CASE WHEN bk.bookable AND a.lab_category = 'TESTING' AND sl.is_available THEN sl.price_paise END AS price_paise,
+      CASE WHEN bk.bookable AND a.lab_category = 'TESTING' AND sl.is_available
+           AND sl.price_paise IS NOT NULL THEN sl.tat_days END AS tat_days,
       ${nextSlot} AS next_slot_at
     FROM scope_line sl
     JOIN lab_site s ON s.id = sl.lab_site_id
@@ -109,12 +109,6 @@ export function visibleLinesSql(asOf: Date, options: VisibleLinesOptions): Prism
     LEFT JOIN md_node g ON g.id = sl.group_node_id
     LEFT JOIN md_node p ON p.id = sl.product_node_id
     LEFT JOIN md_node m ON m.id = sl.method_node_id
-    LEFT JOIN price_list pl
-      ON pl.lab_site_id = s.id AND pl.status = 'PUBLISHED' AND pl.effective_from IS NOT NULL
-     AND pl.effective_from <= ${asOf}::timestamptz
-     AND (pl.effective_to IS NULL OR pl.effective_to > ${asOf}::timestamptz)
-    LEFT JOIN price_item pi
-      ON pi.price_list_id = pl.id AND pi.scope_line_id = sl.id AND pi.is_available
     CROSS JOIN LATERAL (
       SELECT CASE WHEN s.geo_point IS NOT NULL AND s.geocode_status IN ('AUTO_OK', 'MANUAL_APPROVED')
                   THEN s.geo_point END AS pin
@@ -122,7 +116,9 @@ export function visibleLinesSql(asOf: Date, options: VisibleLinesOptions): Prism
     CROSS JOIN LATERAL (
       SELECT (s.is_bookable AND s.listing_status = 'BOOKABLE'
               AND o.claim_status = 'CLAIMED' AND o.kyc_status = 'VERIFIED'
-              AND pl.id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM scope_line priced
+                           WHERE priced.lab_site_id = s.id AND priced.status = 'ACTIVE'
+                             AND priced.price_paise IS NOT NULL)
               AND EXISTS (
                 SELECT 1 FROM accreditation ta
                  WHERE ta.lab_site_id = s.id AND ta.status = 'VALID' AND ta.lab_category = 'TESTING'

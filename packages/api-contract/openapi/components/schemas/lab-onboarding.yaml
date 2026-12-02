@@ -258,7 +258,7 @@ LabOnboardingChecklist:
     - receivingHoursSet
     - slotTemplatesActive
     - retentionRuleSet
-    - priceListPublished
+    - testsPriced
   additionalProperties: false
   properties:
     claimApproved:
@@ -293,9 +293,9 @@ LabOnboardingChecklist:
     retentionRuleSet:
       type: boolean
       description: The site has a default retention rule (FR-ONB-07).
-    priceListPublished:
+    testsPriced:
       type: boolean
-      description: BR-001. A published price list is in effect.
+      description: BR-001. At least one test of the site has a price.
 
 LabOnboardingSite:
   type: object
@@ -322,7 +322,7 @@ LabOnboardingSite:
         type: string
         pattern: ^[A-Z][A-Z0-9_]*$
         examples:
-          - PRICE_LIST_MISSING
+          - PRICE_MISSING
     checklist:
       $ref: '#/LabOnboardingChecklist'
 

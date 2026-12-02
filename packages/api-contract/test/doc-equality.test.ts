@@ -24,10 +24,10 @@ import {
 // number of `METHOD /path` combinations its rows allow. A wrong count fails with the real one.
 const coveredSections: [heading: string, rows: number, operations: number][] = [
   ['## 1. Auth and identity', 8, 11],
-  ['## 2. Public', 10, 10],
+  ['## 2. Public', 9, 9],
   ['## 5. Payments', 6, 6],
   ['## 9. Disputes', 4, 6],
-  ['## 6. Lab', 20, 43],
+  ['## 6. Lab', 17, 32],
   ['## 7. Custody and receipt', 9, 10],
   ['## 8. Reports', 8, 11],
   ['## 3. Customer org', 5, 16],

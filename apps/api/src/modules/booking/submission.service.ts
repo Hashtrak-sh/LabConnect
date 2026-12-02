@@ -43,10 +43,6 @@ const money = (paise: bigint): Schemas['Money'] => ({
 function toEstimateBody(priced: PricedBooking): BookingEstimateBody {
   return {
     labSiteId: priced.labSiteId,
-    priceList: {
-      versionNo: priced.priceList.versionNo,
-      effectiveFrom: priced.priceList.effectiveFrom.toISOString(),
-    },
     lines: priced.lines.map((line) => ({
       scopeLineId: line.scopeLineId,
       snapshot: line.snapshot,

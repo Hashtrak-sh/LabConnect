@@ -103,6 +103,7 @@ model MdNode {
   kycDocuments KycDocument[] @relation("kyc_document_document_type_node_id")
   retentionRules RetentionRule[] @relation("retention_rule_discipline_node_id")
   priceItems PriceItem[] @relation("price_item_sample_unit_node_id")
+  scopeLinesSampleUnit ScopeLine[] @relation("scope_line_sample_unit_node_id")
   slotTemplates SlotTemplate[] @relation("slot_template_discipline_node_id")
   slots Slot[] @relation("slot_discipline_node_id")
   bookingsAsProductNode Booking[] @relation("booking_product_node_id")

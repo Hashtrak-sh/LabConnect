@@ -45,7 +45,8 @@ lab-site-scope:
     description: >-
       The site's active scope lines, ordered along the scope tree (discipline, group, product,
       parameter, method), so the client can build the tree (FR-DIS-06). `q` searches inside the
-      scope with the same text matching as the lab search.
+      scope with the same text matching as the lab search. On a bookable site each priced testing
+      line carries its price and sample requirements; on any other site `price` is null.
     security: []
     parameters:
       - $ref: '../components/parameters.yaml#/PathSiteId'
@@ -70,41 +71,6 @@ lab-site-scope:
       '404':
         $ref: '../components/responses.yaml#/NotFound'
         description: '`NOT_FOUND`: no listed site with this id.'
-      '422':
-        $ref: '../components/responses.yaml#/UnprocessableEntity'
-        description: '`VALIDATION_FAILED` (for example an unreadable cursor).'
-      '500':
-        $ref: '../components/responses.yaml#/InternalError'
-
-lab-site-prices:
-  get:
-    operationId: getPublicPriceList
-    tags:
-      - Discovery
-    summary: Get a lab site's published price list
-    description: >-
-      The items of the effective `PUBLISHED` price list, with sample requirements (FR-DIS-06,
-      CD-06), ordered along the scope tree like the scope. Only for bookable sites (API_CONTRACTS
-      §2). Drafts are never public (TENANT_ISOLATION §1).
-    security: []
-    parameters:
-      - $ref: '../components/parameters.yaml#/PathSiteId'
-      - $ref: '../components/parameters.yaml#/Cursor'
-      - $ref: '../components/parameters.yaml#/Limit'
-      - $ref: '../components/parameters.yaml#/RequestId'
-    responses:
-      '200':
-        description: A page of the price list's items.
-        headers:
-          X-Request-Id:
-            $ref: '../components/headers.yaml#/RequestId'
-        content:
-          application/json:
-            schema:
-              $ref: '../components/schemas/public-lab-sites.yaml#/PublicPriceList'
-      '404':
-        $ref: '../components/responses.yaml#/NotFound'
-        description: '`NOT_FOUND`: no listed site with this id, or the site is not bookable.'
       '422':
         $ref: '../components/responses.yaml#/UnprocessableEntity'
         description: '`VALIDATION_FAILED` (for example an unreadable cursor).'

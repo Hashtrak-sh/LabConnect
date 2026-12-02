@@ -683,8 +683,8 @@ export async function bookingInState(
   const site = options.site ?? lab.sites[0];
   const maker = lab.makers[0];
   const checker = lab.checkers[0];
-  if (!site?.priceListId || !maker || !checker) {
-    throw new Error('bookingInState needs an onboarded lab (price list, Maker and Checker).');
+  if (!site || !maker || !checker) {
+    throw new Error('bookingInState needs an onboarded lab (priced tests, Maker and Checker).');
   }
   const now = options.now ?? new Date();
   const lines = site.scopeLines.slice(0, options.lineCount ?? 1);
@@ -693,7 +693,7 @@ export async function bookingInState(
   // ---- T-01 SubmitBooking: prices and scope versions are frozen into the lines (BR-020)
   const gstRateBp = 1800;
   const priced = lines.map((line, index) => {
-    if (!line.priceItemId || line.pricePaise === undefined) {
+    if (line.pricePaise === undefined) {
       throw new Error('The scope line has no price.');
     }
     const gst = gstPaise(line.pricePaise, gstRateBp);
@@ -731,7 +731,6 @@ export async function bookingInState(
       declaredPackageCount: options.packageCount ?? 1,
       slotId,
       preferredDropDate: slot ? slot.slotDate : addDays(istDate(now), 2),
-      priceListId: site.priceListId,
       subtotalPaise,
       gstPaise: gstTotal,
       totalPaise,
@@ -753,8 +752,6 @@ export async function bookingInState(
       ...keys,
       lineNo: row.lineNo,
       scopeLineId: row.line.id,
-      scopeLineVersionId: row.line.versionId,
-      priceItemId: row.line.priceItemId ?? '',
       snapshot: {
         discipline: row.line.parameter.discipline,
         product: row.line.parameter.product,

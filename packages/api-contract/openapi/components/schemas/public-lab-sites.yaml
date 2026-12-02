@@ -1,7 +1,7 @@
-# Public views of lab sites, scope, price lists, slots and taxonomies (API_CONTRACTS.md §2).
+# Public views of lab sites, scope and prices, slots and taxonomies (API_CONTRACTS.md §2).
 # Public reference data only (TENANT_ISOLATION.md §1). These schemas never carry the contact
 # details of `lab_site_private`, the columns of `organisation_private`, bookability reasons,
-# draft price lists, slot capacity counts, or any customer or booking data. The deny-list test
+# slot capacity counts, or any customer or booking data. The deny-list test
 # (test/public-boundary.test.ts) checks this.
 
 PublicRating:
@@ -145,7 +145,7 @@ PublicLabSite:
   type: object
   description: >-
     Public profile of a lab site: accreditation, listing status, receiving hours, address and
-    rating (API_CONTRACTS §2, FR-DIS-06). The scope, price list and slots have their own
+    rating (API_CONTRACTS §2, FR-DIS-06). The scope (with prices) and slots have their own
     endpoints.
   required:
     - id
@@ -247,6 +247,22 @@ PublicScopeLine:
       type: boolean
       description: Set by the lab's Checker (FR-LAB-07). Such a line cannot be booked for now.
 
+PublicSiteScopeLine:
+  type: object
+  description: A scope line of one site with its price.
+  required:
+    - scopeLine
+    - price
+  additionalProperties: false
+  properties:
+    scopeLine:
+      $ref: '#/PublicScopeLine'
+    price:
+      description: Null when the line is not priced or the site does not take bookings.
+      oneOf:
+        - $ref: '#/PublicLinePrice'
+        - type: 'null'
+
 PublicScopeLineList:
   type: object
   required:
@@ -257,17 +273,16 @@ PublicScopeLineList:
     data:
       type: array
       items:
-        $ref: '#/PublicScopeLine'
+        $ref: '#/PublicSiteScopeLine'
     page:
       $ref: './common.yaml#/Page'
 
-PublicPriceItem:
+PublicLinePrice:
   type: object
   description: >-
-    The price of one scope line in the effective published price list (SCHEMA_SPECIFICATION
-    §5.14), with its sample requirements (FR-DIS-06).
+    The price of one test with its sample requirements (FR-DIS-06). A booking keeps its own copy,
+    so a later change does not alter it.
   required:
-    - scopeLine
     - price
     - samplePrep
     - gstRateBp
@@ -278,8 +293,6 @@ PublicPriceItem:
     - isAvailable
   additionalProperties: false
   properties:
-    scopeLine:
-      $ref: '#/PublicScopeLine'
     price:
       $ref: './common.yaml#/Money'
     samplePrep:
@@ -306,37 +319,7 @@ PublicPriceItem:
       description: Turnaround time in days.
     isAvailable:
       type: boolean
-      description: '`false` when the lab has marked the item unavailable in this price list.'
-
-PublicPriceList:
-  type: object
-  description: >-
-    The items of the site's effective published price list (CD-06). Published price lists are
-    immutable; a new version supersedes the previous one.
-  required:
-    - priceList
-    - data
-    - page
-  additionalProperties: false
-  properties:
-    priceList:
-      type: object
-      required:
-        - versionNo
-        - effectiveFrom
-      additionalProperties: false
-      properties:
-        versionNo:
-          type: integer
-          minimum: 1
-        effectiveFrom:
-          $ref: './common.yaml#/Timestamp'
-    data:
-      type: array
-      items:
-        $ref: '#/PublicPriceItem'
-    page:
-      $ref: './common.yaml#/Page'
+      description: '`false` when the lab has marked the test unavailable.'
 
 PublicSlot:
   type: object

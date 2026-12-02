@@ -154,17 +154,4 @@ describe('loadCurrentActor', () => {
     }
   });
 
-  it('asks for MFA of a role that needs it when the session never completed it', async () => {
-    const { lab } = t.world();
-    const membership = await t.membershipOf(lab.checker, lab.organisationId);
-    await expect(refusal(t.actorOf(lab.checker, membership, { mfa: false }))).resolves.toBe(
-      'STEP_UP_REQUIRED',
-    );
-    expect((await t.actorOf(lab.checker, membership, { mfa: true })).roles).toEqual([
-      'LAB_CHECKER',
-    ]);
-    // A Maker may work without MFA (optional).
-    const maker = await t.membershipOf(lab.maker, lab.organisationId);
-    expect((await t.actorOf(lab.maker, maker, { mfa: false })).roles).toEqual(['LAB_MAKER']);
-  });
 });

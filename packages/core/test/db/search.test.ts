@@ -29,33 +29,21 @@ describe('search (database)', () => {
     make: t.projected,
   });
 
-  it('runs as an anonymous visitor: no tenant row, no draft price list, no contact details, no writes', async () => {
+  it('runs as an anonymous visitor: no tenant row, no contact details, no writes', async () => {
     const seen = await withPublicReadContext(t.platform.api(), async (tx) => {
       const rows = async (query: Promise<{ n: bigint }[]>): Promise<number> =>
         Number((await query)[0]?.n ?? -1n);
       return {
         privateSite: await rows(tx.$queryRaw`SELECT count(*) AS n FROM lab_site_private`),
         privateOrg: await rows(tx.$queryRaw`SELECT count(*) AS n FROM organisation_private`),
-        drafts: await rows(
-          tx.$queryRaw`SELECT count(*) AS n FROM price_list WHERE status = 'DRAFT'`,
-        ),
-        draftItems: await rows(
-          tx.$queryRaw`SELECT count(*) AS n FROM price_item WHERE price_paise = ${t.world().draftPricePaise}::bigint`,
-        ),
         users: await rows(tx.$queryRaw`SELECT count(*) AS n FROM app_user`),
         sites: await rows(tx.$queryRaw`SELECT count(*) AS n FROM lab_site`),
-        published: await rows(
-          tx.$queryRaw`SELECT count(*) AS n FROM price_list WHERE status = 'PUBLISHED'`,
-        ),
       };
     });
     expect(seen.privateSite).toBe(0);
     expect(seen.privateOrg).toBe(0);
-    expect(seen.drafts).toBe(0);
-    expect(seen.draftItems).toBe(0);
     expect(seen.users).toBe(0);
     expect(seen.sites).toBeGreaterThan(0);
-    expect(seen.published).toBeGreaterThan(0);
 
     // read-only: SQLSTATE 25006
     const write = await failure(() =>
@@ -89,13 +77,13 @@ describe('search (database)', () => {
     }
   });
 
-  it('projects documents with public data only, and nothing from a draft price list', async () => {
+  it('projects documents with public data only', async () => {
     const projected = await t.projected();
     const docs = projected.all();
     expect(docs.length).toBeGreaterThan(10);
     for (const doc of docs) {
       expect(deniedFieldPaths(doc), doc.scopeLineId).toEqual([]);
-      expect(doc.pricePaise === null || doc.pricePaise > t.world().draftPricePaise).toBe(true);
+      expect(doc.pricePaise === null || doc.pricePaise > 0n).toBe(true);
     }
     // bookable sites carry price, turnaround and next slot; the others carry none
     const byId = new Map(docs.map((doc) => [doc.labSiteId, doc]));

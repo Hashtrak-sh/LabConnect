@@ -2,7 +2,10 @@ import type { components } from '@labconnect/api-contract';
 import { api } from '@/lib/api';
 import type { BookingStatus, BookingSummary } from './book-model';
 
-export type PublicPriceItem = components['schemas']['PublicPriceItem'];
+/** A priced test: its scope line and its price. */
+export type PublicPriceItem = components['schemas']['PublicLinePrice'] & {
+  scopeLine: components['schemas']['PublicScopeLine'];
+};
 export type PublicLabSite = components['schemas']['PublicLabSite'];
 export type CustomerSite = components['schemas']['CustomerSite'];
 
@@ -26,15 +29,19 @@ export async function loadPrices(siteId: string): Promise<PublicPriceItem[] | nu
     for (let page = 0; page < 10; page += 1) {
       const query: { limit: number; cursor?: string } = { limit: 100 };
       if (cursor !== null) query.cursor = cursor;
-      const result = await api().GET('/public/lab-sites/{siteId}/prices', {
+      const result = await api().GET('/public/lab-sites/{siteId}/scope', {
         params: { path: { siteId }, query },
       });
       if (result.data === undefined) return page === 0 ? null : items;
-      items.push(...result.data.data.filter((item) => item.isAvailable));
+      for (const line of result.data.data) {
+        if (line.price?.isAvailable === true) {
+          items.push({ ...line.price, scopeLine: line.scopeLine });
+        }
+      }
       cursor = result.data.page.nextCursor;
       if (cursor === null) break;
     }
-    return items;
+    return items.length === 0 ? null : items;
   } catch {
     return null;
   }

@@ -38,7 +38,6 @@ describe('enums shared with the database', () => {
     ['ScopeSiteType', 'ScopeSiteType', false],
     ['GeocodeStatus', 'GeocodeStatus', false],
     ['AdminGeocodeQueueStatus', 'GeocodeStatus', true],
-    ['PriceListStatus', 'PriceListStatus', false],
     ['SlotStatus', 'SlotStatus', false],
     ['LabSlotSettableStatus', 'SlotStatus', true],
     ['LeadKind', 'LeadKind', false],

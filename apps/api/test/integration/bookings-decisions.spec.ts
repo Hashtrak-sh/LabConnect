@@ -183,14 +183,14 @@ describe('bookings: the lab decides (accept, reject, counter)', () => {
   it('refuses to accept for a site that is no longer bookable, with the reasons, and changes nothing', async () => {
     const booking = await newBooking();
     await t.owner(async (tx) => {
-      await tx.$executeRaw`UPDATE lab_site SET is_bookable = false, listing_status = 'LISTED', bookability_reasons = ARRAY['NO_PUBLISHED_PRICE_LIST'] WHERE id = ${siteA1}::uuid`;
+      await tx.$executeRaw`UPDATE lab_site SET is_bookable = false, listing_status = 'LISTED', bookability_reasons = ARRAY['NO_PRICED_TEST'] WHERE id = ${siteA1}::uuid`;
     });
     try {
       const response = await decide(checker(), 'accept', booking.id);
       expect(response.status).toBe(422);
       const problem = response.body as { code: string; meta?: { reasons?: string[] } };
       expect(problem.code).toBe('SITE_NOT_BOOKABLE');
-      expect(problem.meta?.reasons).toEqual(['NO_PUBLISHED_PRICE_LIST']);
+      expect(problem.meta?.reasons).toEqual(['NO_PRICED_TEST']);
       expect((await holdOf(booking.id))?.kind).toBe('SOFT');
     } finally {
       await t.owner(async (tx) => {

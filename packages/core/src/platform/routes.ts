@@ -79,7 +79,7 @@ export const NOTIFICATION_EVENT_TYPES: ReadonlySet<string> = new Set([
  */
 export const SEARCH_SYNC_EVENT_TYPES: ReadonlySet<string> = new Set([
   'masterdata.published',
-  'pricelist.published',
+  'scope_line.price_changed',
   'lab_site.bookability_changed',
   'slot.capacity_changed',
   'rating.updated',

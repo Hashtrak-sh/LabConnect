@@ -87,19 +87,23 @@ describe('LabDirectoryService (public read side)', () => {
       limit: query.limit ?? 25,
     });
   const names = (page: Awaited<ReturnType<typeof scope>>): string[] =>
-    (page?.lines ?? []).map((line) => line.parameter.name);
+    (page?.lines ?? []).map((line) => line.scopeLine.parameter.name);
 
   it('lists the scope in tree order: product, then parameter, by name', async () => {
     const page = await scope(world().a1.id);
     // Mechanical > Metals > Aluminium sheet > Hardness, then TMT bar > Tensile, Yield.
     expect(names(page)).toEqual(['Hardness', 'Tensile strength', 'Yield strength']);
     expect(page?.nextCursor).toBeNull();
-    expect(page?.lines.every((line) => line.certificateNo === world().a1.certificateNo)).toBe(true);
+    expect(
+      page?.lines.every((line) => line.scopeLine.certificateNo === world().a1.certificateNo),
+    ).toBe(true);
   });
 
   it('leaves out a scope line that is not active', async () => {
     const page = await scope(world().b.id);
-    expect(page?.lines.map((line) => line.scopeLineId)).not.toContain(world().inactiveLineId);
+    expect(page?.lines.map((line) => line.scopeLine.scopeLineId)).not.toContain(
+      world().inactiveLineId,
+    );
     expect(page?.lines.length).toBeGreaterThan(0);
   });
 
@@ -135,58 +139,33 @@ describe('LabDirectoryService (public read side)', () => {
     }
   });
 
-  // ---------------------------------------------------------------- prices (I1-CUS-04)
+  // ---------------------------------------------------------------- prices
 
-  const prices = (siteId: string, query: Partial<{ cursor: string; limit: number }> = {}) =>
-    directory().listPublicPrices(siteId, {
-      cursor: query.cursor ?? null,
-      limit: query.limit ?? 25,
-    });
-
-  it('lists the effective published prices of a bookable site in tree order', async () => {
-    const page = await prices(world().a1.id);
-    expect(page?.items.map((item) => item.scopeLine.parameter.name)).toEqual([
-      'Hardness',
-      'Tensile strength',
-      'Yield strength',
-    ]);
+  it('carries the prices of a bookable site, in tree order', async () => {
+    const page = await scope(world().a1.id);
     // A1's prices are 1000, 1250 and 1500 rupees for tensile, yield and hardness.
-    expect(page?.items.map((item) => item.pricePaise)).toEqual([150_000n, 100_000n, 125_000n]);
-    expect(page?.priceList.versionNo).toBeGreaterThanOrEqual(1);
-    for (const item of page?.items ?? []) {
-      expect(item.tatDays).toBeGreaterThanOrEqual(1);
-      expect(item.sampleUnit.code.length).toBeGreaterThan(0);
+    expect(
+      page?.lines.map((line) => [line.scopeLine.parameter.name, line.price?.pricePaise]),
+    ).toEqual([
+      ['Hardness', 150_000n],
+      ['Tensile strength', 100_000n],
+      ['Yield strength', 125_000n],
+    ]);
+    for (const { price } of page?.lines ?? []) {
+      expect(price?.tatDays).toBeGreaterThanOrEqual(1);
+      expect(price?.sampleUnit.code.length).toBeGreaterThan(0);
     }
   });
 
-  it('never shows the draft price list', async () => {
-    const page = await prices(world().a1.id, { limit: 100 });
-    expect(page?.items.map((item) => item.pricePaise)).not.toContain(world().draftPricePaise);
-  });
-
-  it('pages the price list with its own cursor', async () => {
-    const first = await prices(world().a1.id, { limit: 2 });
-    expect(first?.items).toHaveLength(2);
-    const second = await prices(world().a1.id, { limit: 2, cursor: first?.nextCursor ?? '' });
-    expect(second?.items.map((item) => item.scopeLine.parameter.name)).toEqual(['Yield strength']);
-    expect(second?.nextCursor).toBeNull();
-    // A scope cursor is not a price cursor.
-    const scopePage = await scope(world().a1.id, { limit: 1 });
-    await expect(
-      prices(world().a1.id, { cursor: scopePage?.nextCursor ?? '' }),
-    ).rejects.toBeInstanceOf(LabDirectoryQueryError);
-  });
-
-  it('has no price list for a site that is listed but not bookable', async () => {
-    const { c, noPriceList, kycPending, calibration, hidden } = world();
-    for (const [why, site] of Object.entries({
-      c,
-      noPriceList,
-      kycPending,
-      calibration,
-      ...hidden,
-    })) {
-      expect(await prices(site.id), why).toBeNull();
+  it('shows no price for a site that is listed but does not take bookings', async () => {
+    const { c, noPriceList, kycPending, calibration } = world();
+    for (const [why, site] of Object.entries({ c, noPriceList, kycPending, calibration })) {
+      const page = await scope(site.id);
+      expect(page?.lines.length, why).toBeGreaterThan(0);
+      expect(
+        page?.lines.every((line) => line.price === null),
+        why,
+      ).toBe(true);
     }
   });
 
@@ -265,7 +244,7 @@ describe('LabDirectoryService (public read side)', () => {
     let cursor: string | undefined;
     for (let i = 0; i < 10; i++) {
       const page = await scope(a1.id, { limit: 1, ...(cursor ? { cursor } : {}) });
-      seen.push(...(page?.lines.map((l) => l.scopeLineId) ?? []));
+      seen.push(...(page?.lines.map((l) => l.scopeLine.scopeLineId) ?? []));
       if (!page?.nextCursor) break;
       cursor = page.nextCursor;
     }

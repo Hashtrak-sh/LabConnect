@@ -211,8 +211,6 @@ async function writeLines(
       labOrgId: booking.labOrgId,
       lineNo: line.lineNo,
       scopeLineId: line.scopeLineId,
-      scopeLineVersionId: line.scopeLineVersionId,
-      priceItemId: line.priceItemId,
       snapshot: line.snapshot as unknown as Prisma.InputJsonObject,
       unitPricePaise: line.unitPricePaise,
       samplePrepPaise: line.samplePrepPaise,
@@ -280,7 +278,6 @@ export async function submitBooking(
       declaredPackageCount: input.declaredPackageCount,
       slotId: input.slotId,
       preferredDropDate: new Date(`${input.preferredDropDate}T00:00:00Z`),
-      priceListId: priced.priceList.id,
       subtotalPaise: priced.subtotalPaise,
       gstPaise: priced.gstPaise,
       totalPaise: priced.totalPaise,
@@ -321,8 +318,8 @@ export interface EditBookingInput {
 
 /**
  * T-02: edits a REQUESTED booking (FR-BKG-10, EC-11). The engine checks the state, the actor (owner
- * or Customer Admin) and `If-Match`. Then every line is re-priced against the price list in effect
- * now (BR-020) and the lines replaced, a new TRF version is written (the current form when none is
+ * or Customer Admin) and `If-Match`. Then every line is re-priced at the prices in effect now
+ * (BR-020) and the lines replaced, a new TRF version is written (the current form when none is
  * sent), the lab snapshot is taken again, the hold moves when the slot changes (both slots locked
  * in id order), and the lab decision clock restarts.
  */
@@ -376,9 +373,6 @@ export async function editBooking(
   }
 
   const keys = { id: bookingId, customerOrgId: booking.customerOrgId, labOrgId: booking.labOrgId };
-  // The booking's price list first: trg_booking_line_guard checks each new line's price item
-  // against it (BR-020 re-snapshots against the list in effect now).
-  await tx.booking.update({ where: { id: bookingId }, data: { priceListId: priced.priceList.id } });
   await tx.bookingLine.deleteMany({ where: { bookingId } });
   await writeLines(tx, keys, priced);
 
@@ -422,7 +416,6 @@ export async function editBooking(
       batchNo: trf.form.batchNo ?? null,
       slotId,
       preferredDropDate: new Date(`${dropDate}T00:00:00Z`),
-      priceListId: priced.priceList.id,
       subtotalPaise: priced.subtotalPaise,
       gstPaise: priced.gstPaise,
       totalPaise: priced.totalPaise,

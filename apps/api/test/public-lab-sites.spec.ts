@@ -4,8 +4,6 @@ import { Test } from '@nestjs/testing';
 import {
   LabDirectoryQueryError,
   LabDirectoryService,
-  type PublicPageQuery,
-  type PublicPricePage,
   type PublicScopePage,
   type PublicScopeQuery,
   type PublicSlotPage,
@@ -65,38 +63,32 @@ const PROFILE: PublicSiteProfile = {
 const SCOPE_PAGE: PublicScopePage = {
   lines: [
     {
-      scopeLineId: '0190d6a2-7c4e-7a1b-9c3d-0123456789d1',
-      certificateNo: 'TC 0001',
-      discipline: { code: 'MECH', name: 'Mechanical' },
-      group: { code: 'METALS', name: 'Metals' },
-      product: { code: 'TMT', name: 'TMT bar' },
-      parameter: { code: 'TENSILE', name: 'Tensile strength' },
-      method: { code: 'IS_1608', name: 'IS 1608' },
-      methodText: null,
-      rangeText: '10-600 kN',
-      siteType: 'PERMANENT',
-      temporarilyUnavailable: false,
+      scopeLine: {
+        scopeLineId: '0190d6a2-7c4e-7a1b-9c3d-0123456789d1',
+        certificateNo: 'TC 0001',
+        discipline: { code: 'MECH', name: 'Mechanical' },
+        group: { code: 'METALS', name: 'Metals' },
+        product: { code: 'TMT', name: 'TMT bar' },
+        parameter: { code: 'TENSILE', name: 'Tensile strength' },
+        method: { code: 'IS_1608', name: 'IS 1608' },
+        methodText: null,
+        rangeText: '10-600 kN',
+        siteType: 'PERMANENT',
+        temporarilyUnavailable: false,
+      },
+      price: {
+        pricePaise: 125_000n,
+        samplePrepPaise: 0n,
+        gstRateBp: 1800,
+        sampleQty: 3,
+        sampleUnit: { code: 'PIECE', name: 'Piece' },
+        packagingInstructions: 'Bundle and tag each bar.',
+        tatDays: 5,
+        isAvailable: true,
+      },
     },
   ],
   nextCursor: 'sc1.next',
-};
-
-const PRICE_PAGE: PublicPricePage = {
-  priceList: { versionNo: 3, effectiveFrom: new Date('2026-11-01T00:00:00Z') },
-  items: [
-    {
-      scopeLine: SCOPE_PAGE.lines[0] as PublicScopePage['lines'][number],
-      pricePaise: 125_000n,
-      samplePrepPaise: 0n,
-      gstRateBp: 1800,
-      sampleQty: 3,
-      sampleUnit: { code: 'PIECE', name: 'Piece' },
-      packagingInstructions: 'Bundle and tag each bar.',
-      tatDays: 5,
-      isAvailable: true,
-    },
-  ],
-  nextCursor: null,
 };
 
 const SLOT_PAGE: PublicSlotPage = {
@@ -115,7 +107,6 @@ const SLOT_PAGE: PublicSlotPage = {
 class StubDirectory {
   readonly asked: string[] = [];
   readonly scopeQueries: PublicScopeQuery[] = [];
-  readonly pageQueries: PublicPageQuery[] = [];
   readonly slotQueries: PublicSlotQuery[] = [];
   getPublicSite(siteId: string): Promise<PublicSiteProfile | null> {
     this.asked.push(siteId);
@@ -128,11 +119,6 @@ class StubDirectory {
       return Promise.reject(new LabDirectoryQueryError('The discipline is not known.'));
     }
     return Promise.resolve(siteId === SITE ? SLOT_PAGE : null);
-  }
-  listPublicPrices(siteId: string, query: PublicPageQuery): Promise<PublicPricePage | null> {
-    this.asked.push(siteId);
-    this.pageQueries.push(query);
-    return Promise.resolve(siteId === SITE ? PRICE_PAGE : null);
   }
   listPublicScope(siteId: string, query: PublicScopeQuery): Promise<PublicScopePage | null> {
     this.asked.push(siteId);
@@ -164,7 +150,6 @@ describe('GET /v1/public/lab-sites/{siteId}', () => {
   beforeEach(() => {
     directory.asked.length = 0;
     directory.scopeQueries.length = 0;
-    directory.pageQueries.length = 0;
     directory.slotQueries.length = 0;
   });
 
@@ -210,7 +195,15 @@ describe('GET /v1/public/lab-sites/{siteId}', () => {
     const response = await contractRequest(app).get(`/v1/public/lab-sites/${SITE}/scope`);
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({
-      data: [{ id: SCOPE_PAGE.lines[0]?.scopeLineId, parameter: { code: 'TENSILE' } }],
+      data: [
+        {
+          scopeLine: {
+            id: SCOPE_PAGE.lines[0]?.scopeLine.scopeLineId,
+            parameter: { code: 'TENSILE' },
+          },
+          price: { price: { amountPaise: 125_000, currency: 'INR' }, tatDays: 5 },
+        },
+      ],
       page: { nextCursor: 'sc1.next', limit: 25 },
     });
     expect(directory.scopeQueries).toEqual([{ text: null, cursor: null, limit: 25 }]);
@@ -248,40 +241,6 @@ describe('GET /v1/public/lab-sites/{siteId}', () => {
     expect(response.status).toBe(422);
     const paths = (response.body as { errors: { path: string }[] }).errors.map((e) => e.path);
     expect(paths.sort()).toEqual(['limit', 'q', 'sort']);
-    expect(directory.asked).toEqual([]);
-  });
-
-  // ---------------------------------------------------------------- prices (I1-CUS-04)
-
-  it('returns the price list with money in paise', async () => {
-    const response = await contractRequest(app).get(`/v1/public/lab-sites/${SITE}/prices?limit=5`);
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({
-      priceList: { versionNo: 3, effectiveFrom: '2026-11-01T00:00:00.000Z' },
-      data: [
-        {
-          price: { amountPaise: 125_000, currency: 'INR' },
-          samplePrep: { amountPaise: 0, currency: 'INR' },
-          gstRateBp: 1800,
-          sampleUnit: { code: 'PIECE' },
-          isAvailable: true,
-        },
-      ],
-      page: { nextCursor: null, limit: 5 },
-    });
-    expect(directory.pageQueries).toEqual([{ cursor: null, limit: 5 }]);
-  });
-
-  it('answers a site that is not bookable with 404', async () => {
-    const response = await contractRequest(app).get(`/v1/public/lab-sites/${MISSING}/prices`);
-    expect(response.status).toBe(404);
-  });
-
-  it('refuses a search text on the price list (not a contract parameter)', async () => {
-    const response = await contractRequest(app).get(`/v1/public/lab-sites/${SITE}/prices?q=x`, {
-      invalidRequest: 'q is not a parameter of getPublicPriceList and must give 422',
-    });
-    expect(response.status).toBe(422);
     expect(directory.asked).toEqual([]);
   });
 

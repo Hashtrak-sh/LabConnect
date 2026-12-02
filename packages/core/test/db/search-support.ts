@@ -110,7 +110,6 @@ export interface SearchWorld {
   /** B has one more line that is INACTIVE: it must not be found. */
   inactiveLineId: string;
   /** A DRAFT price list of A1 with absurdly low prices: must never leak. */
-  draftPricePaise: bigint;
   /** METHOD node code attached to A1's tensile line. */
   methodCode: string;
   visibleSiteIds: string[];
@@ -258,7 +257,7 @@ export function useSearchWorld() {
         await tx.$executeRaw`UPDATE lab_site SET status = 'INACTIVE' WHERE id = ${siteInactive.site.id}::uuid`;
         await tx.$executeRaw`UPDATE accreditation SET lab_category = 'MEDICAL' WHERE id = ${medical.site.accreditationId}::uuid`;
         await tx.$executeRaw`UPDATE accreditation SET valid_to = (${NOW}::timestamptz AT TIME ZONE 'Asia/Kolkata')::date - 1 WHERE id = ${dateExpired.site.accreditationId}::uuid`;
-        await tx.$executeRaw`UPDATE price_list SET status = 'SUPERSEDED', effective_to = ${NOW}::timestamptz WHERE id = ${noPriceList.priceListId ?? ''}::uuid`;
+        await tx.$executeRaw`UPDATE scope_line SET price_paise = NULL WHERE lab_site_id = ${noPriceList.id}::uuid`;
         await tx.$executeRaw`UPDATE organisation SET kyc_status = 'SUBMITTED' WHERE id = (SELECT organisation_id FROM lab_site WHERE id = ${kycPending.id}::uuid)`;
         await tx.$executeRaw`UPDATE accreditation SET lab_category = 'CALIBRATION' WHERE id = ${calibration.accreditationId}::uuid`;
 
@@ -266,26 +265,6 @@ export function useSearchWorld() {
         const inactiveLine = b.scopeLines[1];
         if (!inactiveLine) throw new Error('B has two lines');
         await tx.$executeRaw`UPDATE scope_line SET status = 'INACTIVE' WHERE id = ${inactiveLine.id}::uuid`;
-
-        // a draft price list of A1, cheaper than anything real
-        const draftPricePaise = 1n;
-        const draftId = uuidv7();
-        const orgOfA = a.organisationId;
-        await tx.priceList.create({
-          data: { id: draftId, organisationId: orgOfA, labSiteId: a1.id, versionNo: 2 },
-        });
-        await tx.priceItem.createMany({
-          data: a1.scopeLines.map((line) => ({
-            id: uuidv7(),
-            organisationId: orgOfA,
-            priceListId: draftId,
-            scopeLineId: line.id,
-            pricePaise: draftPricePaise,
-            sampleQty: 1,
-            sampleUnitNodeId: reference.node('UNIT', 'KG'),
-            tatDays: 1,
-          })),
-        });
 
         // a METHOD node on A1's tensile line
         const methodCode = 'SX_IS_1608';
@@ -331,7 +310,6 @@ export function useSearchWorld() {
             siteInactive: siteInactive.site,
           },
           inactiveLineId: inactiveLine.id,
-          draftPricePaise,
           methodCode,
           visibleSiteIds: [a1, a2, b, c, noPin, noPriceList, kycPending, calibration].map(
             (site) => site.id,

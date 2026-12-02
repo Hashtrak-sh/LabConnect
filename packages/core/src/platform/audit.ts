@@ -16,7 +16,7 @@ export const AUDIT_ACTIONS = {
   ROLE_CHANGE: 'role.change',
   USER_ACTIVATE: 'user.activate',
   USER_DEACTIVATE: 'user.deactivate',
-  PRICE_LIST_PUBLISH: 'price_list.publish',
+  SCOPE_LINE_PRICE_CHANGE: 'scope_line.price_change',
   CHANGE_SET_APPROVE: 'change_set.approve',
   CHANGE_SET_PUBLISH: 'change_set.publish',
   KYC_VERIFY: 'kyc.verify',

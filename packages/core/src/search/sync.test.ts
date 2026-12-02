@@ -18,7 +18,7 @@ const OTHER = '0190d6a2-7c4e-7a1b-9c3d-0123456789ac';
 const envelope = (overrides: Record<string, unknown>): string =>
   JSON.stringify({
     id: randomUUID(),
-    type: 'pricelist.published',
+    type: 'scope_line.price_changed',
     version: 1,
     occurredAt: '2026-11-25T10:00:00Z',
     aggregate: { type: 'price_list', id: randomUUID() },

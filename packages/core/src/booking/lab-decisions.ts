@@ -197,7 +197,7 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
       const quantities = input.perLineQuantity ?? [];
       if (quantities.length > 0) {
         // The unit and the quantity the lab needs now of each line: an agreed counter's, else the
-        // stored snapshot's, else the price item's. A counter only asks for more (BR-017).
+        // stored snapshot's, else the test's. A counter only asks for more (BR-017).
         const lines = await context.tx.$queryRaw<
           { id: string; unit_code: string; current_qty: string }[]
         >(Prisma.sql`
@@ -206,10 +206,10 @@ export function registerLabDecisionRules(registry: TransitionRegistry): Transiti
                  COALESCE(bl.required_sample_qty,
                           CASE WHEN jsonb_typeof(bl.snapshot->'sampleQty') = 'number'
                                THEN (bl.snapshot->>'sampleQty')::numeric END,
-                          pi.sample_qty)::text AS current_qty
+                          sc.sample_qty)::text AS current_qty
             FROM booking_line bl
-            JOIN price_item pi ON pi.id = bl.price_item_id
-            JOIN md_node un ON un.id = pi.sample_unit_node_id
+            JOIN scope_line sc ON sc.id = bl.scope_line_id
+            LEFT JOIN md_node un ON un.id = sc.sample_unit_node_id
            WHERE bl.booking_id = ${context.booking.id}::uuid`);
         const unitOf = new Map(lines.map((line) => [line.id, line.unit_code]));
         const quantityOf = new Map(lines.map((line) => [line.id, Number(line.current_qty)]));

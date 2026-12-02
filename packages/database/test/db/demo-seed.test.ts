@@ -420,28 +420,33 @@ describe('seed:demo content', () => {
     it('prices a test differently at the bookable sites, in whole rupees, with a turnaround of at least a day', async () => {
       const items = await first
         .prisma()
-        .priceItem.findMany({ include: { scopeLine: { include: { labSite: true } } } });
+        .scopeLine.findMany({ where: { pricePaise: { not: null } } });
       expect(items.length).toBeGreaterThan(100);
       const byParameter = new Map<string, Set<bigint>>();
       for (const item of items) {
-        expect(item.pricePaise % 1000n, 'a multiple of 10 rupees').toBe(0n);
-        expect(item.pricePaise).toBeGreaterThanOrEqual(20_000n);
-        expect(item.pricePaise).toBeLessThanOrEqual(1_000_000n);
+        const pricePaise = item.pricePaise ?? 0n;
+        expect(pricePaise % 1000n, 'a multiple of 10 rupees').toBe(0n);
+        expect(pricePaise).toBeGreaterThanOrEqual(20_000n);
+        expect(pricePaise).toBeLessThanOrEqual(1_000_000n);
         expect(item.tatDays).toBeGreaterThanOrEqual(1);
         expect(item.tatDays).toBeLessThanOrEqual(14);
-        const set = byParameter.get(item.scopeLine.parameterNodeId) ?? new Set();
-        set.add(item.pricePaise);
-        byParameter.set(item.scopeLine.parameterNodeId, set);
+        const set = byParameter.get(item.parameterNodeId) ?? new Set();
+        set.add(pricePaise);
+        byParameter.set(item.parameterNodeId, set);
       }
       // a test offered at two bookable sites does not cost the same at both (pH is one)
       const shared = await first.prisma().$queryRaw<{ n: bigint; prices: bigint }[]>`
-        SELECT count(DISTINCT s.id) AS n, count(DISTINCT pi.price_paise) AS prices
-          FROM price_item pi JOIN scope_line sl ON sl.id = pi.scope_line_id JOIN lab_site s ON s.id = sl.lab_site_id
+        SELECT count(DISTINCT s.id) AS n, count(DISTINCT sl.price_paise) AS prices
+          FROM scope_line sl JOIN lab_site s ON s.id = sl.lab_site_id
           JOIN md_node pa ON pa.id = sl.parameter_node_id
-         WHERE pa.code = 'DEMO_CHEM_DRINKING_WATER_PH_VALUE'`;
+         WHERE pa.code = 'DEMO_CHEM_DRINKING_WATER_PH_VALUE' AND sl.price_paise IS NOT NULL`;
       expect(shared[0]?.n).toBe(2n);
       expect(shared[0]?.prices).toBe(2n);
-      const tats = await first.prisma().priceItem.groupBy({ by: ['tatDays'], _count: true });
+      const tats = await first.prisma().scopeLine.groupBy({
+        by: ['tatDays'],
+        where: { pricePaise: { not: null } },
+        _count: true,
+      });
       expect(tats.length).toBeGreaterThan(4);
     });
 
@@ -473,14 +478,15 @@ describe('seed:demo content', () => {
     });
 
     it('samples are sized for the product: litres of water, kilograms of cement, never one kilogram of everything', async () => {
-      const items = await first.prisma().priceItem.findMany({
-        include: { sampleUnitNode: true, scopeLine: { include: { productNode: true } } },
+      const items = await first.prisma().scopeLine.findMany({
+        where: { pricePaise: { not: null } },
+        include: { sampleUnitNode: true, productNode: true },
       });
       const unitOf = (product: string): Set<string> =>
         new Set(
           items
-            .filter((item) => item.scopeLine.productNode?.code === product)
-            .map((item) => item.sampleUnitNode.code),
+            .filter((item) => item.productNode?.code === product)
+            .map((item) => item.sampleUnitNode?.code ?? ''),
         );
       expect(unitOf('DEMO_CHEM_DRINKING_WATER')).toEqual(new Set(['L']));
       expect(unitOf('DEMO_MECH_OPC')).toEqual(new Set(['KG']));

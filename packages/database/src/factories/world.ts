@@ -553,8 +553,8 @@ export interface LabOptions {
   tag?: string;
   name?: string;
   /**
-   * Onboarded: claimed, KYC and bank verified, Makers and Checkers, a published price
-   * list, receiving hours and slots, so the site is bookable (BR-001).
+   * Onboarded: claimed, KYC and bank verified, Makers and Checkers, priced
+   * tests, receiving hours and slots, so the site is bookable (BR-001).
    * Not onboarded: a listed, unclaimed lab with accreditation and scope only.
    */
   onboarded?: boolean;
@@ -589,7 +589,6 @@ export interface ScopeLineFixture {
   id: string;
   versionId: string;
   /** Present on onboarded labs. */
-  priceItemId?: string;
   pricePaise?: bigint;
   tatDays?: number;
   parameter: ParameterRef;
@@ -602,7 +601,6 @@ export interface LabSiteFixture {
   accreditationId: string;
   certificateNo: string;
   scopeLines: ScopeLineFixture[];
-  priceListId?: string;
   /** Open slots, earliest first. */
   slotIds: string[];
 }
@@ -938,39 +936,21 @@ export async function createLab(
       data: { id: uuidv7(), organisationId, labSiteId: site.id, retentionDays: 30 },
     });
 
-    const priceListId = uuidv7();
-    await tx.priceList.create({
-      data: { id: priceListId, organisationId, labSiteId: site.id, versionNo: 1 },
-    });
     for (const [index, line] of site.scopeLines.entries()) {
-      line.priceItemId = uuidv7();
       line.pricePaise = line.pricePaise ?? price(index);
       line.tatDays = line.tatDays ?? 5;
+      await tx.scopeLine.update({
+        where: { id: line.id },
+        data: {
+          pricePaise: line.pricePaise,
+          sampleQty: line.parameter.sample?.qty ?? 1,
+          sampleUnitNodeId: line.parameter.sample?.unitNodeId ?? unitNodeId,
+          packagingInstructions:
+            line.parameter.sample?.packaging ?? 'DEMO: sealed, labelled container.',
+          tatDays: line.tatDays,
+        },
+      });
     }
-    await tx.priceItem.createMany({
-      data: site.scopeLines.map((line) => ({
-        id: line.priceItemId ?? '',
-        organisationId,
-        priceListId,
-        scopeLineId: line.id,
-        pricePaise: line.pricePaise ?? 0n,
-        sampleQty: line.parameter.sample?.qty ?? 1,
-        sampleUnitNodeId: line.parameter.sample?.unitNodeId ?? unitNodeId,
-        packagingInstructions:
-          line.parameter.sample?.packaging ?? 'DEMO: sealed, labelled container.',
-        tatDays: line.tatDays ?? 5,
-      })),
-    });
-    await tx.priceList.update({
-      where: { id: priceListId },
-      data: {
-        status: 'PUBLISHED',
-        effectiveFrom: now,
-        publishedAt: now,
-        publishedByUserId: checker,
-      },
-    });
-    site.priceListId = priceListId;
 
     const sessions = [
       { start: [10, 0], end: [13, 0] },

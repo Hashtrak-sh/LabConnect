@@ -1,15 +1,14 @@
 import { Prisma } from '@labconnect/database';
-import { bookablePriceList } from '../labs/public-directory.js';
+import { isBookableSite } from '../labs/public-directory.js';
 import { accreditationVerificationUrl } from '../labs/accreditation-url.js';
 import { istDateKey } from '../platform/business-calendar.js';
 import type { CoreErrorIssue } from '../platform/errors.js';
 import type { BookingLineSnapshotView } from './detail.js';
 import { BookingError } from './errors.js';
 
-// Pricing a booking (FR-BKG-05, BR-001, BR-003, BR-019, BR-020): the site's effective published
-// price list, each chosen scope line checked to be bookable, and the frozen line snapshot that
-// T-01 and T-02 write. Lab reference data (sites, scope, accreditations) and published price lists
-// are readable by any caller, so this runs inside the customer's own transaction.
+// Pricing a booking (FR-BKG-05, BR-001, BR-003, BR-019, BR-020): each chosen scope line checked to be bookable, and the frozen line snapshot that
+// T-01 and T-02 write. Lab reference data (sites, scope with prices, accreditations)
+// is readable by any caller, so this runs inside the customer's own transaction.
 
 /** GST on one line: round half up of taxable × rate / 10000 (PAYMENTS_AND_LEDGER §1). */
 export function lineGstPaise(taxablePaise: bigint, rateBp: number): bigint {
@@ -19,8 +18,6 @@ export function lineGstPaise(taxablePaise: bigint, rateBp: number): bigint {
 export interface PricedLine {
   lineNo: number;
   scopeLineId: string;
-  scopeLineVersionId: string;
-  priceItemId: string;
   snapshot: BookingLineSnapshotView;
   unitPricePaise: bigint;
   samplePrepPaise: bigint;
@@ -33,7 +30,6 @@ export interface PricedLine {
 export interface PricedBooking {
   labSiteId: string;
   labOrgId: string;
-  priceList: { id: string; versionNo: number; effectiveFrom: Date };
   lines: PricedLine[];
   subtotalPaise: bigint;
   gstPaise: bigint;
@@ -45,8 +41,6 @@ interface LineRow {
   lab_site_id: string;
   usable: boolean;
   accreditation_id: string;
-  version_id: string | null;
-  price_item_id: string | null;
   price_paise: bigint | null;
   sample_prep_paise: bigint | null;
   gst_rate_bp: number | null;
@@ -75,11 +69,11 @@ const node = (code: string | null, name: string | null) =>
   code === null ? null : { code, name: name ?? code };
 
 /**
- * Prices `scopeLineIds` (in that order) at `labSiteId` with the price list in effect `now`.
+ * Prices `scopeLineIds` (in that order) at `labSiteId` at the prices in effect `now`.
  * Refuses an unknown site (422 VALIDATION_FAILED), a site that cannot take bookings (422
  * SITE_NOT_BOOKABLE, with no `meta.reasons`: they are the lab's private data), and any line that
- * is not active on this site, under an accreditation in force, and priced and available in the
- * list (422 SCOPE_LINE_NOT_BOOKABLE, one issue per line at `lines[i].scopeLineId`).
+ * is not active on this site, under an accreditation in force, and priced and available
+ * (422 SCOPE_LINE_NOT_BOOKABLE, one issue per line at `lines[i].scopeLineId`).
  */
 export async function priceBooking(
   tx: Prisma.TransactionClient,
@@ -99,8 +93,7 @@ export async function priceBooking(
       errors: [{ path: 'labSiteId', code: 'INVALID_VALUE', message: 'A listed lab site.' }],
     });
   }
-  const list = await bookablePriceList(tx, labSiteId, now, today);
-  if (list === null) {
+  if (!(await isBookableSite(tx, labSiteId, today))) {
     throw new BookingError('SITE_NOT_BOOKABLE', {
       detail: 'This lab site cannot take bookings at the moment.',
     });
@@ -112,10 +105,10 @@ export async function priceBooking(
             AND (sl.effective_to IS NULL OR sl.effective_to >= ${today}::date)
             AND a.status = 'VALID' AND a.lab_category = 'TESTING'
             AND a.valid_from <= ${today}::date AND a.valid_to >= ${today}::date) AS usable,
-           a.id::text AS accreditation_id, v.id::text AS version_id,
-           pi.id::text AS price_item_id, pi.price_paise, pi.sample_prep_paise, pi.gst_rate_bp,
-           pi.sample_qty::text AS sample_qty, pi.packaging_instructions, pi.tat_days,
-           pi.is_available,
+           a.id::text AS accreditation_id,
+           sl.price_paise, sl.sample_prep_paise, sl.gst_rate_bp,
+           sl.sample_qty::text AS sample_qty, sl.packaging_instructions, sl.tat_days,
+           sl.is_available,
            d.code AS discipline_code, d.name AS discipline_name,
            g.code AS group_code, g.name AS group_name, p.code AS product_code,
            p.name AS product_name, prm.code AS parameter_code, prm.name AS parameter_name,
@@ -128,10 +121,7 @@ export async function priceBooking(
       LEFT JOIN md_node g ON g.id = sl.group_node_id
       LEFT JOIN md_node p ON p.id = sl.product_node_id
       LEFT JOIN md_node m ON m.id = sl.method_node_id
-      LEFT JOIN scope_line_version v
-             ON v.scope_line_id = sl.id AND v.version_no = sl.current_version_no
-      LEFT JOIN price_item pi ON pi.scope_line_id = sl.id AND pi.price_list_id = ${list.id}::uuid
-      LEFT JOIN md_node un ON un.id = pi.sample_unit_node_id
+      LEFT JOIN md_node un ON un.id = sl.sample_unit_node_id
      WHERE sl.id = ANY(${[...scopeLineIds]}::uuid[])`);
   const byId = new Map(rows.map((row) => [row.id, row]));
   const issues: CoreErrorIssue[] = [];
@@ -142,8 +132,7 @@ export async function priceBooking(
       row !== undefined &&
       row.lab_site_id === labSiteId.toLowerCase() &&
       row.usable &&
-      row.version_id !== null &&
-      row.price_item_id !== null &&
+      row.price_paise !== null &&
       row.is_available === true &&
       row.unit_code !== null;
     if (!bookable) {
@@ -161,8 +150,6 @@ export async function priceBooking(
     lines.push({
       lineNo: index + 1,
       scopeLineId: row.id,
-      scopeLineVersionId: row.version_id ?? '',
-      priceItemId: row.price_item_id ?? '',
       accreditationId: row.accreditation_id,
       snapshot: {
         discipline: { code: row.discipline_code, name: row.discipline_name },
@@ -199,7 +186,6 @@ export async function priceBooking(
   return {
     labSiteId: labSiteId.toLowerCase(),
     labOrgId: site.organisation_id,
-    priceList: { id: list.id, versionNo: list.version_no, effectiveFrom: list.effective_from },
     lines,
     subtotalPaise,
     gstPaise,

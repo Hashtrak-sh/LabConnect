@@ -230,7 +230,7 @@ BookingLineSnapshot:
   description: >-
     What was booked, frozen at submission or at the last edit (CD-39, VERSIONING_AND_SNAPSHOTS
     §3): the scope line version and the price item's sample requirements. Later master-data or
-    price-list changes do not change it.
+    price changes do not change it.
   required:
     - discipline
     - group
@@ -393,12 +393,11 @@ BookingEstimateRequest:
 BookingEstimate:
   type: object
   description: >-
-    Price estimate from the effective published price list (BR-019, FR-BKG-05): line prices plus
+    Price estimate at the prices in effect now (BR-019, FR-BKG-05): line prices plus
     sample preparation plus GST. No transport charge; the platform fee is zero (CD-05). The price
     is fixed only when the booking is submitted (T-01).
   required:
     - labSiteId
-    - priceList
     - lines
     - subtotal
     - gst
@@ -408,18 +407,6 @@ BookingEstimate:
   properties:
     labSiteId:
       $ref: './common.yaml#/Uuid'
-    priceList:
-      type: object
-      required:
-        - versionNo
-        - effectiveFrom
-      additionalProperties: false
-      properties:
-        versionNo:
-          type: integer
-          minimum: 1
-        effectiveFrom:
-          $ref: './common.yaml#/Timestamp'
     lines:
       type: array
       items:

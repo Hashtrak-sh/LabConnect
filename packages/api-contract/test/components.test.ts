@@ -46,7 +46,6 @@ const schemaFileOrder = [
   'payments.yaml',
   'lab-onboarding.yaml',
   'lab-site-settings.yaml',
-  'lab-price-lists.yaml',
   'lab-inbox.yaml',
   'custody.yaml',
   'reports.yaml',
@@ -78,12 +77,6 @@ const intendedDuplicates: { names: string[]; reason: string }[] = [
     reason:
       'Two upload purposes of FILES_AND_REPORTS §1 (DISPUTE_EVIDENCE, KYC_DOCUMENT) that happen ' +
       'to allow the same types (PDF, JPEG, PNG) and the same size (10 MB); each has its own row.',
-  },
-  {
-    names: ['LabClaimManual', 'LabPriceListImportCreate'],
-    reason:
-      'Two commands whose only input today is an uploaded file: the claim letterhead, and a ' +
-      'price-list import file.',
   },
 ];
 

@@ -52,9 +52,8 @@ describe('factories', () => {
     expect(lab.checkers).toHaveLength(1);
     expect(lab.makers[0]).not.toBe(lab.checkers[0]);
     for (const site of lab.sites) {
-      expect(site.priceListId).toBeDefined();
       expect(site.slotIds.length).toBeGreaterThan(0);
-      expect(site.scopeLines.every((line) => line.priceItemId)).toBe(true);
+      expect(site.scopeLines.every((line) => line.pricePaise !== undefined)).toBe(true);
     }
   });
 
